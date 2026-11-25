@@ -11,6 +11,7 @@ import {
   defaultEnvelope,
   getDesign,
 } from '@/lib/designs';
+import { designAllowed, designsOnPlan, type PlanKey } from '@/lib/plan-caps';
 import type { Invitation } from '@/lib/types';
 
 type Status = 'saved' | 'saving' | 'error';
@@ -31,7 +32,13 @@ function toLocalInput(value: string): string {
  * event details. The full desktop editor still owns portraits, uploads,
  * envelope artwork, blocks and RSVP settings.
  */
-export default function AppCardEditor({ initial }: { initial: Invitation }) {
+export default function AppCardEditor({
+  initial,
+  plan,
+}: {
+  initial: Invitation;
+  plan: PlanKey;
+}) {
   const [inv, setInv] = useState(initial);
   const [status, setStatus] = useState<Status>('saved');
   const [zoom, setZoom] = useState(false);
@@ -347,28 +354,43 @@ export default function AppCardEditor({ initial }: { initial: Invitation }) {
 
       <section className="m-panel m-edit-section" ref={designRef}>
         <h2>Design</h2>
-        <p>Restyle the card. Your words and event details are kept.</p>
+        <p>
+          {plan === 'note'
+            ? `The Note plan opens the first ${designsOnPlan(plan)} designs. A larger plan opens the rest.`
+            : 'Restyle the card. Your words and event details are kept.'}
+        </p>
         <div className="design-grid">
-          {DESIGNS.map((design) => (
-            <button
-              key={design.slug}
-              type="button"
-              className={`design-chip ${inv.designSlug === design.slug ? 'is-active' : ''}`}
-              onClick={() => applyDesign(design.slug)}
-            >
-              <span
-                className="design-swatch"
-                style={{
-                  background: design.card.background,
-                  color: design.card.ink,
-                  borderColor: design.card.accent,
+          {DESIGNS.map((design, index) => {
+            // The design already on the card stays pickable, so a downgraded
+            // account is never locked out of its own invitation.
+            const locked = !designAllowed(plan, index) && inv.designSlug !== design.slug;
+            return (
+              <button
+                key={design.slug}
+                type="button"
+                className={`design-chip ${inv.designSlug === design.slug ? 'is-active' : ''} ${locked ? 'is-locked' : ''}`}
+                onClick={() => {
+                  if (!locked) applyDesign(design.slug);
                 }}
+                disabled={locked}
+                aria-disabled={locked}
+                title={locked ? `${design.name} — available on Letter` : design.blurb}
               >
-                Aa
-              </span>
-              <span className="design-name">{design.name}</span>
-            </button>
-          ))}
+                <span
+                  className="design-swatch"
+                  style={{
+                    background: design.card.background,
+                    color: design.card.ink,
+                    borderColor: design.card.accent,
+                  }}
+                >
+                  Aa
+                </span>
+                <span className="design-name">{design.name}</span>
+                {locked ? <span className="m-premium-badge">Letter</span> : null}
+              </button>
+            );
+          })}
         </div>
       </section>
 

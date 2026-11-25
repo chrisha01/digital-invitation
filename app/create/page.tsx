@@ -3,7 +3,7 @@ import Editor from '@/components/Editor';
 import StartInvitation from '@/components/app/StartInvitation';
 import { canManage } from '@/lib/access';
 import { requireUser } from '@/lib/auth';
-import { getInvitation } from '@/lib/store';
+import { getInvitation, ownerPlan } from '@/lib/store';
 
 export const dynamic = 'force-dynamic';
 
@@ -25,7 +25,9 @@ export default async function CreatePage({
   if (id) {
     const existing = await getInvitation(id);
     if (!existing || !canManage(existing, user)) notFound();
-    return <Editor initial={existing} plan={user.plan} />;
+    // The owner's plan, the same one the save route enforces: a co-host editing
+    // a shared invitation sees exactly the designs the server will accept.
+    return <Editor initial={existing} plan={await ownerPlan(existing.ownerId)} />;
   }
 
   // Viewing this page writes nothing: the invitation is created by the button,
