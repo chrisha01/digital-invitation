@@ -7,6 +7,7 @@ import { useCopy } from './useCopy';
 import CopyFallback from './CopyFallback';
 import BrandMark from './BrandMark';
 import DeleteInvitationButton from './DeleteInvitationButton';
+import { guestsOnPlan, PLAN_LABELS, type PlanKey } from '@/lib/plan-caps';
 import { REMINDER_AUDIENCES, reminderRecipients } from '@/lib/reminder-audience';
 import type {
   EmailBlast,
@@ -78,12 +79,15 @@ function tomorrowMorning() {
 
 export default function HostDashboard({
   inv,
+  plan,
   guestLinks = {},
   sms,
   mail,
   role,
 }: {
   inv: Invitation;
+  /** The owner's plan; it sets this invitation's guest ceiling. */
+  plan: PlanKey;
   /** Signatures for each guest's personal link, issued by the server. */
   guestLinks?: Record<string, string>;
   sms: { configured: boolean; missing: string[] };
@@ -148,6 +152,11 @@ export default function HostDashboard({
     const timer = window.setTimeout(() => setUndoOffer(null), 8000);
     return () => window.clearTimeout(timer);
   }, [undoOffer]);
+
+  // The same ceiling the guest routes enforce, read over what is on screen. A
+  // paid plan's Infinity leaves this false.
+  const room = guestsOnPlan(plan);
+  const full = guests.length >= room;
 
   const yes = guests.filter((g) => g.status === 'yes');
   const no = guests.filter((g) => g.status === 'no');
@@ -289,7 +298,7 @@ export default function HostDashboard({
 
   async function addGuest(e: React.FormEvent) {
     e.preventDefault();
-    if (!name.trim()) return;
+    if (!name.trim() || full) return;
     const data = await call(`/api/invitations/${inv.id}/guests`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
@@ -946,12 +955,22 @@ export default function HostDashboard({
             </div>
           </div>
 
+          {Number.isFinite(room) ? (
+            <p className="panel-note">
+              {full
+                ? `This invitation holds the ${room} guests the ${PLAN_LABELS[plan]} plan allows. ` +
+                  'Remove a guest or choose a larger plan to add more.'
+                : `The ${PLAN_LABELS[plan]} plan holds up to ${room} guests on each invitation.`}
+            </p>
+          ) : null}
+
           <form className="add-guest" onSubmit={addGuest}>
             <input
               className="input"
               placeholder="Name"
               value={name}
               onChange={(e) => setName(e.target.value)}
+              disabled={full}
               required
             />
             <input
@@ -959,21 +978,24 @@ export default function HostDashboard({
               placeholder="Email (optional)"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
+              disabled={full}
             />
             <input
               className="input"
               placeholder="Household (optional)"
               value={household}
               onChange={(e) => setHousehold(e.target.value)}
+              disabled={full}
             />
             <input
               className="input"
               placeholder="Group"
               value={tag}
               onChange={(e) => setTag(e.target.value)}
+              disabled={full}
             />
-            <button className="btn btn-primary" disabled={busy}>
-              Add guest
+            <button className="btn btn-primary" disabled={busy || full}>
+              {full ? 'Guest limit reached' : 'Add guest'}
             </button>
           </form>
 
