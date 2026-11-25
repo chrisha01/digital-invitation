@@ -18,6 +18,15 @@ type Status = 'saved' | 'saving' | 'error';
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
+/** The nearest ancestor that actually scrolls this element. */
+function scrollParent(el: HTMLElement): HTMLElement | null {
+  for (let node = el.parentElement; node; node = node.parentElement) {
+    const { overflowY } = getComputedStyle(node);
+    if (overflowY === 'auto' || overflowY === 'scroll') return node;
+  }
+  return null;
+}
+
 /** ISO date → the value a datetime-local input expects. */
 function toLocalInput(value: string): string {
   const date = new Date(value);
@@ -53,8 +62,25 @@ export default function AppCardEditor({
   const closeRef = useRef<HTMLButtonElement>(null);
   const focusBack = useRef<HTMLElement | null>(null);
 
-  const jumpTo = (target: React.RefObject<HTMLElement | null>) =>
-    target.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  // The section's scroll-margin-top keeps it clear of the pinned preview bar.
+  // Smooth scrolling is unreliable inside the app's nested scroller, so the
+  // offset is applied directly instead of through scrollIntoView.
+  const jumpTo = (target: React.RefObject<HTMLElement | null>) => {
+    const el = target.current;
+    if (!el) return;
+    const scroller = scrollParent(el);
+    if (!scroller) {
+      el.scrollIntoView({ block: 'start' });
+      return;
+    }
+    const margin = parseFloat(getComputedStyle(el).scrollMarginTop) || 0;
+    const top =
+      el.getBoundingClientRect().top -
+      scroller.getBoundingClientRect().top +
+      scroller.scrollTop -
+      margin;
+    scroller.scrollTo({ top: Math.max(0, top) });
+  };
 
   // Tapping a line in the enlarged preview puts the cursor in that line's field.
   // Focus after the smooth scroll so the browser and the scroll agree on where
