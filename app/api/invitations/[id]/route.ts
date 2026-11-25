@@ -1,8 +1,10 @@
 import { NextResponse } from 'next/server';
 import { canManage, isOwner } from '@/lib/access';
 import { currentUser } from '@/lib/auth';
+import { DESIGNS } from '@/lib/designs';
 import { discardImages, imageUrls } from '@/lib/images';
-import { deleteInvitation, getInvitation, mutateInvitation } from '@/lib/store';
+import { designAllowed, designsOnPlan, PLAN_LABELS } from '@/lib/plan-caps';
+import { deleteInvitation, getInvitation, mutateInvitation, ownerPlan } from '@/lib/store';
 import type { Invitation } from '@/lib/types';
 
 export const dynamic = 'force-dynamic';
@@ -45,6 +47,28 @@ export async function PUT(request: Request, ctx: { params: Promise<{ id: string 
   }
   if (!body.card || !Array.isArray(body.card.layers) || !body.event || !body.settings || !body.page) {
     return NextResponse.json({ error: 'Invitation payload is missing sections' }, { status: 400 });
+  }
+
+  // A save can choose a design, so it reads the same catalogue rule the create
+  // route and the editor do. The invitation's own design is always allowed to
+  // stay: a downgraded Note account keeps what it already had, it just cannot
+  // switch to another locked one. The owner's plan decides, so a co-host on a
+  // larger plan cannot hand somebody else's free invitation a paid design.
+  if (body.designSlug !== undefined && body.designSlug !== existing.designSlug) {
+    const plan = await ownerPlan(existing.ownerId);
+    const index = DESIGNS.findIndex((design) => design.slug === body.designSlug);
+    if (!designAllowed(plan, index)) {
+      return NextResponse.json(
+        {
+          error: `The ${PLAN_LABELS[plan]} plan opens ${designsOnPlan(plan)} designs. ` +
+            'Choose one of those, or ask for a larger plan.',
+          plan,
+          reason: 'designs',
+          cap: designsOnPlan(plan),
+        },
+        { status: 403 },
+      );
+    }
   }
 
   const before = imageUrls(existing);

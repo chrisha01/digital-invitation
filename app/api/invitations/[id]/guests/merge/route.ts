@@ -3,8 +3,9 @@ import { canManage } from '@/lib/access';
 import { currentUser } from '@/lib/auth';
 import { guestFromCopy } from '@/lib/guest-restore';
 import { mergeGuests } from '@/lib/guest-merge';
+import { guestsOnPlan } from '@/lib/plan-caps';
 import { cleanSeating, dropUnknownChairs, handOverSeat } from '@/lib/seating';
-import { getInvitation, mutateInvitation } from '@/lib/store';
+import { getInvitation, mutateInvitation, ownerPlan } from '@/lib/store';
 import type { Guest, SeatingPlan } from '@/lib/types';
 
 export const dynamic = 'force-dynamic';
@@ -65,12 +66,18 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
       ),
     );
 
+    // Undo puts back exactly the row a merge removed, so a real one always has
+    // room. The count is checked anyway, and inside the transaction: the two
+    // rows come from the browser, so a crafted undo would otherwise be a way to
+    // add guest rows past the plan's ceiling.
+    const room = guestsOnPlan(await ownerPlan(invitation.ownerId));
     let restored = false;
     const updated = await mutateInvitation(id, (current) => {
       const at = current.guests.findIndex((guest) => guest.id === into.id);
       // The kept row is gone, or something already put the other row back:
       // restoring now would add a row this undo never took away.
       if (at < 0 || current.guests.some((guest) => guest.id === from.id)) return;
+      if (current.guests.length >= room) return;
       current.guests = current.guests.map((guest) =>
         guest.companionOf === into.id && moved.has(guest.id)
           ? { ...guest, companionOf: from.id }

@@ -12,6 +12,8 @@ vi.mock('@/lib/auth', () => ({
 }));
 
 import { POST as addGuest } from '@/app/api/invitations/[id]/guests/route';
+import { POST as mergeGuests } from '@/app/api/invitations/[id]/guests/merge/route';
+import { PUT as saveInvitation } from '@/app/api/invitations/[id]/route';
 import { POST as rsvp } from '@/app/api/invitations/[id]/rsvp/route';
 import { POST } from '@/app/api/invitations/route';
 import { currentUser, type SessionUser } from '@/lib/auth';
@@ -116,6 +118,14 @@ async function seedOwned(user: SessionUser, guests: number): Promise<Invitation>
 function jsonRequest(path: string, body: Record<string, unknown>): Request {
   return new Request(`http://localhost${path}`, {
     method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+}
+
+function putRequest(path: string, body: Record<string, unknown>): Request {
+  return new Request(`http://localhost${path}`, {
+    method: 'PUT',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(body),
   });
@@ -258,6 +268,44 @@ describe('the free-plan design limit', () => {
     const body = (await response.json()) as { invitation: Invitation };
     expect(body.invitation.designSlug).toBe(DESIGNS[DESIGNS.length - 1].slug);
   });
+
+  it('refuses a locked design written through a save, not just a create', async () => {
+    const user = await makeUser('note');
+    const invitation = await seedOwned(user, 0);
+    vi.mocked(currentUser).mockResolvedValue(user);
+
+    const response = await saveInvitation(
+      putRequest(`/api/invitations/${invitation.id}`, {
+        ...invitation,
+        designSlug: DESIGNS[NOTE_DESIGN_LIMIT].slug,
+      }),
+      { params: Promise.resolve({ id: invitation.id }) },
+    );
+
+    expect(response.status).toBe(403);
+    const body = (await response.json()) as { reason: string; cap: number };
+    expect(body.reason).toBe('designs');
+    expect(body.cap).toBe(NOTE_DESIGN_LIMIT);
+    // The stored invitation still wears the design it was created with.
+    expect((await getInvitation(invitation.id))?.designSlug).toBe(invitation.designSlug);
+  });
+
+  it('still saves the editor while the design stays the same', async () => {
+    const user = await makeUser('note');
+    const invitation = await seedOwned(user, 0);
+    vi.mocked(currentUser).mockResolvedValue(user);
+
+    const response = await saveInvitation(
+      putRequest(`/api/invitations/${invitation.id}`, {
+        ...invitation,
+        title: 'Renamed from the editor',
+      }),
+      { params: Promise.resolve({ id: invitation.id }) },
+    );
+
+    expect(response.status).toBe(200);
+    expect((await getInvitation(invitation.id))?.title).toBe('Renamed from the editor');
+  });
 });
 
 describe('the free-plan guest limit', () => {
@@ -289,6 +337,70 @@ describe('the free-plan guest limit', () => {
     );
 
     expect(response.status).toBe(200);
+    expect((await getInvitation(invitation.id))?.guests).toHaveLength(NOTE_GUEST_LIMIT);
+  });
+
+  it('uses the owner plan even when a co-host is on a larger plan', async () => {
+    const owner = await makeUser('note');
+    const helper = await makeUser('letter');
+    const invitation = await seedOwned(owner, NOTE_GUEST_LIMIT);
+    await mutateInvitation(invitation.id, (current) => {
+      current.collaborators = [helper.email];
+    });
+    vi.mocked(currentUser).mockResolvedValue(helper);
+
+    const response = await addGuest(
+      jsonRequest(`/api/invitations/${invitation.id}/guests`, { name: 'Sixth Guest' }),
+      { params: Promise.resolve({ id: invitation.id }) },
+    );
+
+    expect(response.status).toBe(403);
+    expect((await getInvitation(invitation.id))?.guests).toHaveLength(NOTE_GUEST_LIMIT);
+  });
+
+  it('does not let a merge undo smuggle a guest past the cap', async () => {
+    const user = await makeUser('note');
+    const invitation = await seedOwned(user, NOTE_GUEST_LIMIT);
+    vi.mocked(currentUser).mockResolvedValue(user);
+
+    const response = await mergeGuests(
+      jsonRequest(`/api/invitations/${invitation.id}/guests/merge`, {
+        undo: {
+          from: { id: 'guest_forged', name: 'Forged Guest' },
+          into: { id: 'guest_1', name: 'Guest 1' },
+          index: 0,
+        },
+      }),
+      { params: Promise.resolve({ id: invitation.id }) },
+    );
+
+    // Refused like any other undo that no longer applies, and nothing is added.
+    expect(response.status).toBe(409);
+    expect((await getInvitation(invitation.id))?.guests).toHaveLength(NOTE_GUEST_LIMIT);
+  });
+
+  it('still undoes a real merge at the cap', async () => {
+    const user = await makeUser('note');
+    const invitation = await seedOwned(user, NOTE_GUEST_LIMIT);
+    vi.mocked(currentUser).mockResolvedValue(user);
+
+    const merged = await mergeGuests(
+      jsonRequest(`/api/invitations/${invitation.id}/guests/merge`, {
+        fromId: 'guest_1',
+        intoId: 'guest_2',
+      }),
+      { params: Promise.resolve({ id: invitation.id }) },
+    );
+    expect(merged.status).toBe(200);
+    expect((await getInvitation(invitation.id))?.guests).toHaveLength(NOTE_GUEST_LIMIT - 1);
+
+    const { undo } = (await merged.json()) as { undo: Record<string, unknown> };
+    const back = await mergeGuests(
+      jsonRequest(`/api/invitations/${invitation.id}/guests/merge`, { undo }),
+      { params: Promise.resolve({ id: invitation.id }) },
+    );
+
+    expect(back.status).toBe(200);
     expect((await getInvitation(invitation.id))?.guests).toHaveLength(NOTE_GUEST_LIMIT);
   });
 

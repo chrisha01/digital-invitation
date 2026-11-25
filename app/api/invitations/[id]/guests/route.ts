@@ -3,9 +3,9 @@ import { canManage } from '@/lib/access';
 import { currentUser } from '@/lib/auth';
 import { newId } from '@/lib/defaults';
 import { guestFromCopy } from '@/lib/guest-restore';
-import { guestsOnPlan, PLAN_LABELS, planKey } from '@/lib/plan-caps';
+import { guestsOnPlan, PLAN_LABELS } from '@/lib/plan-caps';
 import { clearParty } from '@/lib/rsvp-rules';
-import { getInvitation, mutateInvitation } from '@/lib/store';
+import { getInvitation, mutateInvitation, ownerPlan } from '@/lib/store';
 import type { Guest, Invitation, RsvpStatus } from '@/lib/types';
 
 export const dynamic = 'force-dynamic';
@@ -26,6 +26,10 @@ async function respond(id: string, mutate: (invitation: Invitation) => void) {
   return NextResponse.json({ guests: updated.guests });
 }
 
+/** Thrown inside the write transaction, so a refused row is rolled back. */
+class GuestCapError extends Error {}
+class GuestExistsError extends Error {}
+
 export async function POST(request: Request, ctx: { params: Promise<{ id: string }> }) {
   const { id } = await ctx.params;
   const user = await currentUser();
@@ -34,23 +38,10 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
     return NextResponse.json({ error: 'Not found' }, { status: 404 });
   }
 
-  // The plan's guest ceiling, read through the same rule the account page and
-  // the create route use. Enforced here because this is where the list actually
-  // grows; a free invitation cannot be filled past it from the guest screen.
-  const plan = planKey(user.plan);
+  // The ceiling is the invitation owner's, not the editor's: a co-host on a
+  // larger plan must not be able to fill somebody else's free invitation.
+  const plan = await ownerPlan(invitation.ownerId);
   const room = guestsOnPlan(plan);
-  if (invitation.guests.length >= room) {
-    return NextResponse.json(
-      {
-        error: `The ${PLAN_LABELS[plan]} plan caps each invitation at ${room} guests. ` +
-          'A larger plan holds more.',
-        plan,
-        reason: 'guests',
-        cap: room,
-      },
-      { status: 403 },
-    );
-  }
 
   const body = (await request.json().catch(() => null)) as
     | { name?: string; email?: string; tag?: string; household?: string; restore?: Guest }
@@ -59,37 +50,62 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
   // Undo path: put a removed guest back exactly as they were, keeping their id
   // so the personal link they were sent still works.
   const restore = guestFromCopy(body?.restore);
-  if (body?.restore) {
-    if (!restore) return NextResponse.json({ error: 'Nothing to restore.' }, { status: 400 });
-    const current = await getInvitation(id);
-    if (current?.guests.some((guest) => guest.id === restore.id)) {
-      return NextResponse.json({ error: 'That guest is already on the list.' }, { status: 409 });
-    }
-    return respond(id, (invitation) => {
-      invitation.guests.push(restore);
-    });
+  if (body?.restore && !restore) {
+    return NextResponse.json({ error: 'Nothing to restore.' }, { status: 400 });
   }
 
   const name = (body?.name ?? '').trim().slice(0, 120);
-  if (!name) return NextResponse.json({ error: 'A guest needs a name.' }, { status: 400 });
+  if (!restore && !name) return NextResponse.json({ error: 'A guest needs a name.' }, { status: 400 });
 
-  return respond(id, (invitation) => {
-    const guest: Guest = {
-      id: newId('guest'),
-      name,
-      email: (body?.email ?? '').trim().slice(0, 200),
-      household: (body?.household ?? '').trim().slice(0, 80),
-      tag: (body?.tag ?? '').trim().slice(0, 60),
-      status: 'invited',
-      plusOnes: 0,
-      adults: 0,
-      children: 0,
-      answers: {},
-      message: '',
-      respondedAt: null,
-    };
-    invitation.guests.push(guest);
-  });
+  // The read, the ceiling and the push share the locked transaction: two taps
+  // on the guest screen cannot both take the last place on the list.
+  try {
+    const updated = await mutateInvitation(id, (current) => {
+      if (restore) {
+        if (current.guests.some((guest) => guest.id === restore.id)) throw new GuestExistsError();
+        if (current.guests.length >= room) throw new GuestCapError();
+        current.guests.push(restore);
+        return;
+      }
+
+      if (current.guests.length >= room) throw new GuestCapError();
+      const guest: Guest = {
+        id: newId('guest'),
+        name,
+        email: (body?.email ?? '').trim().slice(0, 200),
+        household: (body?.household ?? '').trim().slice(0, 80),
+        tag: (body?.tag ?? '').trim().slice(0, 60),
+        status: 'invited',
+        plusOnes: 0,
+        adults: 0,
+        children: 0,
+        answers: {},
+        message: '',
+        respondedAt: null,
+      };
+      current.guests.push(guest);
+    });
+
+    if (!updated) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+    return NextResponse.json({ guests: updated.guests });
+  } catch (error) {
+    if (error instanceof GuestCapError) {
+      return NextResponse.json(
+        {
+          error: `The ${PLAN_LABELS[plan]} plan caps each invitation at ${room} guests. ` +
+            'A larger plan holds more.',
+          plan,
+          reason: 'guests',
+          cap: room,
+        },
+        { status: 403 },
+      );
+    }
+    if (error instanceof GuestExistsError) {
+      return NextResponse.json({ error: 'That guest is already on the list.' }, { status: 409 });
+    }
+    throw error;
+  }
 }
 
 export async function PATCH(request: Request, ctx: { params: Promise<{ id: string }> }) {
