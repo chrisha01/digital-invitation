@@ -87,10 +87,14 @@ export default async function HomePage({
         <span className="brand">
           <BrandMark />
         </span>
-        <nav className="home-links">
+        {/* Kept apart from the account links so a phone can give these three
+            their own row instead of dropping them. */}
+        <nav className="home-jumps" aria-label="Sections">
           <a href="#designs">Designs</a>
           <a href="#how">How it works</a>
           <a href="#pricing">Pricing</a>
+        </nav>
+        <nav className="home-links">
           {saved.length ? <a href="#yours">Your invitations</a> : null}
           <Link href="/app">Try the app</Link>
           {user ? (

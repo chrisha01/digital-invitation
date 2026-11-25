@@ -513,6 +513,26 @@ input[type='range'] {
   color: var(--ink);
 }
 
+/* The page's own sections. They sit with the other links on a desktop and take
+   a row of their own on a phone, where the account links had crowded them out. */
+.home-jumps {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 22px;
+  margin-left: auto;
+  font-size: 13.5px;
+}
+
+.home-jumps a {
+  color: var(--muted);
+  transition: color 140ms ease;
+}
+
+.home-jumps a:hover {
+  color: var(--ink);
+}
+
 .hero {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 440px);
@@ -2790,6 +2810,20 @@ input[type='range'] {
   /* The hero carries the same call to action, so the nav copy can go. */
   .home-links .btn-primary {
     display: none;
+  }
+
+  /* Brand and account keep the first row; the section links get the second. */
+  .home-nav {
+    row-gap: 0;
+  }
+
+  .home-jumps {
+    order: 3;
+    flex: 1 1 100%;
+    margin: 12px 0 0;
+    padding-top: 12px;
+    border-top: 1px solid var(--line);
+    gap: 6px 20px;
   }
 
   .hero {
