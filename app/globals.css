@@ -4072,10 +4072,15 @@ input[type='range'] {
 .m-danger-zone .btn {
   margin-top: 0;
   align-self: auto;
+}
+
+/* Only the trigger is quiet. The armed state replaces it with a red confirm and
+   a Keep button, and those keep the colours their own classes give them. */
+.m-danger-zone > .btn {
   color: var(--muted);
 }
 
-.m-danger-zone .btn:hover:not(:disabled) {
+.m-danger-zone > .btn:hover:not(:disabled) {
   color: var(--danger);
   border-color: var(--line-strong);
 }
