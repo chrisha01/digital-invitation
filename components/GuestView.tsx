@@ -133,21 +133,26 @@ export default function GuestView({
     >
       {envelopeVisible ? (
         <div className={`envelope-stage${leavingEnvelope ? ' is-leaving' : ''}`}>
-          <EnvelopeCard
-            envelope={inv.envelope}
-            designSlug={inv.designSlug}
-            guestName={printedName}
-            monogram={inv.event.host}
-            open={stage !== 'closed'}
-            peeking={stage === 'peek' || leavingEnvelope}
-            peek={
-              stage === 'closed' ? null : <InvitationCard inv={inv} />
-            }
+          <button
+            type="button"
+            className="envelope-open"
             onClick={openEnvelope}
-            className={
-              stage === 'closed' ? 'is-clickable' : stage === 'peek' ? 'is-peek' : 'is-opening'
-            }
-          />
+            disabled={stage !== 'closed'}
+            aria-label={`Open the invitation to ${inv.event.title}`}
+          >
+            <EnvelopeCard
+              envelope={inv.envelope}
+              designSlug={inv.designSlug}
+              guestName={printedName}
+              monogram={inv.event.host}
+              open={stage !== 'closed'}
+              peeking={stage === 'peek' || leavingEnvelope}
+              peek={stage === 'closed' ? null : <InvitationCard inv={inv} />}
+              className={
+                stage === 'closed' ? 'is-clickable' : stage === 'peek' ? 'is-peek' : 'is-opening'
+              }
+            />
+          </button>
           <p className="envelope-hint" aria-live="polite">
             {stage === 'closed'
               ? viewer.linkExpired

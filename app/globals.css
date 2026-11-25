@@ -2303,6 +2303,18 @@ input[type='range'] {
   animation: rise 0.6s ease both;
 }
 
+/* The envelope is the control, so it is a real button: a keyboard can reach it
+   and a screen reader announces what it opens. */
+.envelope-open {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+
 .guest-page-inner {
   padding: clamp(32px, 7vw, 64px) clamp(24px, 6vw, 56px);
   display: flex;
@@ -2462,6 +2474,24 @@ input[type='range'] {
 .rsvp-thanks p {
   margin-bottom: 14px;
   line-height: 1.6;
+}
+
+/* Optional guest details fold away, so replying is a name, an answer and a
+   button; the summary says what is behind it. */
+.rsvp-extras {
+  border-top: 1px solid rgba(120, 100, 70, 0.28);
+  padding-top: 12px;
+  margin-bottom: 14px;
+}
+
+.rsvp-extras summary {
+  cursor: pointer;
+  font-size: 13px;
+  color: #6d6255;
+}
+
+.rsvp-extras[open] summary {
+  margin-bottom: 14px;
 }
 
 /* A guest's dead link: same paper and type as the invitation, no host CTAs. */

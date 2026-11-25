@@ -315,7 +315,7 @@ export default async function HomePage({
         </div>
 
         <nav className="cat-nav" aria-label="Design categories">
-          <Link className={active ? 'cat-chip is-on' : 'cat-chip'} href="/#designs" scroll={false}>
+          <Link className={active ? 'cat-chip' : 'cat-chip is-on'} href="/#designs" scroll={false}>
             All
           </Link>
           {categories.map((name) => (

@@ -101,92 +101,12 @@ export default function RsvpForm({
   return (
     <form className="rsvp-card" onSubmit={submit}>
       <h3>{guest && guest.status !== 'invited' ? 'Your reply' : 'Will you join us?'}</h3>
-      <div className="grid-2 stack-phone">
-        <label className="field">
-          <span className="field-label">Your name</span>
-          <input className="input" value={name} onChange={(e) => setName(e.target.value)} required />
-        </label>
-        <label className="field">
-          <span className="field-label">Email</span>
-          <input
-            className="input"
-            type="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            placeholder="you@example.com"
-          />
-        </label>
-      </div>
-
+      {/* Replying is a name, an answer and a button. The guest's own details
+          are kept for the fold below, so the question comes first. */}
       <label className="field">
-        <span className="field-label">
-          Household or party <span className="muted">(optional)</span>
-        </span>
-        <input
-          className="input"
-          value={household}
-          onChange={(e) => setHousehold(e.target.value)}
-          placeholder="e.g. The Alvarez family"
-        />
-        <span className="field-hint">Helps the hosts group your party and plan the seating.</span>
+        <span className="field-label">Your name</span>
+        <input className="input" value={name} onChange={(e) => setName(e.target.value)} required />
       </label>
-
-      <div className="grid-2 stack-phone">
-        <label className="field">
-          <span className="field-label">
-            Dietary needs <span className="muted">(optional)</span>
-          </span>
-          <input
-            className="input"
-            value={dietary}
-            onChange={(e) => setDietary(e.target.value)}
-            placeholder="Allergies, vegetarian…"
-          />
-        </label>
-        <label className="field">
-          <span className="field-label">
-            Access needs <span className="muted">(optional)</span>
-          </span>
-          <input
-            className="input"
-            value={accessibility}
-            onChange={(e) => setAccessibility(e.target.value)}
-            placeholder="Step-free access, seating…"
-          />
-        </label>
-      </div>
-
-      {inv.settings.textUpdates !== false ? (
-        <div className="field">
-          <label className="field-label" htmlFor="rsvp-phone">
-            Mobile number <span className="muted">(optional)</span>
-          </label>
-          <input
-            id="rsvp-phone"
-            className="input"
-            type="tel"
-            inputMode="tel"
-            autoComplete="tel"
-            value={phone}
-            onChange={(e) => setPhone(e.target.value)}
-            placeholder="+1 555 123 4567"
-          />
-          {phone.trim() ? (
-            <label className="consent-row">
-              <input
-                type="checkbox"
-                checked={smsConsent}
-                onChange={(e) => setSmsConsent(e.target.checked)}
-              />
-              <span>
-                Text me updates about this event. Message rates may apply, and I can ask you to
-                stop at any time.
-              </span>
-            </label>
-          ) : null}
-          <span className="field-hint">Only used by the hosts to send updates about this event.</span>
-        </div>
-      ) : null}
 
       <div className="field">
         <span className="field-label">Reply</span>
@@ -278,15 +198,105 @@ export default function RsvpForm({
         </label>
       ))}
 
-      <label className="field">
-        <span className="field-label">Note for the hosts</span>
-        <textarea
-          className="input textarea"
-          rows={3}
-          value={message}
-          onChange={(e) => setMessage(e.target.value)}
-        />
-      </label>
+      <details className="rsvp-extras">
+        <summary>Add a note, dietary needs or contact details</summary>
+        <div className="rsvp-extras-body">
+          <div className="grid-2 stack-phone">
+            <label className="field">
+              <span className="field-label">
+                Email <span className="muted">(optional)</span>
+              </span>
+              <input
+                className="input"
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="you@example.com"
+              />
+            </label>
+            <label className="field">
+              <span className="field-label">
+                Household or party <span className="muted">(optional)</span>
+              </span>
+              <input
+                className="input"
+                value={household}
+                onChange={(e) => setHousehold(e.target.value)}
+                placeholder="e.g. The Alvarez family"
+              />
+            </label>
+          </div>
+
+          <div className="grid-2 stack-phone">
+            <label className="field">
+              <span className="field-label">
+                Dietary needs <span className="muted">(optional)</span>
+              </span>
+              <input
+                className="input"
+                value={dietary}
+                onChange={(e) => setDietary(e.target.value)}
+                placeholder="Allergies, vegetarian…"
+              />
+            </label>
+            <label className="field">
+              <span className="field-label">
+                Access needs <span className="muted">(optional)</span>
+              </span>
+              <input
+                className="input"
+                value={accessibility}
+                onChange={(e) => setAccessibility(e.target.value)}
+                placeholder="Step-free access, seating…"
+              />
+            </label>
+          </div>
+
+          {inv.settings.textUpdates !== false ? (
+            <div className="field">
+              <label className="field-label" htmlFor="rsvp-phone">
+                Mobile number <span className="muted">(optional)</span>
+              </label>
+              <input
+                id="rsvp-phone"
+                className="input"
+                type="tel"
+                inputMode="tel"
+                autoComplete="tel"
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                placeholder="+1 555 123 4567"
+              />
+              {phone.trim() ? (
+                <label className="consent-row">
+                  <input
+                    type="checkbox"
+                    checked={smsConsent}
+                    onChange={(e) => setSmsConsent(e.target.checked)}
+                  />
+                  <span>
+                    Text me updates about this event. Message rates may apply, and I can ask you to
+                    stop at any time.
+                  </span>
+                </label>
+              ) : null}
+              <span className="field-hint">
+                Only used by the hosts to send updates about this event.
+              </span>
+            </div>
+          ) : null}
+
+          <label className="field">
+            <span className="field-label">Note for the hosts</span>
+            <textarea
+              className="input textarea"
+              rows={3}
+              value={message}
+              onChange={(e) => setMessage(e.target.value)}
+            />
+          </label>
+        </div>
+      </details>
 
       {error ? (
         <p className="form-error" role="alert">
