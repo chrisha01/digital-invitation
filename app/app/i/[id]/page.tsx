@@ -56,22 +56,16 @@ export default async function AppInvitationPage({ params }: { params: Promise<{ 
           report on; three boxes of zero said nothing. */}
       {guests.length ? (
         <section className="m-replies" aria-label="Replies">
-          <div className="m-replies-head">
-            <p className="m-replies-count">
-              <strong>{replied}</strong> of {guests.length} replied
-            </p>
-            <span className="m-replies-pct">{replyPct}%</span>
-          </div>
-          <div
-            className="m-replies-meter"
-            role="img"
-            aria-label={`${replyPct}% of guests have replied`}
-          >
+          <p className="m-replies-count">
+            <strong>{replied}</strong> of {guests.length} replied
+          </p>
+          {/* The sentence states the proportion; the bar only draws it. */}
+          <div className="m-replies-meter" aria-hidden="true">
             <span style={{ width: `${replyPct}%` }} />
           </div>
           <p className="m-replies-detail">
-            {attending.length} attending · {heads} {heads === 1 ? 'head' : 'heads'} · {checkedIn}{' '}
-            checked in
+            {attending.length} attending · {heads} {heads === 1 ? 'head' : 'heads'}
+            {checkedIn ? ` · ${checkedIn} checked in` : null}
           </p>
         </section>
       ) : null}

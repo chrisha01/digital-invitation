@@ -812,13 +812,42 @@ input[type='range'] {
   color: #fdfaf4;
 }
 
-/* Paged gallery, eight designs at a time. */
+@media (max-width: 720px) {
+  /* One line of categories that scrolls sideways, instead of three stacked rows
+     of chips above the cards. */
+  .cat-nav {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    /* Room inside the scroller for a chip's focus ring. */
+    padding: 4px 2px;
+    margin: -12px -2px 22px;
+  }
+
+  .cat-nav::-webkit-scrollbar {
+    display: none;
+  }
+
+  .cat-chip {
+    flex: none;
+  }
+
+  /* At this width a heading and its note fight over one line; the note drops
+     under the heading instead of squeezing it into two short lines. */
+  .section-head {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+  }
+}
+
+/* Paged gallery, eight designs at a time; the pages sit under the cards. */
 .pagination {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 7px;
-  margin: -8px 0 26px;
+  margin: 26px 0 0;
 }
 
 .pagination-btn {
@@ -837,12 +866,6 @@ input[type='range'] {
 .pagination-btn:hover {
   border-color: var(--ink);
   color: var(--ink);
-}
-
-.pagination-btn.is-on {
-  background: var(--ink);
-  border-color: var(--ink);
-  color: #fdfaf4;
 }
 
 .pagination-info {
@@ -4207,13 +4230,6 @@ input[type='range'] {
   background: var(--surface);
 }
 
-.m-replies-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 12px;
-}
-
 .m-replies-count {
   font-size: 13.5px;
   color: var(--ink);
@@ -4225,12 +4241,6 @@ input[type='range'] {
   font-weight: 500;
   letter-spacing: -0.02em;
   margin-right: 3px;
-}
-
-.m-replies-pct {
-  font-size: 12.5px;
-  font-variant-numeric: tabular-nums;
-  color: var(--muted);
 }
 
 .m-replies-meter {

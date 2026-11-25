@@ -330,43 +330,6 @@ export default async function HomePage({
           ))}
         </nav>
 
-        {totalPages > 1 ? (
-          <nav className="pagination" aria-label="Design pages">
-            {activePage > 1 ? (
-              <Link
-                className="pagination-btn"
-                href={`/?${active ? `category=${encodeURIComponent(active)}&` : ''}page=${activePage - 1}#designs`}
-                scroll={false}
-              >
-                ← Previous
-              </Link>
-            ) : null}
-            {Array.from({ length: totalPages }, (_, i) => i + 1).map((pageNum) => (
-              <Link
-                key={pageNum}
-                className={`pagination-btn${activePage === pageNum ? ' is-on' : ''}`}
-                href={`/?${active ? `category=${encodeURIComponent(active)}&` : ''}page=${pageNum}#designs`}
-                scroll={false}
-                aria-current={activePage === pageNum ? 'page' : undefined}
-              >
-                {pageNum}
-              </Link>
-            ))}
-            {activePage < totalPages ? (
-              <Link
-                className="pagination-btn"
-                href={`/?${active ? `category=${encodeURIComponent(active)}&` : ''}page=${activePage + 1}#designs`}
-                scroll={false}
-              >
-                Next →
-              </Link>
-            ) : null}
-            <span className="pagination-info">
-              Page {activePage} of {totalPages}
-            </span>
-          </nav>
-        ) : null}
-
         <div className="gallery">
           {shown.map((design) => {
             const preview = buildInvitation(design.slug);
@@ -389,6 +352,34 @@ export default async function HomePage({
             );
           })}
         </div>
+
+        {/* Below the cards, so the designs are the first thing under the
+            filters and the count says where you are without a row of numbers. */}
+        {totalPages > 1 ? (
+          <nav className="pagination" aria-label="Design pages">
+            {activePage > 1 ? (
+              <Link
+                className="pagination-btn"
+                href={`/?${active ? `category=${encodeURIComponent(active)}&` : ''}page=${activePage - 1}#designs`}
+                scroll={false}
+              >
+                ← Previous designs
+              </Link>
+            ) : null}
+            {activePage < totalPages ? (
+              <Link
+                className="pagination-btn"
+                href={`/?${active ? `category=${encodeURIComponent(active)}&` : ''}page=${activePage + 1}#designs`}
+                scroll={false}
+              >
+                More designs →
+              </Link>
+            ) : null}
+            <span className="pagination-info">
+              Page {activePage} of {totalPages}
+            </span>
+          </nav>
+        ) : null}
       </section>
 
       <section className="section how" id="how">
