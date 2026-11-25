@@ -4,6 +4,7 @@ import DeleteInvitationButton from '@/components/DeleteInvitationButton';
 import InvitationCard from '@/components/InvitationCard';
 import { canManage, isOwner } from '@/lib/access';
 import { requireUser } from '@/lib/auth';
+import { guestHeads } from '@/lib/checkin';
 import { formatWhen } from '@/lib/dates';
 import { getInvitation } from '@/lib/store';
 
@@ -27,8 +28,13 @@ export default async function AppInvitationPage({ params }: { params: Promise<{ 
   const owner = isOwner(inv, user);
 
   const guests = inv.guests ?? [];
-  const attending = guests.filter((guest) => guest.status === 'yes').length;
+  const attending = guests.filter((guest) => guest.status === 'yes');
+  const heads = attending.reduce((sum, guest) => sum + guestHeads(guest), 0);
   const checkedIn = guests.filter((guest) => guest.checkedInAt).length;
+  // Anyone who has answered, whichever way they answered: the figure a host
+  // actually watches is how much of the list is still silent.
+  const replied = guests.filter((guest) => guest.status !== 'invited').length;
+  const replyPct = guests.length ? Math.round((replied / guests.length) * 100) : 0;
 
   return (
     <main className="m-page">
@@ -46,35 +52,47 @@ export default async function AppInvitationPage({ params }: { params: Promise<{ 
         <InvitationCard inv={inv} />
       </div>
 
-      <div className="m-stats">
-        <div className="m-stat">
-          <span>{guests.length}</span>
-          <small>Invited</small>
-        </div>
-        <div className="m-stat">
-          <span>{attending}</span>
-          <small>Attending</small>
-        </div>
-        <div className="m-stat">
-          <span>{checkedIn}</span>
-          <small>Checked in</small>
-        </div>
-      </div>
+      {/* One figure with its supporting detail, and only once there is a list to
+          report on; three boxes of zero said nothing. */}
+      {guests.length ? (
+        <section className="m-replies" aria-label="Replies">
+          <div className="m-replies-head">
+            <p className="m-replies-count">
+              <strong>{replied}</strong> of {guests.length} replied
+            </p>
+            <span className="m-replies-pct">{replyPct}%</span>
+          </div>
+          <div
+            className="m-replies-meter"
+            role="img"
+            aria-label={`${replyPct}% of guests have replied`}
+          >
+            <span style={{ width: `${replyPct}%` }} />
+          </div>
+          <p className="m-replies-detail">
+            {attending.length} attending · {heads} {heads === 1 ? 'head' : 'heads'} · {checkedIn}{' '}
+            checked in
+          </p>
+        </section>
+      ) : null}
 
-      <section className="m-panel m-actions">
-        <h2>Tools</h2>
-        <Link className="btn btn-primary" href={`/app/i/${inv.id}/edit`}>
-          Edit the card
-        </Link>
-        <Link className="btn btn-ghost" href={`/app/i/${inv.id}/guests`}>
+      <section className="m-panel m-actions" aria-label="Invitation">
+        {/* The list is what everything else hangs off, so it leads; the card and
+            the two views sit under it instead of queueing as equal pills. */}
+        <Link className="btn btn-primary" href={`/app/i/${inv.id}/guests`}>
           Guests &amp; check-in
         </Link>
-        <Link className="btn btn-ghost" href={`/app/i/${inv.id}/seating`}>
-          Seating plan
-        </Link>
-        <Link className="btn btn-ghost" href={`/app/i/${inv.id}/guest`}>
-          Guest page
-        </Link>
+        <div className="m-action-grid">
+          <Link className="btn btn-ghost" href={`/app/i/${inv.id}/edit`}>
+            Edit the card
+          </Link>
+          <Link className="btn btn-ghost" href={`/app/i/${inv.id}/seating`}>
+            Seating plan
+          </Link>
+          <Link className="btn btn-ghost" href={`/app/i/${inv.id}/guest`}>
+            Guest page
+          </Link>
+        </div>
         {owner ? (
           <div className="m-danger-zone">
             <DeleteInvitationButton
@@ -92,7 +110,10 @@ export default async function AppInvitationPage({ params }: { params: Promise<{ 
         {guests.length === 0 ? (
           <div className="m-empty">
             <h2>No guests yet</h2>
-            <p>Guests added to this invitation will appear here.</p>
+            <p>
+              Add people from <Link href={`/app/i/${inv.id}/guests`}>Guests &amp; check-in</Link> and
+              their replies land here.
+            </p>
           </div>
         ) : (
           <ul className="m-guests">

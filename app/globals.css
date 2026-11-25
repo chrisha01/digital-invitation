@@ -4098,6 +4098,10 @@ input[type='range'] {
   color: var(--muted);
 }
 
+.m-empty p a {
+  color: var(--accent);
+}
+
 .m-empty .btn,
 .m-panel .btn {
   align-self: flex-start;
@@ -4177,6 +4181,75 @@ input[type='range'] {
 
 .m-actions .btn {
   align-self: stretch;
+}
+
+/* Secondary destinations: two to a row on a phone instead of a stack of
+   identical pills under the primary one. */
+.m-action-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 8px;
+}
+
+.m-action-grid .btn {
+  margin-top: 0;
+  align-self: stretch;
+}
+
+/* Replies: the figure a host watches, with the meter and the detail under it. */
+.m-replies {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 16px 18px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
+}
+
+.m-replies-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.m-replies-count {
+  font-size: 13.5px;
+  color: var(--ink);
+}
+
+.m-replies-count strong {
+  font-family: var(--font-display);
+  font-size: 26px;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  margin-right: 3px;
+}
+
+.m-replies-pct {
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+
+.m-replies-meter {
+  height: 4px;
+  border-radius: 999px;
+  background: var(--paper-2);
+  overflow: hidden;
+}
+
+.m-replies-meter span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+}
+
+.m-replies-detail {
+  font-size: 12.5px;
+  color: var(--muted);
 }
 
 .m-meta {
