@@ -1,4 +1,6 @@
+import Link from 'next/link';
 import { notFound } from 'next/navigation';
+import BrandMark from '@/components/BrandMark';
 import Editor from '@/components/Editor';
 import StartInvitation from '@/components/app/StartInvitation';
 import { canManage } from '@/lib/access';
@@ -35,6 +37,10 @@ export default async function CreatePage({
   return (
     <main className="m-page">
       <header className="m-head">
+        {/* Without this the page had no way back to the site at all. */}
+        <Link href="/" className="brand m-brand">
+          <BrandMark />
+        </Link>
         <h1 className="m-title">Start an invitation</h1>
         <p className="m-sub">The card opens in the editor, where every word and colour is yours.</p>
       </header>

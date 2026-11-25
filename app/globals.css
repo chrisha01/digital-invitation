@@ -3491,6 +3491,18 @@ input[type='range'] {
 }
 
 /* accounts */
+/* The auth pages sit outside .home, so their header carries the page gutter
+   itself rather than borrowing the marketing frame's. */
+.auth-nav {
+  padding: 22px 28px;
+}
+
+@media (max-width: 720px) {
+  .auth-nav {
+    padding: 18px;
+  }
+}
+
 .auth-shell {
   min-height: 100vh;
   display: flex;
