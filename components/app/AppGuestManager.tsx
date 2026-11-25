@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useMemo, useState } from 'react';
 import CopyFallback from '@/components/CopyFallback';
 import { useCopy } from '@/components/useCopy';
+import { guestsOnPlan, PLAN_LABELS, type PlanKey } from '@/lib/plan-caps';
 import type { Guest, Invitation, RsvpStatus } from '@/lib/types';
 
 const STATUS_LABEL: Record<RsvpStatus, string> = {
@@ -27,10 +28,13 @@ async function readGuests(response: Response): Promise<Guest[]> {
 /** Guest list, replies and door check-in, sized for the phone. */
 export default function AppGuestManager({
   initial,
+  plan,
   guestLinks = {},
   origin = '',
 }: {
   initial: Invitation;
+  /** The owner's plan; it sets this invitation's guest ceiling. */
+  plan: PlanKey;
   /** Signatures for each guest's personal link, issued by the server. */
   guestLinks?: Record<string, string>;
   /** Absolute base for the link, so it can be texted as-is. */
@@ -53,9 +57,14 @@ export default function AppGuestManager({
     return { invited: guests.length, attending, checked };
   }, [guests]);
 
+  // The same ceiling the guest routes enforce, read over what is on screen. A
+  // paid plan's Infinity leaves this false.
+  const room = guestsOnPlan(plan);
+  const full = guests.length >= room;
+
   async function addGuest(e: React.FormEvent) {
     e.preventDefault();
-    if (adding) return;
+    if (adding || full) return;
     setAdding(true);
     setError(null);
     try {
@@ -161,10 +170,24 @@ export default function AppGuestManager({
 
       <section className="m-panel">
         <h2>Add a guest</h2>
+        {Number.isFinite(room) ? (
+          <p>
+            {full
+              ? `This invitation holds the ${room} guests the ${PLAN_LABELS[plan]} plan allows. ` +
+                'Remove a guest or choose a larger plan to add more.'
+              : `The ${PLAN_LABELS[plan]} plan holds up to ${room} guests on each invitation.`}
+          </p>
+        ) : null}
         <form onSubmit={(e) => void addGuest(e)} className="m-form">
           <label className="field">
             <span className="field-label">Name</span>
-            <input className="input" value={name} onChange={(e) => setName(e.target.value)} required />
+            <input
+              className="input"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              disabled={full}
+              required
+            />
           </label>
           <label className="field">
             <span className="field-label">Email</span>
@@ -174,6 +197,7 @@ export default function AppGuestManager({
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="you@example.com"
+              disabled={full}
             />
           </label>
           <label className="field">
@@ -184,10 +208,11 @@ export default function AppGuestManager({
               className="input"
               value={household}
               onChange={(e) => setHousehold(e.target.value)}
+              disabled={full}
             />
           </label>
-          <button className="btn btn-primary" disabled={adding}>
-            {adding ? 'Adding…' : 'Add guest'}
+          <button className="btn btn-primary" disabled={adding || full}>
+            {full ? 'Guest limit reached' : adding ? 'Adding…' : 'Add guest'}
           </button>
         </form>
       </section>

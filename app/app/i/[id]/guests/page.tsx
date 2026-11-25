@@ -4,7 +4,7 @@ import AppGuestManager from '@/components/app/AppGuestManager';
 import { canManage } from '@/lib/access';
 import { requireUser } from '@/lib/auth';
 import { guestTokens } from '@/lib/guest-token';
-import { getInvitation } from '@/lib/store';
+import { getInvitation, ownerPlan } from '@/lib/store';
 
 export const dynamic = 'force-dynamic';
 
@@ -24,5 +24,14 @@ export default async function AppGuestsPage({ params }: { params: Promise<{ id: 
   const proto = headerList.get('x-forwarded-proto') ?? 'http';
   const origin = host ? `${proto}://${host}` : '';
 
-  return <AppGuestManager initial={inv} guestLinks={guestLinks} origin={origin} />;
+  // The owner's plan, the same one the guest routes enforce: the screen stops
+  // offering the form at the ceiling instead of waiting for a 403.
+  return (
+    <AppGuestManager
+      initial={inv}
+      plan={await ownerPlan(inv.ownerId)}
+      guestLinks={guestLinks}
+      origin={origin}
+    />
+  );
 }

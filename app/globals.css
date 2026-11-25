@@ -4120,6 +4120,7 @@ input[type='range'] {
 }
 
 .m-design {
+  position: relative;
   width: 100%;
   display: flex;
   flex-direction: column;
@@ -4156,6 +4157,17 @@ input[type='range'] {
 .m-design-name {
   font-size: 13px;
   color: var(--ink);
+}
+
+/* The plan badge is a corner tag rather than part of the caption. Inline, a long
+   design name pushed it onto a second line, so that card's row grew taller than
+   the one beside it; pinned here, every caption stays one line. */
+.m-design > .m-premium-badge {
+  position: absolute;
+  top: 15px;
+  right: 15px;
+  background: var(--surface);
+  box-shadow: 0 2px 8px -4px rgba(48, 36, 18, 0.55);
 }
 
 .m-preview {

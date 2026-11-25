@@ -50,10 +50,10 @@ export default async function AppDesignsPage() {
                   <span className="m-design-card" aria-hidden>
                     <InvitationCard inv={buildInvitation(design.slug)} />
                   </span>
-                  <span className="m-design-name">
-                    {design.name}
-                    {allowed ? null : <span className="m-premium-badge">Letter</span>}
-                  </span>
+                  <span className="m-design-name">{design.name}</span>
+                  {/* A corner tag, so the plan badge cannot wrap the caption
+                      and leave one card's row taller than its neighbour's. */}
+                  {allowed ? null : <span className="m-premium-badge">Letter</span>}
                 </>
               );
 
