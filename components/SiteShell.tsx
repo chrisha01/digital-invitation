@@ -10,9 +10,13 @@ export default function SiteShell({ children }: { children: React.ReactNode }) {
         <Link href="/" className="brand">
           <BrandMark />
         </Link>
-        <nav className="home-links">
+        {/* Split the same way as the landing page, so a phone gets a section
+            row instead of losing the links entirely. */}
+        <nav className="home-jumps" aria-label="Sections">
           <Link href="/#designs">Designs</Link>
           <Link href="/#how">How it works</Link>
+        </nav>
+        <nav className="home-links">
           <Link className="btn btn-primary" href="/create">
             Start an invitation
           </Link>
