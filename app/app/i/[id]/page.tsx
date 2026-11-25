@@ -76,12 +76,14 @@ export default async function AppInvitationPage({ params }: { params: Promise<{ 
           Guest page
         </Link>
         {owner ? (
-          <DeleteInvitationButton
-            id={inv.id}
-            title={inv.title || inv.event.title}
-            redirectTo="/app"
-            label="Delete invitation"
-          />
+          <div className="m-danger-zone">
+            <DeleteInvitationButton
+              id={inv.id}
+              title={inv.title || inv.event.title}
+              redirectTo="/app"
+              label="Delete invitation"
+            />
+          </div>
         ) : null}
       </section>
 

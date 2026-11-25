@@ -117,7 +117,9 @@ export default function GuestView({
   const displayName = guest?.name ?? viewer.name;
   // A stale link still names someone, but printing that name would claim an
   // identity the link cannot prove; address the envelope to the reader instead.
-  const printedName = displayName ?? (viewer.linkExpired ? 'our guest' : null);
+  // The open link has no name to print either, and the envelope's own fallback
+  // ("Guest name") is a placeholder, not something to address a guest with.
+  const printedName = displayName ?? 'our guest';
   const envelopeVisible =
     stage === 'closed' || stage === 'opening' || stage === 'peek' || leavingEnvelope;
 

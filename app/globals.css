@@ -610,6 +610,23 @@ input[type='range'] {
   line-height: 1.65;
 }
 
+/* What the app actually does, set quieter than the paragraph it follows so it
+   reads as a list of capabilities and not the last sentence of the blurb. */
+.hero-sub-accent {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 10px;
+  margin-top: 16px;
+  font-size: 13px;
+  letter-spacing: 0.01em;
+  color: var(--muted);
+}
+
+.hero-sub-accent span {
+  color: #53493d;
+}
+
 .hero-actions {
   display: flex;
   gap: 12px;
@@ -3967,7 +3984,27 @@ input[type='range'] {
   display: flex;
   flex-direction: column;
   gap: 4px;
+  padding-right: 22px;
   color: inherit;
+  position: relative;
+}
+
+/* The whole card opens the invitation; without a cue it read as a static panel
+   whose only control was Delete. */
+.m-card-link::after {
+  content: '\203A';
+  position: absolute;
+  top: 1px;
+  right: 2px;
+  font-size: 21px;
+  line-height: 1;
+  color: var(--line-strong);
+}
+
+@media (hover: hover) {
+  .m-card:hover .m-card-link::after {
+    color: var(--ink);
+  }
 }
 
 .m-card-tools {
@@ -4019,6 +4056,28 @@ input[type='range'] {
 .m-panel .btn {
   align-self: flex-start;
   margin-top: 6px;
+}
+
+/* Deleting throws away the guest list, so it sits below a rule rather than in
+   the stack of ways back into the invitation. */
+.m-danger-zone {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
+.m-danger-zone .btn {
+  margin-top: 0;
+  align-self: auto;
+  color: var(--muted);
+}
+
+.m-danger-zone .btn:hover:not(:disabled) {
+  color: var(--danger);
+  border-color: var(--line-strong);
 }
 
 .m-upgrade {
