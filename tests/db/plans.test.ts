@@ -4,21 +4,33 @@ import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 // write. Everything here happens before that call.
 vi.mock('next/cache', () => ({ revalidateTag: () => {}, unstable_cache: (fn: unknown) => fn }));
 
-// The create route asks who is signed in; these tests drive it directly.
-vi.mock('@/lib/auth', () => ({ currentUser: vi.fn() }));
+// The create and guest routes ask who is signed in; these tests drive them
+// directly. The reply route needs a secret to sign its rate-limit cookie.
+vi.mock('@/lib/auth', () => ({
+  currentUser: vi.fn(),
+  sessionSecret: async () => 'plan-test-session-secret',
+}));
 
+import { POST as addGuest } from '@/app/api/invitations/[id]/guests/route';
+import { POST as rsvp } from '@/app/api/invitations/[id]/rsvp/route';
 import { POST } from '@/app/api/invitations/route';
 import { currentUser, type SessionUser } from '@/lib/auth';
 import { getPool } from '@/lib/db';
 import { buildInvitation } from '@/lib/defaults';
-import { PLAN_CAPS, type PlanKey } from '@/lib/plan-caps';
+import { DESIGNS } from '@/lib/designs';
+import {
+  NOTE_DESIGN_LIMIT,
+  NOTE_GUEST_LIMIT,
+  PLAN_CAPS,
+  type PlanKey,
+} from '@/lib/plan-caps';
 import {
   deleteInvitation,
   getInvitation,
   mutateInvitation,
   putInvitationWithinCap,
 } from '@/lib/store';
-import type { Invitation } from '@/lib/types';
+import type { Guest, Invitation } from '@/lib/types';
 
 const connection = process.env.DATABASE_URL?.trim() ?? '';
 const database = (() => {
@@ -72,11 +84,40 @@ async function owned(user: SessionUser): Promise<number> {
   return rows[0].total;
 }
 
-function createRequest(): Request {
+function createRequest(body: Record<string, unknown> = {}): Request {
   return new Request('http://localhost/api/invitations', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: '{}',
+    body: JSON.stringify(body),
+  });
+}
+
+/** A stored invitation owned by this account, already carrying a guest list. */
+async function seedOwned(user: SessionUser, guests: number): Promise<Invitation> {
+  const invitation = buildInvitation();
+  invitation.ownerId = user.id;
+  invitation.guests = Array.from({ length: guests }, (_, index): Guest => ({
+    id: `guest_${index + 1}`,
+    name: `Guest ${index + 1}`,
+    email: `guest${index + 1}@plan-test.invalid`,
+    tag: '',
+    status: 'invited',
+    plusOnes: 0,
+    adults: 0,
+    children: 0,
+    answers: {},
+    message: '',
+    respondedAt: null,
+  }));
+  expect(await putInvitationWithinCap(invitation, PLAN_CAPS[user.plan])).toBe(true);
+  return invitation;
+}
+
+function jsonRequest(path: string, body: Record<string, unknown>): Request {
+  return new Request(`http://localhost${path}`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(body),
   });
 }
 
@@ -157,6 +198,8 @@ describe('the create route', () => {
 
     const first = await POST(createRequest());
     expect(first.status).toBe(201);
+    // One request, one row: the cap check and the insert are the same call.
+    expect(await owned(user)).toBe(1);
 
     const second = await POST(createRequest());
     expect(second.status).toBe(403);
@@ -171,5 +214,149 @@ describe('the create route', () => {
 
     const response = await POST(createRequest());
     expect(response.status).toBe(401);
+  });
+});
+
+describe('the free-plan design limit', () => {
+  it('refuses a design past the fifth on the free plan', async () => {
+    const user = await makeUser('note');
+    vi.mocked(currentUser).mockResolvedValue(user);
+
+    const response = await POST(
+      createRequest({ design: DESIGNS[NOTE_DESIGN_LIMIT].slug }),
+    );
+
+    expect(response.status).toBe(403);
+    const body = (await response.json()) as { error: string; reason: string; cap: number };
+    expect(body.reason).toBe('designs');
+    expect(body.cap).toBe(NOTE_DESIGN_LIMIT);
+    expect(body.error).toMatch(/opens 5 designs/);
+    // Refused before the cap path, so nothing was written.
+    expect(await owned(user)).toBe(0);
+  });
+
+  it('starts the fifth design itself', async () => {
+    const user = await makeUser('note');
+    vi.mocked(currentUser).mockResolvedValue(user);
+
+    const response = await POST(
+      createRequest({ design: DESIGNS[NOTE_DESIGN_LIMIT - 1].slug }),
+    );
+
+    expect(response.status).toBe(201);
+    const body = (await response.json()) as { invitation: Invitation };
+    expect(body.invitation.designSlug).toBe(DESIGNS[NOTE_DESIGN_LIMIT - 1].slug);
+  });
+
+  it('opens every design on a paid plan', async () => {
+    const user = await makeUser('letter');
+    vi.mocked(currentUser).mockResolvedValue(user);
+
+    const response = await POST(createRequest({ design: DESIGNS[DESIGNS.length - 1].slug }));
+
+    expect(response.status).toBe(201);
+    const body = (await response.json()) as { invitation: Invitation };
+    expect(body.invitation.designSlug).toBe(DESIGNS[DESIGNS.length - 1].slug);
+  });
+});
+
+describe('the free-plan guest limit', () => {
+  it('refuses a sixth guest on a Note invitation', async () => {
+    const user = await makeUser('note');
+    const invitation = await seedOwned(user, NOTE_GUEST_LIMIT);
+    vi.mocked(currentUser).mockResolvedValue(user);
+
+    const response = await addGuest(
+      jsonRequest(`/api/invitations/${invitation.id}/guests`, { name: 'Sixth Guest' }),
+      { params: Promise.resolve({ id: invitation.id }) },
+    );
+
+    expect(response.status).toBe(403);
+    const body = (await response.json()) as { reason: string; cap: number };
+    expect(body.reason).toBe('guests');
+    expect(body.cap).toBe(NOTE_GUEST_LIMIT);
+    expect((await getInvitation(invitation.id))?.guests).toHaveLength(NOTE_GUEST_LIMIT);
+  });
+
+  it('takes the fifth guest', async () => {
+    const user = await makeUser('note');
+    const invitation = await seedOwned(user, NOTE_GUEST_LIMIT - 1);
+    vi.mocked(currentUser).mockResolvedValue(user);
+
+    const response = await addGuest(
+      jsonRequest(`/api/invitations/${invitation.id}/guests`, { name: 'Fifth Guest' }),
+      { params: Promise.resolve({ id: invitation.id }) },
+    );
+
+    expect(response.status).toBe(200);
+    expect((await getInvitation(invitation.id))?.guests).toHaveLength(NOTE_GUEST_LIMIT);
+  });
+
+  it('does not cap a paid invitation', async () => {
+    const user = await makeUser('letter');
+    const invitation = await seedOwned(user, NOTE_GUEST_LIMIT);
+    vi.mocked(currentUser).mockResolvedValue(user);
+
+    const response = await addGuest(
+      jsonRequest(`/api/invitations/${invitation.id}/guests`, { name: 'Sixth Guest' }),
+      { params: Promise.resolve({ id: invitation.id }) },
+    );
+
+    expect(response.status).toBe(200);
+    expect((await getInvitation(invitation.id))?.guests).toHaveLength(NOTE_GUEST_LIMIT + 1);
+  });
+
+  it('refuses a public reply that would add a sixth guest', async () => {
+    const user = await makeUser('note');
+    const invitation = await seedOwned(user, NOTE_GUEST_LIMIT);
+
+    const response = await rsvp(
+      jsonRequest(`/api/invitations/${invitation.id}/rsvp`, {
+        name: 'Walk-in Guest',
+        attending: 'yes',
+      }),
+      { params: Promise.resolve({ id: invitation.id }) },
+    );
+
+    expect(response.status).toBe(409);
+    const body = (await response.json()) as { error: string };
+    expect(body.error).toMatch(/guest limit/);
+    // The row the reply tried to add is not on the list.
+    expect((await getInvitation(invitation.id))?.guests).toHaveLength(NOTE_GUEST_LIMIT);
+  });
+
+  it('still records a reply from someone already on the list at the limit', async () => {
+    const user = await makeUser('note');
+    const invitation = await seedOwned(user, NOTE_GUEST_LIMIT);
+
+    const response = await rsvp(
+      jsonRequest(`/api/invitations/${invitation.id}/rsvp`, {
+        name: 'Guest 2',
+        email: 'guest2@plan-test.invalid',
+        attending: 'no',
+      }),
+      { params: Promise.resolve({ id: invitation.id }) },
+    );
+
+    expect(response.status).toBe(200);
+    const saved = await getInvitation(invitation.id);
+    expect(saved?.guests).toHaveLength(NOTE_GUEST_LIMIT);
+    expect(saved?.guests.find((row) => row.email === 'guest2@plan-test.invalid')?.status).toBe('no');
+  });
+
+  it('lets a paid invitation take the sixth reply', async () => {
+    const user = await makeUser('letter');
+    const invitation = await seedOwned(user, NOTE_GUEST_LIMIT);
+
+    const response = await rsvp(
+      jsonRequest(`/api/invitations/${invitation.id}/rsvp`, {
+        name: 'Walk-in Guest',
+        attending: 'yes',
+      }),
+      { params: Promise.resolve({ id: invitation.id }) },
+    );
+
+    expect(response.status).toBe(200);
+    expect((await getInvitation(invitation.id))?.guests).toHaveLength(NOTE_GUEST_LIMIT + 1);
   });
 });

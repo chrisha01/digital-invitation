@@ -7,6 +7,7 @@ import EnvelopeCard from '@/components/EnvelopeCard';
 import InvitationCard from '@/components/InvitationCard';
 import { buildInvitation } from '@/lib/defaults';
 import { DESIGNS } from '@/lib/designs';
+import { isPremiumFeature } from '@/lib/plan-caps';
 import { PLANS } from '@/lib/plans';
 import { listInvitations, listSharedInvitations } from '@/lib/store';
 
@@ -57,6 +58,10 @@ export default async function HomePage({
     replies: saved.reduce((sum, item) => sum + item.yesCount + item.maybeCount, 0),
     here: saved.reduce((sum, item) => sum + item.checkedIn, 0),
   };
+
+  // Premium badges are for someone who could still buy them: a paid account has
+  // every feature already, so its price list reads clean.
+  const showPremiumBadges = !user || user.plan === 'note';
 
   const categories = [...new Set(DESIGNS.map((design) => design.category))];
   const active = category && categories.includes(category) ? category : null;
@@ -420,7 +425,7 @@ export default async function HomePage({
 
         <p className="pricing-lede muted small">
           Every tier is the whole app — a plan caps how many invitations an account holds at a time,
-          and nothing else differs.
+          and how many guests and designs each invitation opens.
         </p>
 
         <div className="pricing-grid">
@@ -440,7 +445,12 @@ export default async function HomePage({
               <p className="price-blurb">{plan.blurb}</p>
               <ul className="price-features">
                 {plan.features.map((feature) => (
-                  <li key={feature}>{feature}</li>
+                  <li key={feature}>
+                    {feature}
+                    {showPremiumBadges && isPremiumFeature(feature) ? (
+                      <span className="m-premium-badge">Premium</span>
+                    ) : null}
+                  </li>
                 ))}
               </ul>
               <Link
@@ -461,8 +471,8 @@ export default async function HomePage({
 
         <p className="pricing-note muted small">
           A plan is paid once through Stripe Checkout: no subscription, and nothing renews. Every
-          account starts on the free Note plan with one invitation; Letter and Suite hold more at a
-          time, and the rest of the app is the same on all three. With checkout not configured,
+          account starts on the free Note plan with one invitation, five guests and five designs;
+          Letter and Suite hold more of each. With checkout not configured,
           plans are still granted by hand.
         </p>
       </section>

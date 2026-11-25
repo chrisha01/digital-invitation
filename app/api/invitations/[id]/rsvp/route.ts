@@ -1,9 +1,10 @@
 import { NextResponse } from 'next/server';
 import { newId } from '@/lib/defaults';
 import { guestToken, verifyGuestToken } from '@/lib/guest-token';
+import { guestsOnPlan } from '@/lib/plan-caps';
 import { rateGate } from '@/lib/rate-limit';
 import { clampCount, fitsCapacity, guestForReply, rsvpClosedReason } from '@/lib/rsvp-rules';
-import { mutateInvitation } from '@/lib/store';
+import { getInvitation, mutateInvitation, ownerPlan } from '@/lib/store';
 import type { RsvpStatus } from '@/lib/types';
 
 export const dynamic = 'force-dynamic';
@@ -78,6 +79,12 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
       ? body.guestId
       : null;
 
+  // This endpoint is public, so the plan ceiling has to come from the owner on
+  // the row. Read before the write; enforced inside the transaction below, so a
+  // reply cannot add the row that takes a free invitation past its limit.
+  const stored = await getInvitation(id);
+  const room = guestsOnPlan(await ownerPlan(stored?.ownerId));
+
   let savedGuestId: string | null = null;
 
   try {
@@ -142,6 +149,20 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
       if (status === 'yes' && !fitsCapacity(invitation, guest.id, size)) {
         throw new RsvpError(
           'Sorry — this event is full. Please reply no or contact the host directly.',
+          409,
+        );
+      }
+
+      // A reply may add this guest's row and the plus-one rows they name. The
+      // owner's plan caps every row on the invitation, so a free invitation
+      // cannot be grown past it by replying instead of by the guest screen.
+      const companionsNow = invitation.guests.filter((row) => row.companionOf === guest!.id).length;
+      const wantedCompanions =
+        status === 'yes' && !headcount && invitation.settings.allowPlusOnes ? plusOnes : 0;
+      const addedRows = Math.max(0, wantedCompanions - companionsNow);
+      if (invitation.guests.length + addedRows > room) {
+        throw new RsvpError(
+          'Sorry — this invitation has reached its guest limit. Please contact the host directly.',
           409,
         );
       }

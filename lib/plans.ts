@@ -29,7 +29,10 @@ export const PLANS: Plan[] = [
     blurb: 'One invitation, from design to replies.',
     features: [
       '1 invitation at a time',
-      `All ${DESIGNS.length} designs, every font`,
+      // Spelled out so the only "N designs" a reader meets is the full count
+      // below: this tier is a choice of NOTE_DESIGN_LIMIT, not the catalogue.
+      'Five designs to choose from',
+      'Up to 5 guests',
       'Envelope, liner and stamp',
       'Shared RSVP link',
       'Guest list, reply table and CSV export',
@@ -47,6 +50,7 @@ export const PLANS: Plan[] = [
     features: [
       '3 invitations at a time',
       'Everything in Note',
+      `All ${DESIGNS.length} designs, every font`,
       'Room for the next event before the last is over',
     ],
     cta: 'Choose Letter',

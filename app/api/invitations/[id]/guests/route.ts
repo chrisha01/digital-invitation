@@ -3,6 +3,7 @@ import { canManage } from '@/lib/access';
 import { currentUser } from '@/lib/auth';
 import { newId } from '@/lib/defaults';
 import { guestFromCopy } from '@/lib/guest-restore';
+import { guestsOnPlan, PLAN_LABELS, planKey } from '@/lib/plan-caps';
 import { clearParty } from '@/lib/rsvp-rules';
 import { getInvitation, mutateInvitation } from '@/lib/store';
 import type { Guest, Invitation, RsvpStatus } from '@/lib/types';
@@ -27,7 +28,30 @@ async function respond(id: string, mutate: (invitation: Invitation) => void) {
 
 export async function POST(request: Request, ctx: { params: Promise<{ id: string }> }) {
   const { id } = await ctx.params;
-  if (!(await owns(id))) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+  const user = await currentUser();
+  const invitation = await getInvitation(id);
+  if (!user || !invitation || !canManage(invitation, user)) {
+    return NextResponse.json({ error: 'Not found' }, { status: 404 });
+  }
+
+  // The plan's guest ceiling, read through the same rule the account page and
+  // the create route use. Enforced here because this is where the list actually
+  // grows; a free invitation cannot be filled past it from the guest screen.
+  const plan = planKey(user.plan);
+  const room = guestsOnPlan(plan);
+  if (invitation.guests.length >= room) {
+    return NextResponse.json(
+      {
+        error: `The ${PLAN_LABELS[plan]} plan caps each invitation at ${room} guests. ` +
+          'A larger plan holds more.',
+        plan,
+        reason: 'guests',
+        cap: room,
+      },
+      { status: 403 },
+    );
+  }
+
   const body = (await request.json().catch(() => null)) as
     | { name?: string; email?: string; tag?: string; household?: string; restore?: Guest }
     | null;

@@ -1,5 +1,6 @@
 import { revalidateTag } from 'next/cache';
 import { getPool } from './db';
+import { planKey, type PlanKey } from './plan-caps';
 import type { Invitation, InvitationSummary } from './types';
 
 /**
@@ -256,6 +257,23 @@ export async function mutateInvitation(
   } finally {
     client.release();
   }
+}
+
+/**
+ * The plan an invitation's owner is on.
+ *
+ * A public reply carries no session, so the plan gate there has to read the
+ * owner from the row. An invitation with no owner (one from before accounts
+ * existed) and any unreadable plan fall back to the smallest one, so a missing
+ * row can only ever make the ceiling lower, never unlimited.
+ */
+export async function ownerPlan(ownerId: string | null | undefined): Promise<PlanKey> {
+  if (!ownerId) return planKey(null);
+  const { rows } = await getPool().query<{ plan: string | null }>(
+    'select plan from users where id = $1',
+    [ownerId],
+  );
+  return planKey(rows[0]?.plan);
 }
 
 /** Adopts invitations created before accounts existed; first account only. */

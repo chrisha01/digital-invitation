@@ -13,6 +13,7 @@ import { DESIGNS, defaultBackdrop, defaultCard, defaultEnvelope, getDesign, reso
 import { newId } from '@/lib/defaults';
 import { ENVELOPE_ANIMATIONS, envelopeAnimation } from '@/lib/envelope-animations';
 import { FONTS } from '@/lib/fonts';
+import { designAllowed, designsOnPlan, type PlanKey } from '@/lib/plan-caps';
 import { MOTIFS } from '@/lib/motifs';
 import type {
   BackdropPattern,
@@ -265,7 +266,14 @@ function BlocksPreview({ inv }: { inv: Invitation }) {
   );
 }
 
-export default function Editor({ initial }: { initial: Invitation }) {
+export default function Editor({
+  initial,
+  plan,
+}: {
+  initial: Invitation;
+  /** The account's plan. Only the free Note tier limits which designs can be picked. */
+  plan: PlanKey;
+}) {
   const [inv, setInv] = useState<Invitation>(initial);
   const envelopeLook = resolveEnvelope(inv.envelope, inv.designSlug);
   const [section, setSection] = useState<Section>('design');
@@ -520,15 +528,27 @@ export default function Editor({ initial }: { initial: Invitation }) {
             <div className="panel-body">
               <h2 className="panel-title">Design</h2>
               <p className="panel-note">
-                Pick a starting design. Words are kept; colours, artwork and type are restyled.
+                {plan === 'note'
+                  ? `Pick a starting design. The Note plan opens the first ${designsOnPlan(plan)}; a larger plan opens the rest.`
+                  : 'Pick a starting design. Words are kept; colours, artwork and type are restyled.'}
               </p>
               <div className="design-grid">
-                {DESIGNS.map((design) => (
+                {DESIGNS.map((design, index) => {
+                  // The card already on this design stays pickable: a downgrade
+                  // must not lock the host out of their own invitation.
+                  const locked =
+                    !designAllowed(plan, index) && inv.designSlug !== design.slug;
+                  return (
                   <button
                     key={design.slug}
-                    className={`design-chip ${inv.designSlug === design.slug ? 'is-active' : ''}`}
-                    onClick={() => applyDesign(design.slug)}
-                    title={design.blurb}
+                    className={`design-chip ${inv.designSlug === design.slug ? 'is-active' : ''} ${locked ? 'is-locked' : ''}`}
+                    onClick={() => {
+                      if (locked) return;
+                      applyDesign(design.slug);
+                    }}
+                    disabled={locked}
+                    aria-disabled={locked}
+                    title={locked ? `${design.name} — available on Letter` : design.blurb}
                   >
                     <span
                       className="design-swatch"
@@ -541,8 +561,10 @@ export default function Editor({ initial }: { initial: Invitation }) {
                       Aa
                     </span>
                     <span className="design-name">{design.name}</span>
+                    {locked ? <span className="m-premium-badge">Letter</span> : null}
                   </button>
-                ))}
+                  );
+                })}
               </div>
 
               <Field label="Decorative artwork">

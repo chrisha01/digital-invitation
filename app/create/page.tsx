@@ -25,7 +25,7 @@ export default async function CreatePage({
   if (id) {
     const existing = await getInvitation(id);
     if (!existing || !canManage(existing, user)) notFound();
-    return <Editor initial={existing} />;
+    return <Editor initial={existing} plan={user.plan} />;
   }
 
   // Viewing this page writes nothing: the invitation is created by the button,

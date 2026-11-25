@@ -1,16 +1,69 @@
 'use client';
 
-import { useState } from 'react';
-import { PLAN_CAPS, PLAN_LABELS, PLAN_PRICES, money, type PlanKey } from '@/lib/plan-caps';
+import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import {
+  NOTE_DESIGN_LIMIT,
+  NOTE_GUEST_LIMIT,
+  PLAN_CAPS,
+  PLAN_LABELS,
+  PLAN_PRICES,
+  money,
+  type PlanKey,
+} from '@/lib/plan-caps';
 
-/**
- * The paid plans above the account's own. The server decides which ones are on
- * offer; this only asks it for a Checkout Session and follows the URL Stripe
- * returns, so card details never pass through this app.
- */
-export default function PlanUpgrade({ plans }: { plans: PlanKey[] }) {
+type OfferReason = 'designs' | 'guests' | 'invitations';
+
+export default function PlanUpgrade({
+  plans,
+  reason,
+}: {
+  plans: PlanKey[];
+  reason?: OfferReason;
+}) {
   const [busy, setBusy] = useState<PlanKey | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [show, setShow] = useState(false);
+  const overlayRef = useRef<HTMLDivElement | null>(null);
+  const panelRef = useRef<HTMLDivElement | null>(null);
+
+  // Escape closes and Tab stays inside the panel. Bound only while the dialog is
+  // open: before that there is nothing to trap and no element to fall back to.
+  useEffect(() => {
+    if (!show) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setShow(false);
+      }
+      if (e.key !== 'Tab' || !panelRef.current) return;
+      const focusable = Array.from(
+        panelRef.current.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), [href], input:not([disabled])',
+        ),
+      );
+      if (!focusable.length) return;
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [show]);
+
+  useEffect(() => {
+    if (!show) return;
+    const timer = setTimeout(() => {
+      overlayRef.current?.focus();
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [show]);
 
   async function buy(plan: PlanKey) {
     if (busy) return;
@@ -31,33 +84,82 @@ export default function PlanUpgrade({ plans }: { plans: PlanKey[] }) {
     }
   }
 
-  return (
-    <div className="m-upgrade">
-      <ul className="m-plan-options">
-        {plans.map((plan) => (
-          <li key={plan} className="m-plan-option">
-            <span className="m-plan-copy">
-              <span className="m-plan-name">{PLAN_LABELS[plan]} plan</span>
-              <span className="m-meta">
-                {PLAN_CAPS[plan]} invitations at a time · paid once
+  // The trigger sits inline in a sentence, so the dialog itself cannot be its
+  // sibling: a block inside a <p> is invalid markup and browsers hoist it out,
+  // away from the copy that explains it. It is portalled to the body instead.
+  const dialog = (
+    <div
+      ref={overlayRef}
+      className="m-upgrade-overlay"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Choose a larger plan"
+      tabIndex={-1}
+      onClick={() => setShow(false)}
+    >
+      <div className="m-upgrade-panel" ref={panelRef} onClick={(e) => e.stopPropagation()}>
+        <div className="m-upgrade-head">
+          <h3>Choose a larger plan</h3>
+          <button type="button" className="icon-btn" onClick={() => setShow(false)} aria-label="Close">
+            ×
+          </button>
+        </div>
+
+        {reason ? (
+          <p className="m-upgrade-reason">
+            {reason === 'designs'
+              ? `The Note plan lets you choose from ${NOTE_DESIGN_LIMIT} designs. A larger plan opens all of them.`
+              : reason === 'guests'
+                ? `The Note plan holds up to ${NOTE_GUEST_LIMIT} guests on each invitation. A larger plan holds more.`
+                : 'A larger plan holds more invitations at a time.'}
+          </p>
+        ) : null}
+
+        <ul className="m-plan-options">
+          {plans.map((plan) => (
+            <li key={plan} className="m-plan-option">
+              <span className="m-plan-copy">
+                <span className="m-plan-name">{PLAN_LABELS[plan]} plan</span>
+                <span className="m-meta">{PLAN_CAPS[plan]} invitations at a time · paid once</span>
               </span>
-            </span>
-            <button
-              type="button"
-              className="btn btn-primary btn-small"
-              onClick={() => void buy(plan)}
-              disabled={busy !== null}
-            >
-              {busy === plan ? 'Opening…' : `Pay ${money(PLAN_PRICES[plan])}`}
-            </button>
-          </li>
-        ))}
-      </ul>
-      {error ? (
-        <span className="form-error" role="alert">
-          {error}
-        </span>
-      ) : null}
+              <button
+                type="button"
+                className="btn btn-primary btn-small"
+                onClick={() => void buy(plan)}
+                disabled={busy !== null}
+              >
+                {busy === plan ? 'Opening…' : `Pay ${money(PLAN_PRICES[plan])}`}
+              </button>
+            </li>
+          ))}
+        </ul>
+
+        {error ? (
+          <span className="form-error" role="alert">
+            {error}
+          </span>
+        ) : null}
+      </div>
     </div>
+  );
+
+  return (
+    <>
+      <button
+        type="button"
+        className="m-upgrade-trigger"
+        onClick={() => setShow(true)}
+        aria-haspopup="dialog"
+        aria-expanded={show}
+      >
+        {reason === 'designs'
+          ? 'See all designs'
+          : reason === 'guests'
+            ? 'Invite more guests'
+            : 'See plans'}
+      </button>
+
+      {show ? createPortal(dialog, document.body) : null}
+    </>
   );
 }

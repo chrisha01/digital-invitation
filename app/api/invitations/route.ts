@@ -1,7 +1,14 @@
 import { NextResponse } from 'next/server';
 import { currentUser } from '@/lib/auth';
 import { buildInvitation } from '@/lib/defaults';
-import { PLAN_LABELS, planCap, planKey } from '@/lib/plan-caps';
+import { DESIGNS } from '@/lib/designs';
+import {
+  designAllowed,
+  designsOnPlan,
+  PLAN_LABELS,
+  planCap,
+  planKey,
+} from '@/lib/plan-caps';
 import { listInvitations, putInvitationWithinCap } from '@/lib/store';
 
 export const dynamic = 'force-dynamic';
@@ -16,11 +23,30 @@ export async function POST(request: Request) {
   const user = await currentUser();
   if (!user) return NextResponse.json({ error: 'Sign in first.' }, { status: 401 });
 
+  const plan = planKey(user.plan);
+
   const body = (await request.json().catch(() => null)) as { design?: string } | null;
   const invitation = buildInvitation(body?.design);
   invitation.ownerId = user.id;
 
-  const plan = planKey(user.plan);
+  // The design limit is a position in the catalogue, read through the same rule
+  // the editor and the design gallery use. Counting designs already started
+  // would be a second idea of the limit: it never matched the grid's lock, and
+  // with one invitation per free account it could never be reached.
+  const designIndex = DESIGNS.findIndex((design) => design.slug === invitation.designSlug);
+  if (!designAllowed(plan, designIndex)) {
+    return NextResponse.json(
+      {
+        error: `The ${PLAN_LABELS[plan]} plan opens ${designsOnPlan(plan)} designs. ` +
+          'Choose one of those, or ask for a larger plan.',
+        plan,
+        reason: 'designs',
+        cap: designsOnPlan(plan),
+      },
+      { status: 403 },
+    );
+  }
+
   const cap = planCap(plan);
   if (!(await putInvitationWithinCap(invitation, cap))) {
     return NextResponse.json(

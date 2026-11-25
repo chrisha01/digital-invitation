@@ -4,7 +4,14 @@ import SignOutButton from '@/components/SignOutButton';
 import { forgetUser, getUserById, requireUser } from '@/lib/auth';
 import { checkoutConfigured } from '@/lib/billing';
 import { confirmCheckoutReturn } from '@/lib/checkout-return';
-import { PLAN_LABELS, paidPlansAbove, planCap, planKey } from '@/lib/plan-caps';
+import {
+  guestsOnPlan,
+  PLAN_LABELS,
+  paidPlansAbove,
+  planCap,
+  planKey,
+  withinGuestLimit,
+} from '@/lib/plan-caps';
 import { listInvitations } from '@/lib/store';
 
 export const dynamic = 'force-dynamic';
@@ -31,6 +38,8 @@ export default async function AppAccountPage({
   const plan = planKey(user.plan);
   const cap = planCap(plan);
   const atCap = saved.length >= cap;
+  // The same guest rule the guest-list route enforces, read over what is saved.
+  const atGuestLimit = saved.some((inv) => !withinGuestLimit(plan, inv.guestCount));
   const upgrades = paidPlansAbove(plan);
   const checkoutReady = checkoutConfigured();
 
@@ -75,7 +84,24 @@ export default async function AppAccountPage({
         {atCap ? (
           <p>
             That is everything this plan holds. Delete an invitation to start another, or{' '}
-            <Link href="/#pricing">see what a larger plan holds</Link>.
+            {checkoutReady ? (
+              <PlanUpgrade plans={upgrades} reason="invitations" />
+            ) : (
+              <Link href="/#pricing">see what a larger plan holds</Link>
+            )}
+          </p>
+        ) : null}
+        {plan === 'note' && saved.length > 0 ? (
+          <p>
+            {atGuestLimit
+              ? `One of your invitations is over the Note limit of ${guestsOnPlan(plan)} guests.`
+              : `The Note plan holds up to ${guestsOnPlan(plan)} guests on each invitation.`}{' '}
+            A larger plan holds more.{' '}
+            {checkoutReady ? (
+              <PlanUpgrade plans={upgrades} reason="guests" />
+            ) : (
+              <Link href="/#pricing">see what a larger plan holds</Link>
+            )}
           </p>
         ) : null}
         {saved.length === 0 ? (

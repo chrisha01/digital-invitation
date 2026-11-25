@@ -16,6 +16,57 @@ export const PLAN_CAPS: Record<PlanKey, number> = {
   suite: 10,
 };
 
+/**
+ * Guest-facing limits for the free plan.
+ *
+ * Only the free plan is capped on anything besides invitations. The paid tiers
+ * keep the same invitation capacity they already have; nothing here raises or
+ * lowers that.
+ */
+export const NOTE_GUEST_LIMIT = 5;
+export const NOTE_DESIGN_LIMIT = 5;
+
+/**
+ * How many of the catalogue's designs a plan opens, counted by catalogue order.
+ *
+ * Every place that decides whether a design is available reads this, so the
+ * editor's lock, the design gallery and the create route cannot disagree about
+ * where the line is: the grid never offers a design the server refuses, and the
+ * server never refuses one the grid offers. Paid plans open all of them.
+ */
+export function designsOnPlan(value: string | null | undefined): number {
+  return planKey(value) === 'note' ? NOTE_DESIGN_LIMIT : Number.POSITIVE_INFINITY;
+}
+
+/** Whether the design at this catalogue position is open to the plan. */
+export function designAllowed(value: string | null | undefined, index: number): boolean {
+  return index >= 0 && index < designsOnPlan(value);
+}
+
+/** Guests one invitation may hold on this plan. */
+export function guestsOnPlan(value: string | null | undefined): number {
+  return planKey(value) === 'note' ? NOTE_GUEST_LIMIT : Number.POSITIVE_INFINITY;
+}
+
+/** Whether a guest list of this length still fits the plan. */
+export function withinGuestLimit(value: string | null | undefined, count: number): boolean {
+  return count <= guestsOnPlan(value);
+}
+
+/**
+ * Price-list lines only a paid plan opens, as patterns rather than whole
+ * strings: the copy adds punctuation and a count around them ("All 41 designs,
+ * every font"). Only gated features belong here — a badge on something every
+ * plan gets would advertise a limit the build does not enforce.
+ */
+const PREMIUM_FEATURES: RegExp[] = [/all\s+(?:\d+\s+)?designs/];
+
+/** Whether this feature label names a premium-only one. */
+export function isPremiumFeature(label: string): boolean {
+  const text = label.toLowerCase();
+  return PREMIUM_FEATURES.some((feature) => feature.test(text));
+}
+
 /** How the plan is written for a badge or an error message. */
 export const PLAN_LABELS: Record<PlanKey, string> = {
   note: 'Note',
