@@ -631,8 +631,10 @@ input[type='range'] {
 
 .hero h1 {
   /* Capped at 4rem: the serif runs wider than the sans it replaced, and a
-     larger size broke the headline onto three lines at the widest column. */
-  font-size: clamp(2.5rem, 5.5vw, 4rem);
+     larger size broke the headline onto three lines at the widest column.
+     The 2.3rem floor is the largest that still sets "Invitations that arrive"
+     on one line inside the phone column, leaving "like post." to itself. */
+  font-size: clamp(2.3rem, 5.5vw, 4rem);
   line-height: 1.06;
   letter-spacing: -0.03em;
 }
