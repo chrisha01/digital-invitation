@@ -19,11 +19,12 @@ export default function CategoryNav({
 
   useEffect(() => {
     const nav = navRef.current;
-    if (!nav) return;
+    const chip = nav?.querySelector<HTMLElement>('.cat-chip.is-on');
+    if (!nav || !chip) return;
+
     const reveal = () => {
-      const chip = nav.querySelector<HTMLElement>('.cat-chip.is-on');
-      // Nothing to do on a wide screen, where the row does not scroll.
-      if (!chip || nav.scrollWidth <= nav.clientWidth + 1) return;
+      // A wide screen wraps the row instead of scrolling it, so there is nothing to move.
+      if (nav.scrollWidth <= nav.clientWidth) return;
       const navBox = nav.getBoundingClientRect();
       const chipBox = chip.getBoundingClientRect();
       const centred =
@@ -33,7 +34,7 @@ export default function CategoryNav({
 
     reveal();
     // Chip widths settle once the webfont lands.
-    document.fonts?.ready.then(reveal).catch(() => {});
+    document.fonts.ready.then(reveal);
   }, [active]);
 
   return (
