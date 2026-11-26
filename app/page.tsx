@@ -127,9 +127,6 @@ export default async function HomePage({
             their own name on the front, a card that opens, and one page with everything they need —
             plus RSVPs you can actually read.
           </p>
-          <p className="hero-sub-accent">
-            <span>Plan your seating</span> · <span>Track RSVPs</span> · <span>Send reminders</span>
-          </p>
           <div className="hero-actions">
             <Link className="btn btn-primary btn-large" href="/create">
               Create an invitation

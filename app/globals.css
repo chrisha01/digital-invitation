@@ -12,7 +12,9 @@
   --radius: 10px;
   --shadow-card: 0 34px 60px -34px rgba(48, 36, 18, 0.5), 0 2px 8px rgba(48, 36, 18, 0.08);
   --font-ui: 'Jost', system-ui, -apple-system, 'Segoe UI', sans-serif;
-  --font-display: 'DM Sans', 'Inter', system-ui, sans-serif;
+  --font-display: 'DM Sans', system-ui, sans-serif;
+  /* The marketing page borrows the cards' own display serif. */
+  --font-serif: 'Playfair Display', Georgia, 'Times New Roman', serif;
   --font-brand: Georgia, 'Times New Roman', serif;
 }
 
@@ -484,6 +486,15 @@ input[type='range'] {
   padding: 0 28px 40px;
 }
 
+/* Marketing headings are set in the display serif the cards use, so the page
+   is dressed in its own stationery rather than a neutral UI sans. */
+.home h1,
+.home h2,
+.home h3 {
+  font-family: var(--font-serif);
+  letter-spacing: -0.012em;
+}
+
 .home-nav {
   display: flex;
   align-items: center;
@@ -608,18 +619,23 @@ input[type='range'] {
   }
 }
 
+/* The brand line, set the way it would be letterpressed: the wordmark's own
+   italic serif rather than a tracked-out label above the headline. */
 .hero-eyebrow {
-  font-size: 11.5px;
-  letter-spacing: 0.24em;
-  text-transform: uppercase;
+  font-family: var(--font-brand);
+  font-style: italic;
+  font-size: 17px;
+  letter-spacing: 0.01em;
   color: var(--accent);
-  margin-bottom: 18px;
+  margin-bottom: 16px;
 }
 
 .hero h1 {
-  font-size: clamp(2.6rem, 6vw, 4.6rem);
-  line-height: 1.05;
-  letter-spacing: -0.035em;
+  /* Capped so "Invitations that arrive" still sets on one line at the
+     widest column; the serif runs wider than the sans it replaced. */
+  font-size: clamp(2.5rem, 5.5vw, 4rem);
+  line-height: 1.06;
+  letter-spacing: -0.03em;
 }
 
 .hero-sub {
@@ -628,23 +644,6 @@ input[type='range'] {
   color: #53493d;
   font-size: 16px;
   line-height: 1.65;
-}
-
-/* What the app actually does, set quieter than the paragraph it follows so it
-   reads as a list of capabilities and not the last sentence of the blurb. */
-.hero-sub-accent {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 2px 10px;
-  margin-top: 16px;
-  font-size: 13px;
-  letter-spacing: 0.01em;
-  color: var(--muted);
-}
-
-.hero-sub-accent span {
-  color: #53493d;
 }
 
 .hero-actions {
@@ -722,7 +721,8 @@ input[type='range'] {
 }
 
 .section h2 {
-  font-size: 30px;
+  font-size: 32px;
+  line-height: 1.15;
 }
 
 .saved-grid {
