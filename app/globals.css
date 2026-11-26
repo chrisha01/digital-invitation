@@ -625,14 +625,13 @@ input[type='range'] {
   font-family: var(--font-brand);
   font-style: italic;
   font-size: 17px;
-  letter-spacing: 0.01em;
   color: var(--accent);
   margin-bottom: 16px;
 }
 
 .hero h1 {
-  /* Capped so "Invitations that arrive" still sets on one line at the
-     widest column; the serif runs wider than the sans it replaced. */
+  /* Capped at 4rem: the serif runs wider than the sans it replaced, and a
+     larger size broke the headline onto three lines at the widest column. */
   font-size: clamp(2.5rem, 5.5vw, 4rem);
   line-height: 1.06;
   letter-spacing: -0.03em;
