@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import BrandMark from '@/components/BrandMark';
+import CategoryNav from '@/components/CategoryNav';
 import DeleteInvitationButton from '@/components/DeleteInvitationButton';
 import SignOutButton from '@/components/SignOutButton';
 import { currentUser } from '@/lib/auth';
@@ -314,21 +315,7 @@ export default async function HomePage({
           </span>
         </div>
 
-        <nav className="cat-nav" aria-label="Design categories">
-          <Link className={active ? 'cat-chip' : 'cat-chip is-on'} href="/#designs" scroll={false}>
-            All
-          </Link>
-          {categories.map((name) => (
-            <Link
-              key={name}
-              className={active === name ? 'cat-chip is-on' : 'cat-chip'}
-              href={`/?category=${encodeURIComponent(name)}#designs`}
-              scroll={false}
-            >
-              {name}
-            </Link>
-          ))}
-        </nav>
+        <CategoryNav categories={categories} active={active} />
 
         <div className="gallery">
           {shown.map((design) => {
