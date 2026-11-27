@@ -293,6 +293,29 @@ button {
   background: transparent;
 }
 
+/* iOS Safari gives date and time inputs their own metrics: it forces content-box,
+   adds a minimum width from the locale's longest date and centres the value, so
+   a full-width Starts field grew past its panel and read off-centre. Turning off
+   the themed appearance drops those steps while the native picker still opens on
+   tap; the centring lives on WebKit's own pseudo-element, so it needs its reset. */
+.input[type='datetime-local'],
+.input[type='date'],
+.input[type='time'] {
+  -webkit-appearance: none;
+  appearance: none;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  text-align: left;
+}
+
+.input[type='datetime-local']::-webkit-date-and-time-value,
+.input[type='date']::-webkit-date-and-time-value,
+.input[type='time']::-webkit-date-and-time-value {
+  text-align: left;
+}
+
 .textarea {
   resize: vertical;
   line-height: 1.5;
@@ -637,6 +660,16 @@ input[type='range'] {
   font-size: clamp(2.3rem, 5.5vw, 4rem);
   line-height: 1.06;
   letter-spacing: -0.03em;
+}
+
+/* Below the two-column layout the copy owns the whole 620px column and the
+   art sits underneath, so the desktop ramp leaves the headline reading small
+   in all that space. It steps up faster here, from the same 2.3rem phone floor
+   to a 3.5rem cap that hands over to the two-column size with almost no jump. */
+@media (max-width: 980px) {
+  .hero h1 {
+    font-size: clamp(2.3rem, 8vw, 3.5rem);
+  }
 }
 
 .hero-sub {
