@@ -122,7 +122,8 @@ export default async function AppAccountPage({
             <PlanUpgrade plans={upgrades} />
           ) : (
             <p className="m-meta">
-              Checkout is not switched on for this build yet, so a larger plan is granted by hand.
+              Payments are not switched on yet. Get in touch and we will add the plan to your
+              account by hand.
             </p>
           )}
         </div>

@@ -30,8 +30,7 @@ export default function SiteShell({ children }: { children: React.ReactNode }) {
           <BrandMark />
         </span>
         <span className="muted small">
-          An original design study of the online-stationery workflow. Not affiliated with any
-          stationery company.
+          Invitations, envelopes and replies for the events you host.
         </span>
       </footer>
     </div>

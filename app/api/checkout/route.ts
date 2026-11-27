@@ -35,7 +35,7 @@ export async function POST(request: Request) {
     return NextResponse.json(
       {
         error:
-          'Checkout is not switched on for this build yet, so plans are granted by hand.',
+          'Payments are not switched on yet. Your plan will be added by hand.',
       },
       { status: 503 },
     );

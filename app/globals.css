@@ -1457,16 +1457,15 @@ input[type='range'] {
 }
 
 .design-chip {
+  position: relative;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   min-width: 0;
   border: 1px solid var(--line);
   background: #fffdf9;
   border-radius: 8px;
-  padding: 7px 9px;
-  cursor: pointer;
-  text-align: left;
+  padding: 6px;
 }
 
 @media (hover: hover) {
@@ -1480,16 +1479,47 @@ input[type='range'] {
   box-shadow: 0 0 0 1px var(--ink) inset;
 }
 
-.design-swatch {
-  width: 30px;
-  height: 38px;
-  border-radius: 2px;
-  border: 1px solid;
-  display: grid;
-  place-items: center;
-  font-family: var(--font-display);
-  font-size: 13px;
+/* The card itself, shrunk to a swatch: a name alone cannot say what a design
+   looks like, which is the whole choice being made here. */
+.design-thumb {
   flex: none;
+  display: block;
+  width: 54px;
+  border-radius: 2px;
+  overflow: hidden;
+  box-shadow: 0 1px 3px rgba(48, 36, 18, 0.2);
+}
+
+.design-thumb .inv-card {
+  box-shadow: none;
+  border-radius: 0;
+}
+
+/* The button stretches over the whole chip, picture included, so the thumbnail
+   is part of the target without a div nested inside a button. */
+.design-pick {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 9px 6px 76px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.design-pick:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.design-pick:disabled {
+  cursor: not-allowed;
 }
 
 /* Two lines' worth of room on every chip, with the name centred in it, so a
@@ -2698,6 +2728,24 @@ input[type='range'] {
   border: 1px solid var(--line);
   border-radius: 12px;
   padding: 20px;
+}
+
+/* On a phone the guest list is the work; day-of check-in, the group counts and
+   everything that administers the event queue up behind it. The host page is a
+   flex column, so this is a visual reorder only — the markup keeps the desktop
+   sequence. */
+@media (max-width: 640px) {
+  .host-main > #guests {
+    order: 1;
+  }
+
+  /* Every panel that follows the list is management tooling; the door panels
+     precede it in the markup but belong with them. */
+  .host-main > .host-door,
+  .host-main > .host-households,
+  .host-main > #guests ~ * {
+    order: 2;
+  }
 }
 
 /* A dashboard link that no longer resolves keeps the host chrome but narrows to

@@ -15,6 +15,7 @@ import {
   type PlanKey,
 } from '@/lib/plan-caps';
 import { REMINDER_AUDIENCES, reminderRecipients } from '@/lib/reminder-audience';
+import { guestHeads } from '@/lib/checkin';
 import type {
   EmailBlast,
   Guest,
@@ -98,13 +99,12 @@ export default function HostDashboard({
   guestLinks?: Record<string, string>;
   sms: {
     configured: boolean;
-    missing: string[];
     allowed: boolean;
     limit: number;
     used: number;
     remaining: number;
   };
-  mail: { configured: boolean; missing: string[] };
+  mail: { configured: boolean };
   role: 'owner' | 'collaborator';
 }) {
   const isOwner = role === 'owner';
@@ -175,7 +175,7 @@ export default function HostDashboard({
   const yes = guests.filter((g) => g.status === 'yes');
   const no = guests.filter((g) => g.status === 'no');
   const pending = guests.filter((g) => g.status === 'invited');
-  const headcount = yes.reduce((sum, g) => sum + Math.max(1, g.adults + g.children, 1 + g.plusOnes), 0);
+  const headcount = yes.reduce((sum, g) => sum + guestHeads(g), 0);
   const answered = guests.filter((g) => g.status !== 'invited').length;
   const sharePath = `/i/${inv.id}`;
 
@@ -220,10 +220,8 @@ export default function HostDashboard({
     setGuestStatus('all');
   }
   const checkedIn = guests.filter((g) => g.checkedInAt);
-  const checkedInHeads = checkedIn.reduce(
-    (sum, g) => sum + Math.max(1, g.adults + g.children, 1 + g.plusOnes),
-    0,
-  );
+  // The attendance report's rule: anyone inside is at least one head, even a walk-in.
+  const checkedInHeads = checkedIn.reduce((sum, g) => sum + Math.max(1, guestHeads(g)), 0);
   const outstanding = pending.length + guests.filter((g) => g.status === 'maybe').length;
 
   const households = useMemo(() => {
@@ -785,51 +783,67 @@ export default function HostDashboard({
           </div>
         </section>
 
-        <section className="stat-row">
-          <div className="stat">
-            <span className="stat-value">
-              {guests.length}
-              {Number.isFinite(room) ? <span className="stat-sub"> / {room}</span> : null}
-            </span>
-            <span className="stat-label">Invited</span>
-          </div>
-          <div className="stat">
-            <span className="stat-value">{yes.length}</span>
-            <span className="stat-label">Attending</span>
-          </div>
-          <div className="stat">
-            <span className="stat-value">{headcount}</span>
-            <span className="stat-label">Total heads</span>
-          </div>
-          <div className="stat">
-            <span className="stat-value">{no.length}</span>
-            <span className="stat-label">Declined</span>
-          </div>
-          <div className="stat">
-            <span className="stat-value">{pending.length}</span>
-            <span className="stat-label">Awaiting</span>
-          </div>
-          <div className="stat">
-            <span className="stat-value">
-              {guests.length ? Math.round((answered / guests.length) * 100) : 0}%
-            </span>
-            <span className="stat-label">Replied</span>
-          </div>
-          <div className="stat">
-            <span className="stat-value">
-              {checkedIn.length}
-              <span className="stat-sub"> / {yes.length}</span>
-            </span>
-            <span className="stat-label">Checked in</span>
-          </div>
-        </section>
+        {/* An invitation with nobody on it has nothing to report, so it opens on
+            the next step instead of a wall of zeros. */}
+        {guests.length === 0 ? (
+          <section className="host-card no-print">
+            <h2 className="panel-title">Start with your guest list</h2>
+            <p className="panel-note">
+              Share the link above, or add guests below to send each person their own. Replies,
+              check-in and reminders appear on this page as they come in.
+            </p>
+            <div className="row-actions">
+              <a className="btn btn-primary btn-small" href="#guests">
+                Add your first guest
+              </a>
+            </div>
+          </section>
+        ) : (
+          <>
+            <section className="stat-row">
+              <div className="stat">
+                <span className="stat-value">{guests.length}</span>
+                <span className="stat-label">Invited</span>
+              </div>
+              <div className="stat">
+                <span className="stat-value">{yes.length}</span>
+                <span className="stat-label">Attending</span>
+              </div>
+              <div className="stat">
+                <span className="stat-value">{headcount}</span>
+                <span className="stat-label">Total heads</span>
+              </div>
+              <div className="stat">
+                <span className="stat-value">{no.length}</span>
+                <span className="stat-label">Declined</span>
+              </div>
+              <div className="stat">
+                <span className="stat-value">{pending.length}</span>
+                <span className="stat-label">Awaiting</span>
+              </div>
+              <div className="stat">
+                <span className="stat-value">
+                  {guests.length ? Math.round((answered / guests.length) * 100) : 0}%
+                </span>
+                <span className="stat-label">Replied</span>
+              </div>
+              <div className="stat">
+                <span className="stat-value">
+                  {checkedInHeads}
+                  <span className="stat-sub"> / {headcount}</span>
+                </span>
+                <span className="stat-label">Checked in</span>
+              </div>
+            </section>
 
-        {inv.settings.capacity ? (
-          <p className="muted small">
-            Capacity {inv.settings.capacity}. {headcount} seats taken.
-            {headcount >= inv.settings.capacity ? ' The event is full.' : ''}
-          </p>
-        ) : null}
+            {inv.settings.capacity ? (
+              <p className="muted small">
+                Capacity {inv.settings.capacity}. {headcount} seats taken.
+                {headcount >= inv.settings.capacity ? ' The event is full.' : ''}
+              </p>
+            ) : null}
+          </>
+        )}
 
         {error ? (
           <p className="form-error" role="alert">
@@ -837,118 +851,69 @@ export default function HostDashboard({
           </p>
         ) : null}
 
-        <section className="host-card">
-          <div className="panel-head">
-            <h2 className="panel-title">On the door</h2>
-            <div className="row-actions">
-              <Link className="btn btn-ghost btn-small" href={`/host/${inv.id}/checkin`}>
-                Open check-in
-              </Link>
-              <Link className="btn btn-ghost btn-small" href={`/host/${inv.id}/checkin/report`}>
-                Attendance report
-              </Link>
-            </div>
-          </div>
-          <p className="panel-note">
-            Each guest has a pass with a QR code on their invitation page. Scan it from a phone at the
-            door, or check people in by name — the list works offline-ish (one tap per guest).
-          </p>
-          <div className="checkin-mini">
-            <span>
-              <strong>{checkedIn.length}</strong> guests scanned in
-            </span>
-            <span>
-              <strong>{checkedInHeads}</strong> of {headcount} heads inside
-            </span>
-            <span>
-              <strong>{outstanding}</strong> replies outstanding
-            </span>
-          </div>
-        </section>
-
-        <section className="host-card">
-          <div className="panel-head">
-            <h2 className="panel-title">Households &amp; groups</h2>
-            <span className="muted small">{households.length} groups</span>
-          </div>
-          <p className="panel-note">
-            A household is the party one envelope is addressed to. Grouping guests this way keeps
-            families together on the list, in the seating plan and on the attendance report.
-          </p>
-          {households.length ? (
-            <div className="household-grid">
-              {households.map(([name, entry]) => (
-                <div className="household-chip" key={name}>
-                  <strong>{name}</strong>
-                  <span className="muted small">
-                    {entry.invited} invited · {entry.attending} attending · {entry.checkedIn} here
-                  </span>
-                  <span className="muted small household-names">{entry.names.join(' · ')}</span>
+        {/* Day-of tooling and group counts only speak once there is a list. */}
+        {guests.length === 0 ? null : (
+          <>
+            <section className="host-card host-door">
+              <div className="panel-head">
+                <h2 className="panel-title">On the door</h2>
+                <div className="row-actions">
+                  <Link className="btn btn-ghost btn-small" href={`/host/${inv.id}/checkin`}>
+                    Open check-in
+                  </Link>
+                  <Link className="btn btn-ghost btn-small" href={`/host/${inv.id}/checkin/report`}>
+                    Attendance report
+                  </Link>
                 </div>
-              ))}
-            </div>
-          ) : (
-            <p className="muted small">No guests yet.</p>
-          )}
-        </section>
+              </div>
+              <p className="panel-note">
+                Each guest has a pass with a QR code on their invitation page. Scan it from a phone
+                at the door, or check people in by name — one tap per guest.
+              </p>
+              <div className="checkin-mini">
+                <span>
+                  <strong>{checkedIn.length}</strong> guests scanned in
+                </span>
+                <span>
+                  <strong>{checkedInHeads}</strong> of {headcount} heads inside
+                </span>
+                <span>
+                  <strong>{outstanding}</strong> replies outstanding
+                </span>
+              </div>
+            </section>
 
-        <section className="host-card no-print">
-          <div className="panel-head">
-            <h2 className="panel-title">Who can manage this</h2>
-            <span className="muted small">{isOwner ? 'You are the owner' : 'You are a co-host'}</span>
-          </div>
-          <p className="panel-note">
-            Co-hosts can see replies, edit the invitation, seat guests and send texts. Only the owner
-            can delete the invitation or change this list.
-          </p>
-          {collaborators.length ? (
-            <ul className="share-list">
-              {collaborators.map((email) => (
-                <li key={email}>
-                  <span>{email}</span>
-                  {isOwner ? (
-                    <button
-                      className="btn btn-ghost btn-small"
-                      disabled={coHostBusy}
-                      onClick={() => removeCoHost(email)}
-                    >
-                      Remove
-                    </button>
-                  ) : null}
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="muted small">Nobody else yet.</p>
-          )}
-          {isOwner ? (
-            <form className="add-guest" onSubmit={addCoHost}>
-              <input
-                className="input"
-                type="email"
-                placeholder="Co-host email"
-                value={coHostEmail}
-                onChange={(e) => setCoHostEmail(e.target.value)}
-                required
-              />
-              <button className="btn btn-primary" disabled={coHostBusy}>
-                Add co-host
-              </button>
-            </form>
-          ) : null}
-          {isOwner ? (
-            <p className="muted small">
-              They get access as soon as they sign in with that email — no invitation email is sent.
-            </p>
-          ) : null}
-          {coHostError ? (
-            <p className="form-error" role="alert">
-              {coHostError}
-            </p>
-          ) : null}
-        </section>
+            <section className="host-card host-households">
+              <div className="panel-head">
+                <h2 className="panel-title">Households &amp; groups</h2>
+                <span className="muted small">{households.length} groups</span>
+              </div>
+              <p className="panel-note">
+                A household is the party one envelope is addressed to. Grouping guests this way
+                keeps families together on the list, in the seating plan and on the attendance
+                report.
+              </p>
+              {households.length ? (
+                <div className="household-grid">
+                  {households.map(([name, entry]) => (
+                    <div className="household-chip" key={name}>
+                      <strong>{name}</strong>
+                      <span className="muted small">
+                        {entry.invited} invited · {entry.attending} attending · {entry.checkedIn}{' '}
+                        here
+                      </span>
+                      <span className="muted small household-names">{entry.names.join(' · ')}</span>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="muted small">No groups yet.</p>
+              )}
+            </section>
+          </>
+        )}
 
-        <section className="host-card">
+        <section className="host-card" id="guests">
           <div className="panel-head">
             <h2 className="panel-title">Guest list</h2>
             <div className="row-actions">
@@ -1298,13 +1263,68 @@ export default function HostDashboard({
 
         <section className="host-card no-print">
           <div className="panel-head">
+            <h2 className="panel-title">Who can manage this</h2>
+            <span className="muted small">{isOwner ? 'You are the owner' : 'You are a co-host'}</span>
+          </div>
+          <p className="panel-note">
+            Co-hosts can see replies, edit the invitation, seat guests and send texts. Only the owner
+            can delete the invitation or change this list.
+          </p>
+          {collaborators.length ? (
+            <ul className="share-list">
+              {collaborators.map((email) => (
+                <li key={email}>
+                  <span>{email}</span>
+                  {isOwner ? (
+                    <button
+                      className="btn btn-ghost btn-small"
+                      disabled={coHostBusy}
+                      onClick={() => removeCoHost(email)}
+                    >
+                      Remove
+                    </button>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="muted small">Nobody else yet.</p>
+          )}
+          {isOwner ? (
+            <form className="add-guest" onSubmit={addCoHost}>
+              <input
+                className="input"
+                type="email"
+                placeholder="Co-host email"
+                value={coHostEmail}
+                onChange={(e) => setCoHostEmail(e.target.value)}
+                required
+              />
+              <button className="btn btn-primary" disabled={coHostBusy}>
+                Add co-host
+              </button>
+            </form>
+          ) : null}
+          {isOwner ? (
+            <p className="muted small">
+              They get access as soon as they sign in with that email — no invitation email is sent.
+            </p>
+          ) : null}
+          {coHostError ? (
+            <p className="form-error" role="alert">
+              {coHostError}
+            </p>
+          ) : null}
+        </section>
+
+                <section className="host-card no-print">
+          <div className="panel-head">
             <h2 className="panel-title">RSVP reminders</h2>
             <span className="muted small">{outstanding} still to reply</span>
           </div>
           <p className="panel-note">
-            Nudge only the people who owe a reply. There is no background server here, so a reminder
-            that comes due waits for you: press “Send due reminders”, or use “Send now” to send one
-            straight away.
+            Nudge only the people who owe a reply. A reminder that comes due waits for you: press
+            “Send due reminders” when you next visit, or use “Send now” to send one straight away.
           </p>
 
           <div className="reminder-form">
@@ -1464,15 +1484,8 @@ export default function HostDashboard({
 
           {!sms.configured ? (
             <p className="text-setup">
-              Sending is off until an SMS provider is connected. Add{' '}
-              {sms.missing.map((key, index) => (
-                <span key={key}>
-                  {index > 0 ? ', ' : null}
-                  <code>{key}</code>
-                </span>
-              ))}{' '}
-              to <code>.env</code> and restart — the
-              message and audience you pick here will go through it.
+              Texting is not switched on for this account yet. Once it is, the message and audience
+              you pick here go out by text.
             </p>
           ) : null}
 
@@ -1583,22 +1596,14 @@ export default function HostDashboard({
           ) : (
             <>
               <p className="panel-note">
-                Mailed through your own provider — there is no mail server to run here. Guests with
-                an address get a copy; {unaddressed} {unaddressed === 1 ? 'guest has' : 'guests have'}{' '}
-                no address and are skipped.
+                Guests with an address get a copy; {unaddressed}{' '}
+                {unaddressed === 1 ? 'guest has' : 'guests have'} no address and are skipped.
               </p>
 
               {!mail.configured ? (
                 <p className="text-setup">
-                  Sending is off until an email provider is connected. Add{' '}
-                  {mail.missing.map((key, index) => (
-                  <span key={key}>
-                    {index > 0 ? ', ' : null}
-                    <code>{key}</code>
-                  </span>
-                ))}{' '}
-                to <code>.env</code> and
-                  restart — the subject, message and audience you pick here will go through it.
+                  Email is not switched on for this account yet. Until it is, share the invitation
+                  link by hand — guests can still reply from their page.
                 </p>
               ) : null}
 

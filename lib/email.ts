@@ -5,8 +5,6 @@ export type EmailProvider = 'resend' | 'webhook' | null;
 export type EmailSetup = {
   provider: EmailProvider;
   from: string;
-  /** env vars still needed when no provider is ready */
-  missing: string[];
 };
 
 export type OutgoingEmail = {
@@ -29,19 +27,15 @@ const WEBHOOK_KEYS = ['EMAIL_API_URL', 'EMAIL_API_KEY', 'EMAIL_FROM'];
 export function emailSetup(): EmailSetup {
   const resendMissing = RESEND_KEYS.filter((key) => !process.env[key]);
   if (!resendMissing.length) {
-    return { provider: 'resend', from: process.env.EMAIL_FROM as string, missing: [] };
+    return { provider: 'resend', from: process.env.EMAIL_FROM as string };
   }
 
   const webhookMissing = WEBHOOK_KEYS.filter((key) => !process.env[key]);
   if (!webhookMissing.length) {
-    return { provider: 'webhook', from: process.env.EMAIL_FROM as string, missing: [] };
+    return { provider: 'webhook', from: process.env.EMAIL_FROM as string };
   }
 
-  return {
-    provider: null,
-    from: '',
-    missing: resendMissing.length <= webhookMissing.length ? resendMissing : webhookMissing,
-  };
+  return { provider: null, from: '' };
 }
 
 /** Cheap shape check; a bounce is the provider's job to report. */

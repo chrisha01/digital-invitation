@@ -156,14 +156,16 @@ export async function runDueReminders(invitation: Invitation, origin = ''): Prom
     try {
       const provider = channel === 'email' ? mail.provider : sms.provider;
       if (!provider) {
-        const missing = channel === 'email' ? mail.missing : sms.missing;
         outcomes.push({
           id: reminder.id,
           status: 'not-configured',
           recipients: recipients.length,
           delivered: 0,
           failed: 0,
-          detail: `Add ${missing.join(', ')} to .env and restart to send.`,
+          detail:
+            channel === 'email'
+              ? 'Email is not switched on for this account yet.'
+              : 'Texting is not switched on for this account yet.',
         });
         continue;
       }

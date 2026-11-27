@@ -67,8 +67,8 @@ async function HostBoard({
       inv={stored}
       plan={plan}
       guestLinks={guestLinks}
-      sms={{ configured: Boolean(sms.provider), missing: sms.missing, ...allowance }}
-      mail={{ configured: Boolean(email.provider), missing: email.missing }}
+      sms={{ configured: Boolean(sms.provider), ...allowance }}
+      mail={{ configured: Boolean(email.provider) }}
       role={role}
     />
   );

@@ -5,8 +5,6 @@ export type SmsProvider = 'twilio' | 'webhook' | null;
 export type SmsSetup = {
   provider: SmsProvider;
   from: string;
-  /** env vars still needed when no provider is ready */
-  missing: string[];
 };
 
 const TWILIO_KEYS = ['TWILIO_ACCOUNT_SID', 'TWILIO_AUTH_TOKEN', 'TWILIO_FROM_NUMBER'];
@@ -19,19 +17,15 @@ const WEBHOOK_KEYS = ['SMS_API_URL', 'SMS_API_KEY', 'SMS_FROM'];
 export function smsSetup(): SmsSetup {
   const twilioMissing = TWILIO_KEYS.filter((key) => !process.env[key]);
   if (!twilioMissing.length) {
-    return { provider: 'twilio', from: process.env.TWILIO_FROM_NUMBER as string, missing: [] };
+    return { provider: 'twilio', from: process.env.TWILIO_FROM_NUMBER as string };
   }
 
   const webhookMissing = WEBHOOK_KEYS.filter((key) => !process.env[key]);
   if (!webhookMissing.length) {
-    return { provider: 'webhook', from: process.env.SMS_FROM as string, missing: [] };
+    return { provider: 'webhook', from: process.env.SMS_FROM as string };
   }
 
-  return {
-    provider: null,
-    from: '',
-    missing: twilioMissing.length <= webhookMissing.length ? twilioMissing : webhookMissing,
-  };
+  return { provider: null, from: '' };
 }
 
 /** Only guests with a number and explicit consent are ever texted. */

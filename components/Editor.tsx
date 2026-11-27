@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import BrandMark from './BrandMark';
 import InvitationCard from './InvitationCard';
 import EnvelopeCard from './EnvelopeCard';
@@ -10,7 +10,7 @@ import { normalizeHex } from '@/lib/color';
 import { backdropStyle } from '@/lib/backdrop';
 import { uploadImage } from '@/lib/upload-image';
 import { DESIGNS, defaultBackdrop, defaultCard, defaultEnvelope, getDesign, resolveEnvelope } from '@/lib/designs';
-import { newId } from '@/lib/defaults';
+import { buildInvitation, newId } from '@/lib/defaults';
 import { ENVELOPE_ANIMATIONS, envelopeAnimation } from '@/lib/envelope-animations';
 import { FONTS } from '@/lib/fonts';
 import { designAllowed, designsOnPlan, type PlanKey } from '@/lib/plan-caps';
@@ -473,6 +473,17 @@ export default function Editor({
       ? (getDesign(inv.designSlug).card.drift ?? 'none')
       : (inv.card.drift ?? 'none');
 
+  // Thumbnails are built once. Rebuilding 41 cards on every keystroke would make
+  // typing in a text field feel heavy.
+  const designPreviews = useMemo(
+    () =>
+      DESIGNS.map((design) => {
+        const preview = buildInvitation(design.slug);
+        return { ...preview, card: { ...preview.card, drift: null } };
+      }),
+    [],
+  );
+
   return (
     <div className="editor-shell">
       <header className="topbar">
@@ -539,30 +550,28 @@ export default function Editor({
                   const locked =
                     !designAllowed(plan, index) && inv.designSlug !== design.slug;
                   return (
-                  <button
+                  <div
                     key={design.slug}
                     className={`design-chip ${inv.designSlug === design.slug ? 'is-active' : ''} ${locked ? 'is-locked' : ''}`}
-                    onClick={() => {
-                      if (locked) return;
-                      applyDesign(design.slug);
-                    }}
-                    disabled={locked}
-                    aria-disabled={locked}
-                    title={locked ? `${design.name} — available on Letter` : design.blurb}
                   >
-                    <span
-                      className="design-swatch"
-                      style={{
-                        background: design.card.background,
-                        color: design.card.ink,
-                        borderColor: design.card.accent,
-                      }}
-                    >
-                      Aa
+                    <span className="design-thumb" aria-hidden="true">
+                      <InvitationCard inv={designPreviews[index]} />
                     </span>
-                    <span className="design-name">{design.name}</span>
-                    {locked ? <span className="m-premium-badge">Letter</span> : null}
-                  </button>
+                    <button
+                      type="button"
+                      className="design-pick"
+                      onClick={() => {
+                        if (locked) return;
+                        applyDesign(design.slug);
+                      }}
+                      disabled={locked}
+                      aria-disabled={locked}
+                      title={locked ? `${design.name} — available on Letter` : design.blurb}
+                    >
+                      <span className="design-name">{design.name}</span>
+                      {locked ? <span className="m-premium-badge">Letter</span> : null}
+                    </button>
+                  </div>
                   );
                 })}
               </div>

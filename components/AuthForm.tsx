@@ -5,13 +5,53 @@ import { useState } from 'react';
 
 type Mode = 'signin' | 'signup';
 
+/**
+ * What the page says depends on why they were sent here: someone who pressed
+ * "Create an invitation" should not be told "welcome back".
+ */
+function introCopy(next: string, mode: Mode): { title: string; sub: string } {
+  if (mode === 'signup') {
+    return next.startsWith('/create')
+      ? {
+          title: 'Start your invitation',
+          sub: 'Make an account and the editor opens on your new card. Nothing is sent until you share it.',
+        }
+      : {
+          title: 'Make an account',
+          sub: 'One account keeps your invitations, replies and seating plans together.',
+        };
+  }
+  if (next.startsWith('/create')) {
+    return {
+      title: 'Sign in to your invitation',
+      sub: 'Sign in and the card you were starting is waiting for you.',
+    };
+  }
+  if (next.startsWith('/app/account')) {
+    return {
+      title: 'Sign in to choose a plan',
+      sub: 'Your plan and everything you have made with it live on your account.',
+    };
+  }
+  if (next.startsWith('/app')) {
+    return { title: 'Sign in', sub: 'Your invitations, guests and replies are in the app.' };
+  }
+  return {
+    title: 'Welcome back',
+    sub: 'Your invitations, guest lists and seating plans are waiting.',
+  };
+}
+
 export default function AuthForm({ next }: { next: string }) {
   const router = useRouter();
-  const [mode, setMode] = useState<Mode>('signin');
+  // Arriving from "Create an invitation" means they came here to start one, so
+  // the form opens on sign-up with a reason rather than a welcome back.
+  const [mode, setMode] = useState<Mode>(() => (next.startsWith('/create') ? 'signup' : 'signin'));
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const intro = introCopy(next, mode);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -36,12 +76,8 @@ export default function AuthForm({ next }: { next: string }) {
 
   return (
     <form className="auth-card" onSubmit={submit}>
-      <h1>{mode === 'signin' ? 'Welcome back' : 'Make an account'}</h1>
-      <p className="muted small">
-        {mode === 'signin'
-          ? 'Your invitations, guest lists and seating plans are waiting.'
-          : 'One account keeps your invitations, replies and seating plans together.'}
-      </p>
+      <h1>{intro.title}</h1>
+      <p className="muted small">{intro.sub}</p>
 
       <div className="seg seg-wrap auth-tabs">
         <button

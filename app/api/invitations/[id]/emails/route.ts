@@ -63,13 +63,12 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
       delivered: 0,
       failed: 0,
       status: 'not-configured',
-      detail: `Add ${setup.missing.join(', ')} to .env and restart to send.`,
+      detail: 'Email is not switched on for this account yet.',
     };
     const updated = await record(blast);
     return NextResponse.json(
       {
         error: 'Sending is off until an email provider is connected.',
-        missing: setup.missing,
         recipients: recipients.length,
         emails: updated?.emails ?? [blast],
       },

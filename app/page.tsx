@@ -97,7 +97,7 @@ export default async function HomePage({
         </nav>
         <nav className="home-links">
           {saved.length ? <a href="#yours">Your invitations</a> : null}
-          <Link href="/app">Try the app</Link>
+          <Link href="/app">Open the app</Link>
           {user ? (
             <>
               <span className="muted small">{user.name}</span>
@@ -137,7 +137,7 @@ export default async function HomePage({
           </div>
           <Link className="hero-app" href="/app">
             <span className="hero-app-dot" aria-hidden />
-            Try the app experience — invitations, guests and replies in your pocket
+            Open the app — invitations, guests and replies in your pocket
           </Link>
         </div>
 
@@ -452,8 +452,7 @@ export default async function HomePage({
           A plan is paid once through Stripe Checkout: no subscription, and nothing renews. Every
           account starts on the free Note plan with one invitation, five guests and five designs.
           Letter takes three invitations at a time with up to {LETTER_GUEST_LIMIT} guests each and
-          opens every design; Suite takes ten invitations with no guest limit. With checkout not
-          configured, plans are still granted by hand.
+          opens every design; Suite takes ten invitations with no guest limit.
         </p>
       </section>
 
@@ -462,8 +461,7 @@ export default async function HomePage({
           <BrandMark />
         </span>
         <span className="muted small">
-          An original design study of the online-stationery workflow. Not affiliated with any
-          stationery company.
+          Invitations, envelopes and replies for the events you host.
         </span>
       </footer>
     </div>
