@@ -2730,24 +2730,6 @@ input[type='range'] {
   padding: 20px;
 }
 
-/* On a phone the guest list is the work; day-of check-in, the group counts and
-   everything that administers the event queue up behind it. The host page is a
-   flex column, so this is a visual reorder only — the markup keeps the desktop
-   sequence. */
-@media (max-width: 640px) {
-  .host-main > #guests {
-    order: 1;
-  }
-
-  /* Every panel that follows the list is management tooling; the door panels
-     precede it in the markup but belong with them. */
-  .host-main > .host-door,
-  .host-main > .host-households,
-  .host-main > #guests ~ * {
-    order: 2;
-  }
-}
-
 /* A dashboard link that no longer resolves keeps the host chrome but narrows to
    the width of its copy, rather than stretching across the full board. */
 .host-lost {

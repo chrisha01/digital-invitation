@@ -851,68 +851,6 @@ export default function HostDashboard({
           </p>
         ) : null}
 
-        {/* Day-of tooling and group counts only speak once there is a list. */}
-        {guests.length === 0 ? null : (
-          <>
-            <section className="host-card host-door">
-              <div className="panel-head">
-                <h2 className="panel-title">On the door</h2>
-                <div className="row-actions">
-                  <Link className="btn btn-ghost btn-small" href={`/host/${inv.id}/checkin`}>
-                    Open check-in
-                  </Link>
-                  <Link className="btn btn-ghost btn-small" href={`/host/${inv.id}/checkin/report`}>
-                    Attendance report
-                  </Link>
-                </div>
-              </div>
-              <p className="panel-note">
-                Each guest has a pass with a QR code on their invitation page. Scan it from a phone
-                at the door, or check people in by name — one tap per guest.
-              </p>
-              <div className="checkin-mini">
-                <span>
-                  <strong>{checkedIn.length}</strong> guests scanned in
-                </span>
-                <span>
-                  <strong>{checkedInHeads}</strong> of {headcount} heads inside
-                </span>
-                <span>
-                  <strong>{outstanding}</strong> replies outstanding
-                </span>
-              </div>
-            </section>
-
-            <section className="host-card host-households">
-              <div className="panel-head">
-                <h2 className="panel-title">Households &amp; groups</h2>
-                <span className="muted small">{households.length} groups</span>
-              </div>
-              <p className="panel-note">
-                A household is the party one envelope is addressed to. Grouping guests this way
-                keeps families together on the list, in the seating plan and on the attendance
-                report.
-              </p>
-              {households.length ? (
-                <div className="household-grid">
-                  {households.map(([name, entry]) => (
-                    <div className="household-chip" key={name}>
-                      <strong>{name}</strong>
-                      <span className="muted small">
-                        {entry.invited} invited · {entry.attending} attending · {entry.checkedIn}{' '}
-                        here
-                      </span>
-                      <span className="muted small household-names">{entry.names.join(' · ')}</span>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <p className="muted small">No groups yet.</p>
-              )}
-            </section>
-          </>
-        )}
-
         <section className="host-card" id="guests">
           <div className="panel-head">
             <h2 className="panel-title">Guest list</h2>
@@ -1260,6 +1198,70 @@ export default function HostDashboard({
             </div>
           )}
         </section>
+
+        {/* Day-of tooling and group counts only speak once there is a list, and
+            they follow it: the list is the work, so it leads at every width and
+            the reading order never disagrees with the visible one. */}
+        {guests.length === 0 ? null : (
+          <>
+            <section className="host-card host-door">
+              <div className="panel-head">
+                <h2 className="panel-title">On the door</h2>
+                <div className="row-actions">
+                  <Link className="btn btn-ghost btn-small" href={`/host/${inv.id}/checkin`}>
+                    Open check-in
+                  </Link>
+                  <Link className="btn btn-ghost btn-small" href={`/host/${inv.id}/checkin/report`}>
+                    Attendance report
+                  </Link>
+                </div>
+              </div>
+              <p className="panel-note">
+                Each guest has a pass with a QR code on their invitation page. Scan it from a phone
+                at the door, or check people in by name — one tap per guest.
+              </p>
+              <div className="checkin-mini">
+                <span>
+                  <strong>{checkedIn.length}</strong> guests scanned in
+                </span>
+                <span>
+                  <strong>{checkedInHeads}</strong> of {headcount} heads inside
+                </span>
+                <span>
+                  <strong>{outstanding}</strong> replies outstanding
+                </span>
+              </div>
+            </section>
+
+            <section className="host-card host-households">
+              <div className="panel-head">
+                <h2 className="panel-title">Households &amp; groups</h2>
+                <span className="muted small">{households.length} groups</span>
+              </div>
+              <p className="panel-note">
+                A household is the party one envelope is addressed to. Grouping guests this way
+                keeps families together on the list, in the seating plan and on the attendance
+                report.
+              </p>
+              {households.length ? (
+                <div className="household-grid">
+                  {households.map(([name, entry]) => (
+                    <div className="household-chip" key={name}>
+                      <strong>{name}</strong>
+                      <span className="muted small">
+                        {entry.invited} invited · {entry.attending} attending · {entry.checkedIn}{' '}
+                        here
+                      </span>
+                      <span className="muted small household-names">{entry.names.join(' · ')}</span>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="muted small">No groups yet.</p>
+              )}
+            </section>
+          </>
+        )}
 
         <section className="host-card no-print">
           <div className="panel-head">
