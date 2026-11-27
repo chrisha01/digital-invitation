@@ -21,6 +21,7 @@ import { getPool } from '@/lib/db';
 import { buildInvitation } from '@/lib/defaults';
 import { DESIGNS } from '@/lib/designs';
 import {
+  LETTER_GUEST_LIMIT,
   NOTE_DESIGN_LIMIT,
   NOTE_GUEST_LIMIT,
   PLAN_CAPS,
@@ -404,7 +405,7 @@ describe('the free-plan guest limit', () => {
     expect((await getInvitation(invitation.id))?.guests).toHaveLength(NOTE_GUEST_LIMIT);
   });
 
-  it('does not cap a paid invitation', async () => {
+  it('lets a Letter invitation take a sixth guest', async () => {
     const user = await makeUser('letter');
     const invitation = await seedOwned(user, NOTE_GUEST_LIMIT);
     vi.mocked(currentUser).mockResolvedValue(user);
@@ -416,6 +417,23 @@ describe('the free-plan guest limit', () => {
 
     expect(response.status).toBe(200);
     expect((await getInvitation(invitation.id))?.guests).toHaveLength(NOTE_GUEST_LIMIT + 1);
+  });
+
+  it('refuses the guest past the Letter limit', async () => {
+    const user = await makeUser('letter');
+    const invitation = await seedOwned(user, LETTER_GUEST_LIMIT);
+    vi.mocked(currentUser).mockResolvedValue(user);
+
+    const response = await addGuest(
+      jsonRequest(`/api/invitations/${invitation.id}/guests`, { name: 'Extra Guest' }),
+      { params: Promise.resolve({ id: invitation.id }) },
+    );
+
+    expect(response.status).toBe(403);
+    const body = (await response.json()) as { reason: string; cap: number };
+    expect(body.reason).toBe('guests');
+    expect(body.cap).toBe(LETTER_GUEST_LIMIT);
+    expect((await getInvitation(invitation.id))?.guests).toHaveLength(LETTER_GUEST_LIMIT);
   });
 
   it('refuses a public reply that would add a sixth guest', async () => {
@@ -456,7 +474,7 @@ describe('the free-plan guest limit', () => {
     expect(saved?.guests.find((row) => row.email === 'guest2@plan-test.invalid')?.status).toBe('no');
   });
 
-  it('lets a paid invitation take the sixth reply', async () => {
+  it('lets a Letter invitation take the sixth reply', async () => {
     const user = await makeUser('letter');
     const invitation = await seedOwned(user, NOTE_GUEST_LIMIT);
 

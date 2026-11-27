@@ -57,8 +57,8 @@ export default function AppGuestManager({
     return { invited: guests.length, attending, checked };
   }, [guests]);
 
-  // The same ceiling the guest routes enforce, read over what is on screen. A
-  // paid plan's Infinity leaves this false.
+  // The same ceiling the guest routes enforce, read over what is on screen.
+  // Suite's Infinity leaves this false.
   const room = guestsOnPlan(plan);
   const full = guests.length >= room;
 

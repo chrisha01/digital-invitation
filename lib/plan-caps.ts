@@ -17,13 +17,14 @@ export const PLAN_CAPS: Record<PlanKey, number> = {
 };
 
 /**
- * Guest-facing limits for the free plan.
+ * Guest-facing limits per plan.
  *
- * Only the free plan is capped on anything besides invitations. The paid tiers
- * keep the same invitation capacity they already have; nothing here raises or
- * lowers that.
+ * Note and Letter cap the guest list; Suite has no ceiling. Every route that
+ * adds a guest reads guestsOnPlan, so the browser and the server agree on a
+ * plan's limit. Designs are gated separately: paid plans open all of them.
  */
 export const NOTE_GUEST_LIMIT = 5;
+export const LETTER_GUEST_LIMIT = 80;
 export const NOTE_DESIGN_LIMIT = 5;
 
 /**
@@ -45,7 +46,10 @@ export function designAllowed(value: string | null | undefined, index: number): 
 
 /** Guests one invitation may hold on this plan. */
 export function guestsOnPlan(value: string | null | undefined): number {
-  return planKey(value) === 'note' ? NOTE_GUEST_LIMIT : Number.POSITIVE_INFINITY;
+  const key = planKey(value);
+  if (key === 'note') return NOTE_GUEST_LIMIT;
+  if (key === 'letter') return LETTER_GUEST_LIMIT;
+  return Number.POSITIVE_INFINITY;
 }
 
 /** Whether a guest list of this length still fits the plan. */
