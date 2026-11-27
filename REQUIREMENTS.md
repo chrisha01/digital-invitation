@@ -316,8 +316,9 @@ needs Postgres: it drives the real guest page and RSVP route for personal-link a
 and closed replies.
 
 **[built]** Plans — `users.plan` is `note`, `letter` or `suite` and caps how many invitations an
-account may hold (1, 3, 10); the create route enforces it and `/app/account` shows the plan and the
-count. Letter and Suite are bought once through Stripe Checkout from `/app/account`: the server
+account may hold (1, 3, 10) and how many guests each invitation may hold (5 on Note, 80 on Letter,
+no ceiling on Suite); the create and guest routes enforce both, and `/app/account` shows the plan
+and the count. Letter and Suite are bought once through Stripe Checkout from `/app/account`: the server
 prices the session from `lib/plan-caps.ts`, and only a signature-checked
 `checkout.session.completed` webhook (`/api/stripe/webhook`) raises a plan, writing a `purchases`
 row keyed by the session so a retried delivery cannot upgrade twice. With Stripe unconfigured the

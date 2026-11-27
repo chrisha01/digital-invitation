@@ -8,11 +8,18 @@ import {
   PLAN_CAPS,
   PLAN_LABELS,
   PLAN_PRICES,
+  guestsOnPlan,
   money,
   type PlanKey,
 } from '@/lib/plan-caps';
 
 type OfferReason = 'designs' | 'guests' | 'invitations';
+
+/** Suite has no guest ceiling, so it is described as such rather than with a number. */
+function guestsLine(plan: PlanKey): string {
+  const limit = guestsOnPlan(plan);
+  return Number.isFinite(limit) ? `up to ${limit} guests` : 'no guest limit';
+}
 
 export default function PlanUpgrade({
   plans,
@@ -120,7 +127,9 @@ export default function PlanUpgrade({
             <li key={plan} className="m-plan-option">
               <span className="m-plan-copy">
                 <span className="m-plan-name">{PLAN_LABELS[plan]} plan</span>
-                <span className="m-meta">{PLAN_CAPS[plan]} invitations at a time · paid once</span>
+                <span className="m-meta">
+                  {PLAN_CAPS[plan]} invitations at a time · {guestsLine(plan)} · every design · paid once
+                </span>
               </span>
               <button
                 type="button"

@@ -8,7 +8,7 @@ import EnvelopeCard from '@/components/EnvelopeCard';
 import InvitationCard from '@/components/InvitationCard';
 import { buildInvitation } from '@/lib/defaults';
 import { DESIGNS } from '@/lib/designs';
-import { isPremiumFeature } from '@/lib/plan-caps';
+import { LETTER_GUEST_LIMIT, isPremiumFeature } from '@/lib/plan-caps';
 import { PLANS } from '@/lib/plans';
 import { listInvitations, listSharedInvitations } from '@/lib/store';
 
@@ -450,9 +450,10 @@ export default async function HomePage({
 
         <p className="pricing-note muted small">
           A plan is paid once through Stripe Checkout: no subscription, and nothing renews. Every
-          account starts on the free Note plan with one invitation, five guests and five designs;
-          Letter and Suite hold more of each. With checkout not configured,
-          plans are still granted by hand.
+          account starts on the free Note plan with one invitation, five guests and five designs.
+          Letter takes three invitations at a time with up to {LETTER_GUEST_LIMIT} guests each and
+          opens every design; Suite takes ten invitations with no guest limit. With checkout not
+          configured, plans are still granted by hand.
         </p>
       </section>
 

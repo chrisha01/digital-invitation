@@ -196,9 +196,11 @@ against the URL, so an edit may not refresh a link that was already pasted.
 
 ## Plans and checkout
 
-Note is free with one invitation. Letter ($24) and Suite ($79) are bought once from `/app/account`
-through Stripe Checkout: the server prices the session from `lib/plan-caps.ts`, so the browser only
-names a plan and cannot set an amount. The plan rises when Stripe calls the webhook, not when the
+Note is free with one invitation, up to 5 guests and 5 designs. Letter ($24) holds 3 invitations
+with up to 80 guests each, and Suite ($79) holds 10 with no guest limit; both open the full design
+catalogue. Letter and Suite are bought once from `/app/account` through Stripe Checkout: the server
+prices the session from `lib/plan-caps.ts`, so the browser only names a plan and cannot set an
+amount. The plan rises when Stripe calls the webhook, not when the
 buyer returns, so a closed tab after paying still upgrades the account.
 
 ```bash

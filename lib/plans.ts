@@ -1,5 +1,12 @@
 import { DESIGNS } from './designs';
-import { PLAN_CAPS, PLAN_LABELS, PLAN_PRICES, money, type PlanKey } from './plan-caps';
+import {
+  LETTER_GUEST_LIMIT,
+  PLAN_CAPS,
+  PLAN_LABELS,
+  PLAN_PRICES,
+  money,
+  type PlanKey,
+} from './plan-caps';
 
 export type Plan = {
   key: PlanKey;
@@ -49,8 +56,9 @@ export const PLANS: Plan[] = [
     blurb: 'For a wedding, or a party with a list.',
     features: [
       '3 invitations at a time',
-      'Everything in Note',
+      `Up to ${LETTER_GUEST_LIMIT} guests`,
       `All ${DESIGNS.length} designs, every font`,
+      'Everything in Note: RSVP link, guest list, seating plan',
       'Room for the next event before the last is over',
     ],
     cta: 'Choose Letter',
@@ -65,6 +73,8 @@ export const PLANS: Plan[] = [
     blurb: 'For someone who hosts all year.',
     features: [
       '10 invitations at a time',
+      'No guest limit',
+      `All ${DESIGNS.length} designs, every font`,
       'Everything in Letter',
       'Room for a whole season of events',
     ],
