@@ -4,7 +4,6 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   NOTE_DESIGN_LIMIT,
-  NOTE_GUEST_LIMIT,
   PLAN_CAPS,
   PLAN_LABELS,
   PLAN_PRICES,
@@ -24,10 +23,15 @@ function guestsLine(plan: PlanKey): string {
 export default function PlanUpgrade({
   plans,
   reason,
+  plan = 'note',
 }: {
   plans: PlanKey[];
   reason?: OfferReason;
+  /** The plan already held, so a guest reason quotes that plan's own number. */
+  plan?: PlanKey;
 }) {
+  const room = guestsOnPlan(plan);
+  const unlimited = plans.find((candidate) => !Number.isFinite(guestsOnPlan(candidate)));
   const [busy, setBusy] = useState<PlanKey | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [show, setShow] = useState(false);
@@ -117,7 +121,8 @@ export default function PlanUpgrade({
             {reason === 'designs'
               ? `The Note plan lets you choose from ${NOTE_DESIGN_LIMIT} designs. A larger plan opens all of them.`
               : reason === 'guests'
-                ? `The Note plan holds up to ${NOTE_GUEST_LIMIT} guests on each invitation. A larger plan holds more.`
+                ? `The ${PLAN_LABELS[plan]} plan holds up to ${room} guests on each invitation. ` +
+                  (unlimited ? `${PLAN_LABELS[unlimited]} has no guest limit.` : 'A larger plan holds more.')
                 : 'A larger plan holds more invitations at a time.'}
           </p>
         ) : null}

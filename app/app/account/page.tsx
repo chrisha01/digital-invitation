@@ -91,14 +91,14 @@ export default async function AppAccountPage({
             )}
           </p>
         ) : null}
-        {plan === 'note' && saved.length > 0 ? (
+        {saved.length > 0 && Number.isFinite(guestsOnPlan(plan)) ? (
           <p>
             {atGuestLimit
-              ? `One of your invitations is over the Note limit of ${guestsOnPlan(plan)} guests.`
-              : `The Note plan holds up to ${guestsOnPlan(plan)} guests on each invitation.`}{' '}
+              ? `One of your invitations is over the ${PLAN_LABELS[plan]} limit of ${guestsOnPlan(plan)} guests.`
+              : `The ${PLAN_LABELS[plan]} plan holds up to ${guestsOnPlan(plan)} guests on each invitation.`}{' '}
             A larger plan holds more.{' '}
             {checkoutReady ? (
-              <PlanUpgrade plans={upgrades} reason="guests" />
+              <PlanUpgrade plans={upgrades} reason="guests" plan={plan} />
             ) : (
               <Link href="/#pricing">see what a larger plan holds</Link>
             )}

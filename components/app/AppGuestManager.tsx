@@ -173,9 +173,9 @@ export default function AppGuestManager({
         {Number.isFinite(room) ? (
           <p>
             {full
-              ? `This invitation holds the ${room} guests the ${PLAN_LABELS[plan]} plan allows. ` +
+              ? `${guests.length} of ${room} guests · this is the ${PLAN_LABELS[plan]} plan's limit. ` +
                 'Remove a guest or choose a larger plan to add more.'
-              : `The ${PLAN_LABELS[plan]} plan holds up to ${room} guests on each invitation.`}
+              : `${guests.length} of ${room} guests · the ${PLAN_LABELS[plan]} plan's limit on this invitation.`}
           </p>
         ) : null}
         <form onSubmit={(e) => void addGuest(e)} className="m-form">
