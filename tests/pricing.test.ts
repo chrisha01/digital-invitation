@@ -2,7 +2,16 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { DESIGNS } from '@/lib/designs';
-import { PLAN_CAPS, PLAN_KEYS, PLAN_PRICES, money } from '@/lib/plan-caps';
+import {
+  PLAN_CAPS,
+  PLAN_KEYS,
+  PLAN_PRICES,
+  PLAN_TEXT_ALLOWANCE,
+  money,
+  seatingAllowed,
+  smsAllowed,
+  textsOnPlan,
+} from '@/lib/plan-caps';
 import { PLANS } from '@/lib/plans';
 
 /**
@@ -113,6 +122,34 @@ describe('the published price list', () => {
       exclusive,
       'every tier gets these, so listing one under a single plan would imply a gate',
     ).toEqual([]);
+  });
+
+  it('keeps the seating plan off the free tier, where the routes refuse it', () => {
+    // The card and the gate are one rule: Note is the only plan without it.
+    expect(seatingAllowed('note')).toBe(false);
+    expect(seatingAllowed('letter')).toBe(true);
+    expect(seatingAllowed('suite')).toBe(true);
+    expect(planText(PLANS[0]), 'Note may not advertise the seating plan').not.toMatch(/seating/i);
+    expect(planText(PLANS[1]), 'Letter must name the seating plan it opens').toMatch(/seating/i);
+  });
+
+  it('keeps texting off the free tier, with a monthly allowance above it', () => {
+    // The copy and the ceiling are one rule: Note advertises no texts and the
+    // routes refuse them; the paid cards name the allowance they enforce.
+    expect(smsAllowed('note')).toBe(false);
+    expect(smsAllowed('letter')).toBe(true);
+    expect(smsAllowed('suite')).toBe(true);
+    expect(textsOnPlan('note')).toBe(0);
+    expect(textsOnPlan('letter')).toBe(PLAN_TEXT_ALLOWANCE.letter);
+    expect(textsOnPlan('suite')).toBeGreaterThan(textsOnPlan('letter'));
+
+    expect(planText(PLANS[0]), 'Note may not advertise text messages').not.toMatch(/\btexts?\b/i);
+    expect(planText(PLANS[1]), 'Letter must name its monthly text allowance').toMatch(
+      new RegExp(`${PLAN_TEXT_ALLOWANCE.letter} texts a month`),
+    );
+    expect(planText(PLANS[2]), 'Suite must name its monthly text allowance').toMatch(
+      new RegExp(`${PLAN_TEXT_ALLOWANCE.suite} texts a month`),
+    );
   });
 
   it('names the number of designs that actually ships', () => {

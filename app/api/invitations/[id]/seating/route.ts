@@ -1,8 +1,9 @@
 import { NextResponse } from 'next/server';
 import { canManage } from '@/lib/access';
 import { currentUser } from '@/lib/auth';
+import { PLAN_LABELS, seatingAllowed } from '@/lib/plan-caps';
 import { cleanSeating, dropUnknownChairs } from '@/lib/seating';
-import { getInvitation, mutateInvitation } from '@/lib/store';
+import { getInvitation, mutateInvitation, ownerPlan } from '@/lib/store';
 
 export async function PUT(request: Request, ctx: { params: Promise<{ id: string }> }) {
   const user = await currentUser();
@@ -10,6 +11,14 @@ export async function PUT(request: Request, ctx: { params: Promise<{ id: string 
   const owned = user ? await getInvitation(id) : null;
   if (!owned || !canManage(owned, user)) {
     return NextResponse.json({ error: 'Not found' }, { status: 404 });
+  }
+  // Seating is a Letter-and-up feature; the page and the links go by the same rule.
+  const plan = await ownerPlan(owned.ownerId);
+  if (!seatingAllowed(plan)) {
+    return NextResponse.json(
+      { error: `The ${PLAN_LABELS[plan]} plan does not include the seating plan.`, reason: 'seating' },
+      { status: 403 },
+    );
   }
   const body: unknown = await request.json().catch(() => null);
   const seating = cleanSeating(body);

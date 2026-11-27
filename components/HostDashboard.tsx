@@ -7,7 +7,13 @@ import { useCopy } from './useCopy';
 import CopyFallback from './CopyFallback';
 import BrandMark from './BrandMark';
 import DeleteInvitationButton from './DeleteInvitationButton';
-import { guestsOnPlan, PLAN_LABELS, type PlanKey } from '@/lib/plan-caps';
+import {
+  guestsOnPlan,
+  PLAN_LABELS,
+  PLAN_TEXT_ALLOWANCE,
+  seatingAllowed,
+  type PlanKey,
+} from '@/lib/plan-caps';
 import { REMINDER_AUDIENCES, reminderRecipients } from '@/lib/reminder-audience';
 import type {
   EmailBlast,
@@ -90,7 +96,14 @@ export default function HostDashboard({
   plan: PlanKey;
   /** Signatures for each guest's personal link, issued by the server. */
   guestLinks?: Record<string, string>;
-  sms: { configured: boolean; missing: string[] };
+  sms: {
+    configured: boolean;
+    missing: string[];
+    allowed: boolean;
+    limit: number;
+    used: number;
+    remaining: number;
+  };
   mail: { configured: boolean; missing: string[] };
   role: 'owner' | 'collaborator';
 }) {
@@ -112,7 +125,8 @@ export default function HostDashboard({
   const [textResult, setTextResult] = useState<string | null>(null);
   const [textError, setTextError] = useState<string | null>(null);
   const [texts, setTexts] = useState<TextBlast[]>(inv.texts ?? []);
-  const [channel, setChannel] = useState<'text' | 'email'>('text');
+  // Note has no texting, so the panel opens on the channel it can use.
+  const [channel, setChannel] = useState<'text' | 'email'>(sms.allowed ? 'text' : 'email');
   const [emailSubject, setEmailSubject] = useState('');
   const [emailBody, setEmailBody] = useState('');
   const [emailAudience, setEmailAudience] = useState<TextAudience>('attending');
@@ -715,8 +729,12 @@ export default function HostDashboard({
           <Link className="btn btn-ghost" href={`/host/${inv.id}/checkin`}>
             Check-in
           </Link>
-          <Link className="btn btn-ghost" href={`/host/${inv.id}/seating`}>
-            Seating plan
+          <Link
+            className="btn btn-ghost"
+            href={seatingAllowed(plan) ? `/host/${inv.id}/seating` : '/#pricing'}
+            title={seatingAllowed(plan) ? undefined : 'Seating plans start on Letter'}
+          >
+            {seatingAllowed(plan) ? 'Seating plan' : 'Seating plan · Letter'}
           </Link>
           <Link className="btn btn-ghost" href={`/create?id=${inv.id}`}>
             Edit design
@@ -769,7 +787,10 @@ export default function HostDashboard({
 
         <section className="stat-row">
           <div className="stat">
-            <span className="stat-value">{guests.length}</span>
+            <span className="stat-value">
+              {guests.length}
+              {Number.isFinite(room) ? <span className="stat-sub"> / {room}</span> : null}
+            </span>
             <span className="stat-label">Invited</span>
           </div>
           <div className="stat">
@@ -958,9 +979,9 @@ export default function HostDashboard({
           {Number.isFinite(room) ? (
             <p className="panel-note">
               {full
-                ? `This invitation holds the ${room} guests the ${PLAN_LABELS[plan]} plan allows. ` +
+                ? `${guests.length} of ${room} guests · this is the ${PLAN_LABELS[plan]} plan's limit. ` +
                   'Remove a guest or choose a larger plan to add more.'
-                : `The ${PLAN_LABELS[plan]} plan holds up to ${room} guests on each invitation.`}
+                : `${guests.length} of ${room} guests · the ${PLAN_LABELS[plan]} plan's limit on this invitation.`}
             </p>
           ) : null}
 
@@ -1318,7 +1339,9 @@ export default function HostDashboard({
                 onChange={(e) => setReminderChannel(e.target.value === 'text' ? 'text' : 'email')}
               >
                 <option value="email">Email</option>
-                <option value="text">Text</option>
+                <option value="text" disabled={!sms.allowed}>
+                  Text{sms.allowed ? '' : ' (Letter)'}
+                </option>
               </select>
             </label>
           </div>
@@ -1419,10 +1442,24 @@ export default function HostDashboard({
           </div>
 
           {channel === 'text' ? (
+            !sms.allowed ? (
+              <div className="text-setup">
+                <p>
+                  Text messages start on the Letter plan. On Note the invitation sends email;
+                  Letter includes {PLAN_TEXT_ALLOWANCE.letter} texts a month and Suite more.
+                </p>
+                <Link className="btn btn-ghost btn-small" href="/#pricing">
+                  See plans
+                </Link>
+              </div>
+            ) : (
             <>
           <p className="panel-note">
             Only guests who left a number and ticked the consent box are messaged —{' '}
             {consented.length} of them. Useful for a time change, directions or a last-minute nudge.
+          </p>
+          <p className="muted small">
+            {sms.remaining} of {sms.limit} texts left this month.
           </p>
 
           {!sms.configured ? (
@@ -1478,7 +1515,13 @@ export default function HostDashboard({
             <button
               className="btn btn-primary"
               onClick={sendTexts}
-              disabled={!sms.configured || textBusy || !textBody.trim() || !textTargets.length}
+              disabled={
+                !sms.configured ||
+                textBusy ||
+                !textBody.trim() ||
+                !textTargets.length ||
+                textTargets.length > sms.remaining
+              }
             >
               {textBusy
                 ? 'Sending…'
@@ -1497,6 +1540,12 @@ export default function HostDashboard({
             <p className="muted small">
               {unconsented} guest{unconsented === 1 ? ' has' : 's have'} a number without consent and
               will be skipped.
+            </p>
+          ) : null}
+          {textTargets.length > sms.remaining ? (
+            <p className="form-error" role="alert">
+              This would send {textTargets.length} texts, and {sms.remaining} of this month&rsquo;s{' '}
+              {sms.limit} are left.
             </p>
           ) : null}
           {textError ? (
@@ -1530,6 +1579,7 @@ export default function HostDashboard({
             </div>
           ) : null}
             </>
+            )
           ) : (
             <>
               <p className="panel-note">

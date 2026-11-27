@@ -12,6 +12,9 @@ vi.mock('@/lib/auth', () => ({
 }));
 
 import { POST as addGuest } from '@/app/api/invitations/[id]/guests/route';
+import { POST as addReminder, PUT as sendDueReminders } from '@/app/api/invitations/[id]/reminders/route';
+import { POST as sendTexts } from '@/app/api/invitations/[id]/texts/route';
+import { PUT as putSeating } from '@/app/api/invitations/[id]/seating/route';
 import { POST as mergeGuests } from '@/app/api/invitations/[id]/guests/merge/route';
 import { PUT as saveInvitation } from '@/app/api/invitations/[id]/route';
 import { POST as rsvp } from '@/app/api/invitations/[id]/rsvp/route';
@@ -25,6 +28,7 @@ import {
   NOTE_DESIGN_LIMIT,
   NOTE_GUEST_LIMIT,
   PLAN_CAPS,
+  PLAN_TEXT_ALLOWANCE,
   type PlanKey,
 } from '@/lib/plan-caps';
 import {
@@ -32,6 +36,9 @@ import {
   getInvitation,
   mutateInvitation,
   putInvitationWithinCap,
+  releaseTexts,
+  reserveTexts,
+  textsSentThisMonth,
 } from '@/lib/store';
 import type { Guest, Invitation } from '@/lib/types';
 
@@ -488,5 +495,196 @@ describe('the free-plan guest limit', () => {
 
     expect(response.status).toBe(200);
     expect((await getInvitation(invitation.id))?.guests).toHaveLength(NOTE_GUEST_LIMIT + 1);
+  });
+});
+
+describe('the text allowance', () => {
+  /** Gives the first guests a number and consent, the only ones texting may reach. */
+  async function makeTextable(invitation: Invitation, count = 2) {
+    await mutateInvitation(invitation.id, (current) => {
+      current.guests = current.guests.slice(0, count).map((guest) => ({
+        ...guest,
+        phone: '+15555550123',
+        smsConsent: true,
+      }));
+    });
+  }
+
+  const textPath = (id: string) => `/api/invitations/${id}/texts`;
+  const reminderPath = (id: string) => `/api/invitations/${id}/reminders`;
+
+  it('refuses a text blast on a Note invitation and stores nothing', async () => {
+    const user = await makeUser('note');
+    const invitation = await seedOwned(user, 2);
+    await makeTextable(invitation);
+    vi.mocked(currentUser).mockResolvedValue(user);
+
+    const response = await sendTexts(
+      jsonRequest(textPath(invitation.id), { body: 'Doors at six', audience: 'all' }),
+      { params: Promise.resolve({ id: invitation.id }) },
+    );
+
+    expect(response.status).toBe(403);
+    const refusal = (await response.json()) as { error: string; reason: string };
+    expect(refusal.reason).toBe('sms');
+    expect(refusal.error).toMatch(/Letter plan/);
+    // Refused before the provider: no attempt is logged either.
+    expect((await getInvitation(invitation.id))?.texts ?? []).toHaveLength(0);
+  });
+
+  it('lets only one of two simultaneous sends claim the rest of the month', async () => {
+    const user = await makeUser('letter');
+    // Room for one 60-text send, not two: the two claims arrive together.
+    const [first, second] = await Promise.all([
+      reserveTexts(user.id, 60, PLAN_TEXT_ALLOWANCE.letter),
+      reserveTexts(user.id, 60, PLAN_TEXT_ALLOWANCE.letter),
+    ]);
+
+    const passed = [first, second].filter((claim) => claim.ok);
+    expect(passed).toHaveLength(1);
+    // The winner's claim counts against the month while it is live.
+    expect(await textsSentThisMonth(user.id)).toBe(60);
+
+    await releaseTexts(passed[0].id as string);
+    // Releasing hands the allowance back; the recorded send takes over instead.
+    expect(await textsSentThisMonth(user.id)).toBe(0);
+  });
+
+  it('refuses a send that would pass the month’s allowance', async () => {
+    const user = await makeUser('letter');
+    const invitation = await seedOwned(user, 2);
+    await makeTextable(invitation);
+    // The whole allowance was already delivered this month.
+    await mutateInvitation(invitation.id, (current) => {
+      current.texts = [
+        {
+          id: 'text_spent',
+          body: 'An earlier message',
+          audience: 'all',
+          sentAt: new Date().toISOString(),
+          recipients: PLAN_TEXT_ALLOWANCE.letter,
+          delivered: PLAN_TEXT_ALLOWANCE.letter,
+          failed: 0,
+          status: 'sent',
+        },
+      ];
+    });
+    vi.mocked(currentUser).mockResolvedValue(user);
+
+    const response = await sendTexts(
+      jsonRequest(textPath(invitation.id), { body: 'Doors at six', audience: 'all' }),
+      { params: Promise.resolve({ id: invitation.id }) },
+    );
+
+    expect(response.status).toBe(429);
+    const refusal = (await response.json()) as {
+      reason: string;
+      remaining: number;
+      limit: number;
+    };
+    expect(refusal.reason).toBe('allowance');
+    expect(refusal.remaining).toBe(0);
+    expect(refusal.limit).toBe(PLAN_TEXT_ALLOWANCE.letter);
+    expect((await getInvitation(invitation.id))?.texts).toHaveLength(1);
+  });
+
+  it('refuses to schedule a text reminder on Note', async () => {
+    const user = await makeUser('note');
+    const invitation = await seedOwned(user, 2);
+    await makeTextable(invitation);
+    vi.mocked(currentUser).mockResolvedValue(user);
+
+    const response = await addReminder(
+      jsonRequest(reminderPath(invitation.id), {
+        sendAt: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
+        audience: 'pending',
+        channel: 'text',
+      }),
+      { params: Promise.resolve({ id: invitation.id }) },
+    );
+
+    expect(response.status).toBe(403);
+    const refusal = (await response.json()) as { reason: string };
+    expect(refusal.reason).toBe('sms');
+    expect((await getInvitation(invitation.id))?.reminders ?? []).toHaveLength(0);
+  });
+
+  it('does not send a text reminder left over on a Note invitation', async () => {
+    const user = await makeUser('note');
+    const invitation = await seedOwned(user, 2);
+    await makeTextable(invitation);
+    // Scheduled while the account was on Letter, due after it fell to Note.
+    await mutateInvitation(invitation.id, (current) => {
+      current.reminders = [
+        {
+          id: 'reminder_text',
+          sendAt: new Date(Date.now() - 60 * 1000).toISOString(),
+          audience: 'pending',
+          channel: 'text',
+          createdAt: new Date(Date.now() - 120 * 1000).toISOString(),
+          status: 'scheduled',
+        },
+      ];
+    });
+    vi.mocked(currentUser).mockResolvedValue(user);
+
+    const response = await sendDueReminders(
+      new Request(`http://localhost${reminderPath(invitation.id)}`, { method: 'PUT' }),
+      { params: Promise.resolve({ id: invitation.id }) },
+    );
+
+    expect(response.status).toBe(200);
+    const stored = (await getInvitation(invitation.id))?.reminders?.[0];
+    expect(stored?.status).toBe('failed');
+    expect(stored?.delivered ?? 0).toBe(0);
+    expect(stored?.detail).toMatch(/Letter plan/);
+  });
+});
+
+describe('the seating plan gate', () => {
+  const table = {
+    id: 'table_1',
+    name: 'Top table',
+    shape: 'round',
+    seats: 4,
+    x: 20,
+    y: 20,
+    chairs: [null, null, null, null],
+  };
+  const path = (id: string) => `/api/invitations/${id}/seating`;
+  const body = () => ({ tables: [table], items: [], finalized: true });
+
+  it('refuses a Note invitation and stores nothing', async () => {
+    const user = await makeUser('note');
+    const invitation = await seedOwned(user, 2);
+    vi.mocked(currentUser).mockResolvedValue(user);
+
+    const response = await putSeating(putRequest(path(invitation.id), body()), {
+      params: Promise.resolve({ id: invitation.id }),
+    });
+
+    expect(response.status).toBe(403);
+    const refusal = (await response.json()) as { error: string; reason: string };
+    expect(refusal.reason).toBe('seating');
+    expect(refusal.error).toMatch(/Note plan does not include the seating plan/);
+    // A new invitation starts with an empty plan; the refused save leaves it so.
+    const stored = await getInvitation(invitation.id);
+    expect(stored?.seating?.tables).toEqual([]);
+    expect(stored?.seating?.finalized).not.toBe(true);
+  });
+
+  it('saves the plan on a Letter invitation', async () => {
+    const user = await makeUser('letter');
+    const invitation = await seedOwned(user, 2);
+    vi.mocked(currentUser).mockResolvedValue(user);
+
+    const response = await putSeating(putRequest(path(invitation.id), body()), {
+      params: Promise.resolve({ id: invitation.id }),
+    });
+
+    expect(response.status).toBe(200);
+    const saved = await getInvitation(invitation.id);
+    expect(saved?.seating?.finalized).toBe(true);
+    expect(saved?.seating?.tables[0]?.name).toBe('Top table');
   });
 });

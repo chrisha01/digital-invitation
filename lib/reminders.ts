@@ -1,9 +1,11 @@
 import { newId } from './defaults';
 import { emailSetup, sendEmail } from './email';
 import { guestLink } from './guest-token';
+import { smsAllowed } from './plan-caps';
 import { reminderRecipients } from './reminder-audience';
 import { smsSetup, sendText } from './sms';
-import { getInvitation, mutateInvitation } from './store';
+import { getInvitation, mutateInvitation, ownerPlan, releaseTexts } from './store';
+import { reserveTextAllowance } from './text-allowance';
 import type { Guest, Invitation, Reminder, ReminderAudience } from './types';
 
 function when(inv: Invitation): string {
@@ -117,50 +119,88 @@ export async function runDueReminders(invitation: Invitation, origin = ''): Prom
       continue;
     }
 
-    const provider = channel === 'email' ? mail.provider : sms.provider;
-    if (!provider) {
-      const missing = channel === 'email' ? mail.missing : sms.missing;
+    // A due text reminder is still a text: the plan gate and the month's claim
+    // are read here, at send time, so a reminder scheduled while the account
+    // was on Letter cannot text from a downgraded Note account, and one
+    // scheduled earlier in the month cannot overspend the allowance.
+    let textClaim: { id: string } | null = null;
+    if (channel === 'text') {
+      const plan = await ownerPlan(claimed.ownerId);
+      if (!smsAllowed(plan)) {
+        outcomes.push({
+          id: reminder.id,
+          status: 'failed',
+          recipients: recipients.length,
+          delivered: 0,
+          failed: 0,
+          detail: 'Text reminders start on the Letter plan, so this one was not sent.',
+        });
+        continue;
+      }
+
+      const claim = await reserveTextAllowance(claimed.ownerId, plan, recipients.length);
+      if (!claim.ok) {
+        outcomes.push({
+          id: reminder.id,
+          status: 'failed',
+          recipients: recipients.length,
+          delivered: 0,
+          failed: 0,
+          detail: `This month's text allowance has ${claim.remaining} left; this reminder needs ${recipients.length}.`,
+        });
+        continue;
+      }
+      textClaim = claim;
+    }
+
+    try {
+      const provider = channel === 'email' ? mail.provider : sms.provider;
+      if (!provider) {
+        const missing = channel === 'email' ? mail.missing : sms.missing;
+        outcomes.push({
+          id: reminder.id,
+          status: 'not-configured',
+          recipients: recipients.length,
+          delivered: 0,
+          failed: 0,
+          detail: `Add ${missing.join(', ')} to .env and restart to send.`,
+        });
+        continue;
+      }
+
+      let delivered = 0;
+      const failures: string[] = [];
+      for (const guest of recipients) {
+        const link = await guestLink(origin, invitation.id, guest.id);
+        try {
+          if (channel === 'email') {
+            await sendEmail(mail, {
+              to: (guest.email ?? '').trim(),
+              subject: reminderSubject(invitation),
+              text: reminderBody(invitation, guest, link),
+            });
+          } else {
+            await sendText(sms, (guest.phone ?? '').trim(), reminderText(invitation, guest, link));
+          }
+          delivered += 1;
+        } catch (error) {
+          failures.push(
+            `${guest.name}: ${error instanceof Error ? error.message.slice(0, 120) : 'failed'}`,
+          );
+        }
+      }
+
       outcomes.push({
         id: reminder.id,
-        status: 'not-configured',
+        status: delivered === recipients.length ? 'sent' : delivered ? 'partial' : 'failed',
         recipients: recipients.length,
-        delivered: 0,
-        failed: 0,
-        detail: `Add ${missing.join(', ')} to .env and restart to send.`,
+        delivered,
+        failed: failures.length,
+        ...(failures.length ? { detail: failures.slice(0, 3).join(' · ') } : {}),
       });
-      continue;
+    } finally {
+      if (textClaim) await releaseTexts(textClaim.id).catch(() => undefined);
     }
-
-    let delivered = 0;
-    const failures: string[] = [];
-    for (const guest of recipients) {
-      const link = await guestLink(origin, invitation.id, guest.id);
-      try {
-        if (channel === 'email') {
-          await sendEmail(mail, {
-            to: (guest.email ?? '').trim(),
-            subject: reminderSubject(invitation),
-            text: reminderBody(invitation, guest, link),
-          });
-        } else {
-          await sendText(sms, (guest.phone ?? '').trim(), reminderText(invitation, guest, link));
-        }
-        delivered += 1;
-      } catch (error) {
-        failures.push(
-          `${guest.name}: ${error instanceof Error ? error.message.slice(0, 120) : 'failed'}`,
-        );
-      }
-    }
-
-    outcomes.push({
-      id: reminder.id,
-      status: delivered === recipients.length ? 'sent' : delivered ? 'partial' : 'failed',
-      recipients: recipients.length,
-      delivered,
-      failed: failures.length,
-      ...(failures.length ? { detail: failures.slice(0, 3).join(' · ') } : {}),
-    });
   }
 
   const updated = await mutateInvitation(invitation.id, (current) => {

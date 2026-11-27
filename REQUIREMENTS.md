@@ -158,7 +158,7 @@ unimplemented.
 | H4 | Check-in screen: camera scan of a guest's pass, or type the pass code / guest name / link. |
 | H5 | Undo a scan, add a walk-in at the door, and see expected / checked-in / remaining counts. |
 | H6 | Printable check-in report at `/host/<id>/checkin/report`. |
-| H7 | Seating plan: round, long and square tables with chairs, venue items, drag placement, spare chairs, and a finalized flag that releases each guest's table to them. |
+| H7 | Seating plan (Letter and Suite; Note has none): round, long and square tables with chairs, venue items, drag placement, spare chairs, and a finalized flag that releases each guest's table to them. The pages, links and save route all read `seatingAllowed()`. |
 | H8 | Guests are seated by party size; the plan stores the size each guest held when placed so drift is visible after a reply changes. |
 
 ### 3.9 Sending updates **[built, provider required]**
@@ -173,6 +173,7 @@ unimplemented.
 | S6 | A reminder is claimed before sending, so two tabs cannot message everyone twice; a crashed send's claim expires after 15 minutes. |
 | S7 | Reminders never target declined guests, plus-one rows, or an address/number without consent. |
 | S8 | Every blast and reminder records recipients, delivered, failed and a status. |
+| S9 | Texting starts on Letter. Note's texts route and text reminders answer 403 with `reason: "sms"`. Letter allows 100 successful guest texts a calendar month and Suite 500, counted from the owner's stored blasts, reminders and live claims. The claim is taken atomically: `reserveTexts()` locks the account's `users` row, counts inside the same transaction and writes a `text_reservations` row, so two concurrent sends cannot both pass the ceiling; the claim is released once the blast or reminder records what it delivered, and a crashed claim expires after 15 minutes. The texts route answers 429 with `reason: "allowance"` when a send would pass the ceiling, and a due text reminder over it is recorded as failed without calling the provider. Both paths read `smsAllowed()` and `reserveTextAllowance()` before `sendText()`. |
 
 ### 3.10 Accounts and sharing **[built]**
 
@@ -318,7 +319,8 @@ and closed replies.
 **[built]** Plans — `users.plan` is `note`, `letter` or `suite` and caps how many invitations an
 account may hold (1, 3, 10) and how many guests each invitation may hold (5 on Note, 80 on Letter,
 no ceiling on Suite); the create and guest routes enforce both, and `/app/account` shows the plan
-and the count. Letter and Suite are bought once through Stripe Checkout from `/app/account`: the server
+and the count. The seating plan is also gated: Note has no seating route, link or save, which the
+seating pages, the host and app links, and `PUT /api/invitations/:id/seating` all check. Texting is gated the same way: Note has no texts, Letter carries 100 successful texts a calendar month, Suite 500, and the texts route and the due-reminder sender both read `smsAllowed()` and `textAllowance()` before calling the provider, so no second path can bypass the ceiling. Letter and Suite are bought once through Stripe Checkout from `/app/account`: the server
 prices the session from `lib/plan-caps.ts`, and only a signature-checked
 `checkout.session.completed` webhook (`/api/stripe/webhook`) raises a plan, writing a `purchases`
 row keyed by the session so a retried delivery cannot upgrade twice. With Stripe unconfigured the

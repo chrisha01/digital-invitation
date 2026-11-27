@@ -403,8 +403,8 @@ export default async function HomePage({
         </div>
 
         <p className="pricing-lede muted small">
-          Every tier is the whole app — a plan caps how many invitations an account holds at a time,
-          and how many guests and designs each invitation opens.
+          A plan caps how many invitations an account holds at a time and how many guests and
+          designs each invitation opens; the seating plan and text messages start on Letter.
         </p>
 
         <div className="pricing-grid">

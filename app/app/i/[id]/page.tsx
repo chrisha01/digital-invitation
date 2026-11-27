@@ -6,7 +6,8 @@ import { canManage, isOwner } from '@/lib/access';
 import { requireUser } from '@/lib/auth';
 import { guestHeads } from '@/lib/checkin';
 import { formatWhen } from '@/lib/dates';
-import { getInvitation } from '@/lib/store';
+import { seatingAllowed } from '@/lib/plan-caps';
+import { getInvitation, ownerPlan } from '@/lib/store';
 
 export const dynamic = 'force-dynamic';
 
@@ -26,6 +27,8 @@ export default async function AppInvitationPage({ params }: { params: Promise<{ 
   if (!inv || !canManage(inv, user)) notFound();
   // Co-hosts can edit, but only the owner may delete the invitation itself.
   const owner = isOwner(inv, user);
+  // The owner's plan decides whether there is a seating plan to open.
+  const seats = seatingAllowed(await ownerPlan(inv.ownerId));
 
   const guests = inv.guests ?? [];
   const attending = guests.filter((guest) => guest.status === 'yes');
@@ -80,8 +83,12 @@ export default async function AppInvitationPage({ params }: { params: Promise<{ 
           <Link className="btn btn-ghost" href={`/app/i/${inv.id}/edit`}>
             Edit the card
           </Link>
-          <Link className="btn btn-ghost" href={`/app/i/${inv.id}/seating`}>
-            Seating plan
+          <Link
+            className="btn btn-ghost"
+            href={seats ? `/app/i/${inv.id}/seating` : '/#pricing'}
+            title={seats ? undefined : 'Seating plans start on Letter'}
+          >
+            {seats ? 'Seating plan' : 'Seating plan · Letter'}
           </Link>
           <Link className="btn btn-ghost" href={`/app/i/${inv.id}/guest`}>
             Guest page

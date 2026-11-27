@@ -58,6 +58,41 @@ export function withinGuestLimit(value: string | null | undefined, count: number
 }
 
 /**
+ * Whether the plan opens the seating plan. Note lists guests; Letter and Suite
+ * seat them. The seating routes and the links that point at them read this, so
+ * a hidden button and a refused request cannot disagree about where the line is.
+ */
+
+export function seatingAllowed(value: string | null | undefined): boolean {
+  return planKey(value) !== 'note';
+}
+
+/**
+ * Texts an account may send each calendar month, one per guest per message.
+ *
+ * Note has no texting at all. Letter and Suite buy an allowance rather than an
+ * open line: the app holds Twilio credentials, so without a ceiling any paid
+ * account could use it as a free bulk-SMS gateway, and a compromised login
+ * could spend the owner's Twilio balance. The texts and reminder routes read
+ * these numbers and count each successful guest message against them.
+ */
+export const PLAN_TEXT_ALLOWANCE: Record<PlanKey, number> = {
+  note: 0,
+  letter: 100,
+  suite: 500,
+};
+
+/** Whether the plan opens text messaging at all. */
+export function smsAllowed(value: string | null | undefined): boolean {
+  return PLAN_TEXT_ALLOWANCE[planKey(value)] > 0;
+}
+
+/** Texts a plan may send in a month; 0 when the plan has none. */
+export function textsOnPlan(value: string | null | undefined): number {
+  return PLAN_TEXT_ALLOWANCE[planKey(value)];
+}
+
+/**
  * Price-list lines only a paid plan opens, as patterns rather than whole
  * strings: the copy adds punctuation and a count around them ("All 41 designs,
  * every font"). Only gated features belong here — a badge on something every

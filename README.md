@@ -198,7 +198,9 @@ against the URL, so an edit may not refresh a link that was already pasted.
 
 Note is free with one invitation, up to 5 guests and 5 designs. Letter ($24) holds 3 invitations
 with up to 80 guests each, and Suite ($79) holds 10 with no guest limit; both open the full design
-catalogue. Letter and Suite are bought once from `/app/account` through Stripe Checkout: the server
+catalogue and the seating plan. Texting also starts on Letter: Note has none, and the paid plans carry a
+monthly allowance of successful guest texts (100 on Letter, 500 on Suite) that the texts route and the
+due-reminder sender both enforce. Letter and Suite are bought once from `/app/account` through Stripe Checkout: the server
 prices the session from `lib/plan-caps.ts`, so the browser only names a plan and cannot set an
 amount. The plan rises when Stripe calls the webhook, not when the
 buyer returns, so a closed tab after paying still upgrades the account.
@@ -244,11 +246,22 @@ With none of these set the dashboard still composes a message and records the at
 `not-configured`, naming the variables it needs; nobody is messaged and the shared link keeps
 working.
 
-Texts only reach guests who gave a number **and** ticked consent. RSVP reminders (pending, maybe or
-all guests) are stored on the invitation and sent when a host presses “Send due reminders” or “Send
-now” — opening the dashboard or prefetching it never sends anything. A reminder is claimed before
-it is sent, so two tabs cannot message everyone twice; a crashed send’s claim expires after 15
-minutes. The scheduler below sweeps images only; it does not send reminders.
+Texts only reach guests who gave a number **and** ticked consent, and only on Letter and Suite. Note's
+composer is replaced by an upgrade link, and the texts route refuses with `403 { reason: "sms" }`.
+Letter may send 100 successful guest texts a calendar month, Suite 500; the count is read from the
+owner's stored blasts and reminders, and a send that would pass the ceiling is refused (`429`,
+`reason: "allowance"`) before the provider is called. The check and the claim are one transaction
+on the account row (`reserveTexts()` writes a short-lived `text_reservations` row), so two sends
+arriving at once cannot both pass the ceiling; the claim is released once the send is recorded. Keep Twilio's own guards on as well — a
+spending limit, alerts and geo permissions in the Twilio console — since those protect the account
+if a login is compromised.
+
+RSVP reminders (pending, maybe or all guests) are stored on the invitation and sent when a host
+presses “Send due reminders” or “Send now” — opening the dashboard or prefetching it never sends
+anything. A reminder is claimed before it is sent, so two tabs cannot message everyone twice; a
+crashed send’s claim expires after 15 minutes. Text reminders go through the same plan gate and
+allowance, checked at send time, so scheduling one on Note or overspending the month cannot send.
+The scheduler below sweeps images only; it does not send reminders.
 
 ## Deployment
 

@@ -1,4 +1,6 @@
+import { randomUUID } from 'node:crypto';
 import { revalidateTag } from 'next/cache';
+import type { Pool, PoolClient } from 'pg';
 import { getPool } from './db';
 import { planKey, type PlanKey } from './plan-caps';
 import type { Invitation, InvitationSummary } from './types';
@@ -274,6 +276,105 @@ export async function ownerPlan(ownerId: string | null | undefined): Promise<Pla
     [ownerId],
   );
   return planKey(rows[0]?.plan);
+}
+
+/** A claim older than this belongs to a send that will never finish. */
+const TEXT_CLAIM_TTL = '15 minutes';
+
+/**
+ * Texts this account has used this month: delivered blasts, delivered text
+ * reminders, and the claims of sends that are in flight right now.
+ *
+ * Read inside the reservation transaction so a second request sees the first
+ * request's claim rather than the same stale count. The month is the server's
+ * local time, matching the dashboard's wording.
+ */
+async function textUsageThisMonth(client: Pool | PoolClient, ownerId: string): Promise<number> {
+  const start = new Date();
+  start.setDate(1);
+  start.setHours(0, 0, 0, 0);
+  const { rows } = await client.query<{ total: number }>(
+    `select
+       coalesce((
+         select sum((entry->>'delivered')::int)
+           from invitations,
+                jsonb_array_elements(coalesce(document->'texts', '[]'::jsonb)) as entry
+          where owner_id = $1
+            and coalesce(entry->>'sentAt', '') >= $2
+       ), 0)
+     + coalesce((
+         select sum((entry->>'delivered')::int)
+           from invitations,
+                jsonb_array_elements(coalesce(document->'reminders', '[]'::jsonb)) as entry
+          where owner_id = $1
+            and entry->>'channel' = 'text'
+            and coalesce(entry->>'sentAt', '') >= $2
+       ), 0)
+     + coalesce((
+         select sum(texts)
+           from text_reservations
+          where owner_id = $1
+            and created_at > now() - interval '${TEXT_CLAIM_TTL}'
+       ), 0)
+       as total`,
+    [ownerId, start.toISOString()],
+  );
+  return Number(rows[0]?.total ?? 0);
+}
+
+/** Successful texts an account sent since the start of the month. */
+export async function textsSentThisMonth(ownerId: string): Promise<number> {
+  return textUsageThisMonth(getPool(), ownerId);
+}
+
+export type TextReservation =
+  | { ok: true; id: string; limit: number; used: number; remaining: number }
+  | { ok: false; id: null; limit: number; used: number; remaining: number };
+
+/**
+ * Claims texts against the month's allowance before any of them is sent.
+ *
+ * Locking the account's own users row first serialises two requests — two tabs,
+ * or a blast and a due reminder — so the second counts the first request's live
+ * claim instead of the same remaining number. A claim whose send crashed is
+ * ignored after fifteen minutes, so it cannot hold the allowance forever.
+ */
+export async function reserveTexts(
+  ownerId: string,
+  texts: number,
+  limit: number,
+): Promise<TextReservation> {
+  const client = await getPool().connect();
+  try {
+    await client.query('begin');
+    await client.query('select 1 from users where id = $1 for update', [ownerId]);
+    const used = await textUsageThisMonth(client, ownerId);
+    if (!Number.isInteger(texts) || texts < 1 || used + texts > limit) {
+      await client.query('rollback');
+      return { ok: false, id: null, limit, used, remaining: Math.max(0, limit - used) };
+    }
+
+    const id = `textres_${randomUUID()}`;
+    await client.query(
+      'insert into text_reservations (id, owner_id, texts) values ($1, $2, $3)',
+      [id, ownerId, texts],
+    );
+    await client.query('commit');
+    return { ok: true, id, limit, used, remaining: Math.max(0, limit - used - texts) };
+  } catch (error) {
+    await client.query('rollback').catch(() => undefined);
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+/**
+ * Frees a claim once its blast or reminder has recorded what it delivered. The
+ * recorded counts take over, so the allowance is not spent twice.
+ */
+export async function releaseTexts(id: string): Promise<void> {
+  await getPool().query('delete from text_reservations where id = $1', [id]);
 }
 
 /** Adopts invitations created before accounts existed; first account only. */

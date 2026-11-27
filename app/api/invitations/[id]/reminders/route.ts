@@ -1,9 +1,10 @@
 import { NextResponse } from 'next/server';
 import { canManage } from '@/lib/access';
 import { currentUser } from '@/lib/auth';
+import { smsAllowed } from '@/lib/plan-caps';
 import { REMINDER_AUDIENCES } from '@/lib/reminder-audience';
 import { makeReminder, runDueReminders } from '@/lib/reminders';
-import { getInvitation, mutateInvitation } from '@/lib/store';
+import { getInvitation, mutateInvitation, ownerPlan } from '@/lib/store';
 import type { ReminderAudience } from '@/lib/types';
 
 export const dynamic = 'force-dynamic';
@@ -40,6 +41,22 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
     return NextResponse.json({ error: 'Pick a date and time for the reminder.' }, { status: 400 });
   }
   const sendAt = sendNow ? new Date().toISOString() : when.toISOString();
+
+  // A text reminder is texting too: the same plan gate applies when it is
+  // scheduled, and again when the due reminder is sent in case the plan fell.
+  if (channel === 'text') {
+    const plan = await ownerPlan(invitation.ownerId);
+    if (!smsAllowed(plan)) {
+      return NextResponse.json(
+        {
+          error: 'Text reminders start on the Letter plan. Email reminders are still free.',
+          reason: 'sms',
+          plan,
+        },
+        { status: 403 },
+      );
+    }
+  }
 
   const reminder = makeReminder({ sendAt, audience, channel });
   await mutateInvitation(id, (current) => {

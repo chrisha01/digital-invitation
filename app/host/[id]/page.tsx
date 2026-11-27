@@ -9,6 +9,7 @@ import { emailSetup } from '@/lib/email';
 import { guestTokens } from '@/lib/guest-token';
 import { smsSetup } from '@/lib/sms';
 import { getInvitation, ownerPlan } from '@/lib/store';
+import { textAllowance } from '@/lib/text-allowance';
 
 export const dynamic = 'force-dynamic';
 
@@ -59,12 +60,14 @@ async function HostBoard({
   );
   // The owner's plan, the same one the guest routes enforce: the dashboard stops
   // offering the form at the ceiling instead of waiting for a 403.
+  const plan = await ownerPlan(stored.ownerId);
+  const allowance = await textAllowance(stored.ownerId, plan);
   return (
     <HostDashboard
       inv={stored}
-      plan={await ownerPlan(stored.ownerId)}
+      plan={plan}
       guestLinks={guestLinks}
-      sms={{ configured: Boolean(sms.provider), missing: sms.missing }}
+      sms={{ configured: Boolean(sms.provider), missing: sms.missing, ...allowance }}
       mail={{ configured: Boolean(email.provider), missing: email.missing }}
       role={role}
     />
