@@ -38,6 +38,14 @@ export default async function AppInvitationPage({ params }: { params: Promise<{ 
   // actually watches is how much of the list is still silent.
   const replied = guests.filter((guest) => guest.status !== 'invited').length;
   const replyPct = guests.length ? Math.round((replied / guests.length) * 100) : 0;
+  // Answers to the card's questions and the note left with a reply: what the
+  // dashboard shows under "Notes from guests", in the app's shape.
+  const answerLines = guests
+    .filter((guest) => Object.values(guest.answers ?? {}).some(Boolean) || guest.message)
+    .map((guest) => ({
+      guest,
+      entries: Object.entries(guest.answers ?? {}).filter(([, value]) => Boolean(value)),
+    }));
 
   return (
     <main className="m-page">
@@ -93,6 +101,9 @@ export default async function AppInvitationPage({ params }: { params: Promise<{ 
           <Link className="btn btn-ghost" href={`/app/i/${inv.id}/guest`}>
             Guest page
           </Link>
+          <Link className="btn btn-ghost" href={`/app/i/${inv.id}/manage`}>
+            Reminders &amp; messages
+          </Link>
         </div>
         {owner ? (
           <div className="m-danger-zone">
@@ -133,6 +144,29 @@ export default async function AppInvitationPage({ params }: { params: Promise<{ 
           </ul>
         )}
       </section>
+
+      {answerLines.length ? (
+        <section className="m-panel">
+          <h2>Notes from guests</h2>
+          <div className="m-rows">
+            {answerLines.map(({ guest, entries }) => (
+              <div className="m-row" key={guest.id}>
+                <div className="m-row-main">
+                  <strong>{guest.name}</strong>
+                  {entries.map(([questionId, value]) => (
+                    <small key={questionId}>
+                      {inv.settings.questions.find((question) => question.id === questionId)
+                        ?.label ?? 'Answer'}
+                      : {value}
+                    </small>
+                  ))}
+                  {guest.message ? <small>“{guest.message}”</small> : null}
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      ) : null}
     </main>
   );
 }
