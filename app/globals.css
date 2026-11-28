@@ -5706,3 +5706,85 @@ input[type='range'] {
   cursor: not-allowed;
   pointer-events: none;
 }
+
+/* The guest list prints as a sheet: the phone's forms, stats and controls
+   would only get in the way on paper, so a plain table takes over. */
+.m-print-list {
+  display: none;
+}
+
+/* The print button and Copy numbers share the heading row without pushing the
+   title off a narrow phone. */
+.m-head-tools {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-left: auto;
+}
+
+@media print {
+  .m-guest-page {
+    padding: 0;
+  }
+
+  .m-guest-page .m-back,
+  .m-guest-page .m-head,
+  .m-guest-page .m-stats,
+  .m-guest-page .m-panel,
+  .m-guest-page .m-group-title,
+  .m-guest-page .m-head-tools,
+  .m-guest-page .m-meta,
+  .m-guest-page .m-error,
+  .m-guest-page .m-empty,
+  .m-guest-page .m-guests,
+  .m-guest-page .m-note,
+  .m-guest-page .sr-only {
+    display: none;
+  }
+
+  .m-print-list {
+    display: block;
+  }
+
+  .m-print-list h2 {
+    margin: 0 0 2px;
+    font-family: var(--font-display);
+    font-size: 16pt;
+  }
+
+  .m-print-list p {
+    margin: 0 0 10px;
+    font-size: 9.5pt;
+    color: #444;
+  }
+
+  .m-print-list table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 10.5pt;
+  }
+
+  .m-print-list thead {
+    display: table-header-group;
+  }
+
+  .m-print-list tr {
+    break-inside: avoid;
+  }
+
+  .m-print-list th,
+  .m-print-list td {
+    padding: 4px 6px;
+    border-bottom: 1px solid #ddd;
+    text-align: left;
+    vertical-align: top;
+  }
+
+  .m-print-list th {
+    font-size: 9pt;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: #444;
+  }
+}

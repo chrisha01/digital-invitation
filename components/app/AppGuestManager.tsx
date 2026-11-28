@@ -159,7 +159,7 @@ export default function AppGuestManager({
   }
 
   return (
-    <main className="m-page">
+    <main className="m-page m-guest-page">
       <Link href={`/app/i/${initial.id}`} className="m-back">
         ‹ Invitation
       </Link>
@@ -184,6 +184,34 @@ export default function AppGuestManager({
           <small>Checked in</small>
         </div>
       </div>
+
+      {/* Paper gets the names and replies; the screen keeps the controls. */}
+      <section className="m-print-list">
+        <h2>{initial.title || initial.event.title}</h2>
+        <p>
+          Guest list · {guests.length} {guests.length === 1 ? 'guest' : 'guests'}
+        </p>
+        <table>
+          <thead>
+            <tr>
+              <th>Guest</th>
+              <th>Household</th>
+              <th>Reply</th>
+              <th>At the door</th>
+            </tr>
+          </thead>
+          <tbody>
+            {guests.map((guest) => (
+              <tr key={guest.id}>
+                <td>{guest.name}</td>
+                <td>{guest.household || '—'}</td>
+                <td>{STATUS_LABEL[guest.status]}</td>
+                <td>{guest.checkedInAt ? 'Checked in' : '—'}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </section>
 
       <section className="m-panel">
         <h2>Add a guest</h2>
@@ -239,14 +267,24 @@ export default function AppGuestManager({
       <section className="m-group">
         <div className="m-panel-head">
           <h2 className="m-group-title">Guest list · {guests.length}</h2>
-          <button
-            type="button"
-            className="btn btn-ghost btn-small"
-            disabled={!phoneList.length}
-            onClick={() => void copyNumbers()}
-          >
-            {numbersCopied ? 'Copied' : 'Copy numbers'}
-          </button>
+          <span className="m-head-tools">
+            <button
+              type="button"
+              className="btn btn-ghost btn-small"
+              disabled={!guests.length}
+              onClick={() => window.print()}
+            >
+              Print list
+            </button>
+            <button
+              type="button"
+              className="btn btn-ghost btn-small"
+              disabled={!phoneList.length}
+              onClick={() => void copyNumbers()}
+            >
+              {numbersCopied ? 'Copied' : 'Copy numbers'}
+            </button>
+          </span>
         </div>
         {guests.length && !phoneList.length ? (
           <p className="m-meta">
