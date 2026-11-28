@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import DeleteInvitationButton from '@/components/DeleteInvitationButton';
 import InvitationCard from '@/components/InvitationCard';
+import AppShareLink from '@/components/app/AppShareLink';
 import { canManage, isOwner } from '@/lib/access';
 import { requireUser } from '@/lib/auth';
 import { guestHeads } from '@/lib/checkin';
@@ -62,6 +63,8 @@ export default async function AppInvitationPage({ params }: { params: Promise<{ 
       <div className="m-preview">
         <InvitationCard inv={inv} />
       </div>
+
+      <AppShareLink id={inv.id} />
 
       {/* One figure with its supporting detail, and only once there is a list to
           report on; three boxes of zero said nothing. */}
