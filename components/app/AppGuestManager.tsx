@@ -48,6 +48,7 @@ export default function AppGuestManager({
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
+  const [numbersCopied, setNumbersCopied] = useState(false);
   const { copy: clipboardCopy, outcome: copyOutcome, clear: clearCopy } = useCopy();
   const router = useRouter();
 
@@ -129,6 +130,9 @@ export default function AppGuestManager({
     }
   }
 
+  // Only people who left a number and agreed to be texted may be copied out.
+  const phoneList = guests.filter((guest) => guest.phone && guest.smsConsent);
+
   async function copyGuestLink(guest: Guest) {
     const token = guestLinks[guest.id];
     if (!token) return;
@@ -138,6 +142,19 @@ export default function AppGuestManager({
     if (result?.outcome === 'copied') {
       setCopied(guest.id);
       window.setTimeout(() => setCopied(null), 1600);
+    }
+  }
+
+  async function copyNumbers() {
+    if (!phoneList.length) return;
+    clearCopy();
+    setNumbersCopied(false);
+    const result = await clipboardCopy(
+      phoneList.map((guest) => `${guest.name}: ${guest.phone}`).join('\n'),
+    );
+    if (result?.outcome === 'copied') {
+      setNumbersCopied(true);
+      window.setTimeout(() => setNumbersCopied(false), 1600);
     }
   }
 
@@ -220,7 +237,23 @@ export default function AppGuestManager({
       {error ? <p className="m-error">{error}</p> : null}
 
       <section className="m-group">
-        <h2 className="m-group-title">Guest list · {guests.length}</h2>
+        <div className="m-panel-head">
+          <h2 className="m-group-title">Guest list · {guests.length}</h2>
+          <button
+            type="button"
+            className="btn btn-ghost btn-small"
+            disabled={!phoneList.length}
+            onClick={() => void copyNumbers()}
+          >
+            {numbersCopied ? 'Copied' : 'Copy numbers'}
+          </button>
+        </div>
+        {guests.length && !phoneList.length ? (
+          <p className="m-meta">
+            No guest has left a number they agreed to be texted on, so there is nothing to copy
+            yet.
+          </p>
+        ) : null}
         {guests.length === 0 ? (
           <div className="m-empty">
             <h2>No guests yet</h2>
@@ -270,6 +303,9 @@ export default function AppGuestManager({
             ))}
           </ul>
         )}
+        <p className="sr-only" role="status">
+          {numbersCopied ? 'Phone numbers copied' : ''}
+        </p>
       </section>
 
       {copyOutcome && copyOutcome.outcome === 'failed' ? (
