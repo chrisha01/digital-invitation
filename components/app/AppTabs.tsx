@@ -57,7 +57,12 @@ export default function AppTabs({ always = false }: { always?: boolean }) {
       {TABS.map((tab) => {
         const active = tab.href === '/app' ? pathname === '/app' : pathname.startsWith(tab.href);
         return (
-          <Link key={tab.href} href={tab.href} className={`m-tab${active ? ' is-active' : ''}`}>
+          <Link
+            key={tab.href}
+            href={tab.href}
+            className={`m-tab${active ? ' is-active' : ''}`}
+            aria-current={active ? 'page' : undefined}
+          >
             {tab.icon}
             <span>{tab.label}</span>
           </Link>
