@@ -45,6 +45,7 @@ export default function PlanUpgrade({
   const [show, setShow] = useState(false);
   const overlayRef = useRef<HTMLDivElement | null>(null);
   const panelRef = useRef<HTMLDivElement | null>(null);
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
 
   // Escape closes and Tab stays inside the panel. Bound only while the dialog is
   // open: before that there is nothing to trap and no element to fall back to.
@@ -74,6 +75,23 @@ export default function PlanUpgrade({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
+  }, [show]);
+
+  // The page behind the dialog holds still while it is open, and closing puts
+  // the reader back on the trigger they came from rather than at the top.
+  useEffect(() => {
+    if (!show) return;
+    const opener = triggerRef.current;
+    const { overflow, paddingRight } = document.body.style;
+    // A hidden scrollbar would otherwise shift the page sideways.
+    const gap = window.innerWidth - document.documentElement.clientWidth;
+    document.body.style.overflow = 'hidden';
+    if (gap > 0) document.body.style.paddingRight = `${gap}px`;
+    return () => {
+      document.body.style.overflow = overflow;
+      document.body.style.paddingRight = paddingRight;
+      opener?.focus();
+    };
   }, [show]);
 
   useEffect(() => {
@@ -172,6 +190,7 @@ export default function PlanUpgrade({
   return (
     <>
       <button
+        ref={triggerRef}
         type="button"
         className={className}
         onClick={() => setShow(true)}
