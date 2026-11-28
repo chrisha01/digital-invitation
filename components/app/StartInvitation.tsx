@@ -49,7 +49,11 @@ export default function StartInvitation({
       <button type="button" className={className} onClick={() => void start()} disabled={busy}>
         {busy ? busyLabel : children}
       </button>
-      {error ? <span className="m-error">{error}</span> : null}
+      {error ? (
+        <span className="m-error" role="alert">
+          {error}
+        </span>
+      ) : null}
     </span>
   );
 }

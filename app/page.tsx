@@ -3,6 +3,7 @@ import BrandMark from '@/components/BrandMark';
 import CategoryNav from '@/components/CategoryNav';
 import DeleteInvitationButton from '@/components/DeleteInvitationButton';
 import SignOutButton from '@/components/SignOutButton';
+import StartInvitation from '@/components/app/StartInvitation';
 import { currentUser } from '@/lib/auth';
 import DesignFonts from '@/components/DesignFonts';
 import EnvelopeCard from '@/components/EnvelopeCard';
@@ -127,9 +128,18 @@ export default async function HomePage({
             plus RSVPs you can actually read.
           </p>
           <div className="hero-actions">
-            <Link className="btn btn-primary btn-large" href="/create">
-              Create an invitation
-            </Link>
+            {/* Signed in, the card is made on the spot and opens in the editor.
+                Signed out there is nobody to own it yet, so the create page
+                starts it after sign-in, as it always has. */}
+            {user ? (
+              <StartInvitation className="btn btn-primary btn-large" hrefPrefix="/create?id=">
+                Create an invitation
+              </StartInvitation>
+            ) : (
+              <Link className="btn btn-primary btn-large" href="/create">
+                Create an invitation
+              </Link>
+            )}
             <a className="btn btn-ghost btn-large" href="#designs">
               Browse the designs
             </a>

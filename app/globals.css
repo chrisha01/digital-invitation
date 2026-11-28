@@ -686,6 +686,14 @@ input[type='range'] {
   margin-top: 30px;
   flex-wrap: wrap;
 }
+
+/* A refusal from starting a card (plan or design) reads under both buttons,
+   not wedged between them. */
+.hero-actions .m-error {
+  flex-basis: 100%;
+  order: 1;
+  max-width: 46ch;
+}
 /* ---------- 404 ---------- */
 
 .lost {
