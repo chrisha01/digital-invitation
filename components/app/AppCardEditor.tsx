@@ -383,7 +383,7 @@ export default function AppCardEditor({
         <h2>Design</h2>
         <p>
           {plan === 'note'
-            ? `The Note plan opens the first ${designsOnPlan(plan)} designs. A larger plan opens the rest.`
+            ? `The Note plan opens the first ${designsOnPlan(plan)} designs; the ◆ mark picks out the rest, which a larger plan opens.`
             : 'Restyle the card. Your words and event details are kept.'}
         </p>
         <div className="design-grid">

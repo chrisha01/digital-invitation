@@ -36,6 +36,12 @@ export default async function AppDesignsPage() {
         </p>
       ) : null}
 
+      {/* The badge keeps the plan's name for a screen reader and a hover, but a
+          phone shows neither, so the mark is spelled out once above the grid. */}
+      {locked.length ? (
+        <p className="m-meta">◆ marks a design that opens on a larger plan.</p>
+      ) : null}
+
       {categories.length === 0 ? (
         <p className="filter-empty">No designs are available right now. Try again shortly.</p>
       ) : null}

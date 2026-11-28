@@ -541,7 +541,7 @@ export default function Editor({
               <h2 className="panel-title">Design</h2>
               <p className="panel-note">
                 {plan === 'note'
-                  ? `Pick a starting design. The Note plan opens the first ${designsOnPlan(plan)}; a larger plan opens the rest.`
+                  ? `Pick a starting design. The Note plan opens the first ${designsOnPlan(plan)}; the ◆ mark picks out the rest, which a larger plan opens.`
                   : 'Pick a starting design. Words are kept; colours, artwork and type are restyled.'}
               </p>
               <div className="design-grid">
