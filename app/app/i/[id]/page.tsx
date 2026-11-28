@@ -84,6 +84,13 @@ export default async function AppInvitationPage({ params }: { params: Promise<{ 
 
       <AppShareLink id={inv.id} />
 
+      {guests.length === 0 ? (
+        <p className="m-note">
+          No guests yet. Add the first names, then send the link above — replies collect here as
+          they arrive.
+        </p>
+      ) : null}
+
       {/* One figure with its supporting detail, and only once there is a list to
           report on; three boxes of zero said nothing. */}
       {guests.length ? (
@@ -112,29 +119,34 @@ export default async function AppInvitationPage({ params }: { params: Promise<{ 
           <Link className="btn btn-ghost" href={`/app/i/${inv.id}/edit`}>
             Edit the card
           </Link>
-          {seats ? (
-            <Link className="btn btn-ghost" href={`/app/i/${inv.id}/seating`}>
-              Seating plan
-            </Link>
-          ) : (
-            <PlanUpgrade
-              plans={paidPlansAbove(plan)}
-              reason="seating"
-              plan={plan}
-              className="btn btn-ghost"
-              label={
-                <>
-                  Seating plan <PlanBadge />
-                </>
-              }
-            />
-          )}
+          {/* Seating and reminders need a guest list before they can do anything. */}
+          {guests.length ? (
+            seats ? (
+              <Link className="btn btn-ghost" href={`/app/i/${inv.id}/seating`}>
+                Seating plan
+              </Link>
+            ) : (
+              <PlanUpgrade
+                plans={paidPlansAbove(plan)}
+                reason="seating"
+                plan={plan}
+                className="btn btn-ghost"
+                label={
+                  <>
+                    Seating plan <PlanBadge />
+                  </>
+                }
+              />
+            )
+          ) : null}
           <Link className="btn btn-ghost" href={`/app/i/${inv.id}/guest`}>
             Guest page
           </Link>
-          <Link className="btn btn-ghost" href={`/app/i/${inv.id}/manage`}>
-            Reminders &amp; messages
-          </Link>
+          {guests.length ? (
+            <Link className="btn btn-ghost" href={`/app/i/${inv.id}/manage`}>
+              Reminders &amp; messages
+            </Link>
+          ) : null}
         </div>
         {owner ? (
           <div className="m-danger-zone">

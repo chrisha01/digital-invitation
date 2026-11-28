@@ -2781,6 +2781,21 @@ input[type='range'] {
   margin: 6px 0 16px;
 }
 
+/* The first run's one field: a whole list pasted at once, so a new invitation
+   asks for names in the shape a host already has them. */
+.first-guests {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 10px 0 4px;
+}
+
+.first-guests textarea {
+  width: 100%;
+  resize: vertical;
+  line-height: 1.6;
+}
+
 .table-wrap {
   overflow-x: auto;
 }

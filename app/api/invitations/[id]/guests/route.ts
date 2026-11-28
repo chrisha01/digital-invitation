@@ -26,6 +26,24 @@ async function respond(id: string, mutate: (invitation: Invitation) => void) {
   return NextResponse.json({ guests: updated.guests });
 }
 
+/** A guest waiting to reply, with only what a name and an address say about them. */
+function blankGuest(name: string, email = '', household = '', tag = ''): Guest {
+  return {
+    id: newId('guest'),
+    name,
+    email,
+    household,
+    tag,
+    status: 'invited',
+    plusOnes: 0,
+    adults: 0,
+    children: 0,
+    answers: {},
+    message: '',
+    respondedAt: null,
+  };
+}
+
 /** Thrown inside the write transaction, so a refused row is rolled back. */
 class GuestCapError extends Error {}
 class GuestExistsError extends Error {}
@@ -44,7 +62,14 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
   const room = guestsOnPlan(plan);
 
   const body = (await request.json().catch(() => null)) as
-    | { name?: string; email?: string; tag?: string; household?: string; restore?: Guest }
+    | {
+        name?: string;
+        email?: string;
+        tag?: string;
+        household?: string;
+        add?: { name?: string; email?: string }[];
+        restore?: Guest;
+      }
     | null;
 
   // Undo path: put a removed guest back exactly as they were, keeping their id
@@ -55,7 +80,19 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
   }
 
   const name = (body?.name ?? '').trim().slice(0, 120);
-  if (!restore && !name) return NextResponse.json({ error: 'A guest needs a name.' }, { status: 400 });
+
+  // A pasted list arrives as one batch: the whole list is written together, so
+  // an invitation that fills up refuses it rather than keeping half the names.
+  const batch = (Array.isArray(body?.add) ? body.add : [])
+    .map((row) => ({
+      name: (row?.name ?? '').trim().slice(0, 120),
+      email: (row?.email ?? '').trim().slice(0, 200),
+    }))
+    .filter((row) => row.name);
+
+  if (!restore && !name && !batch.length) {
+    return NextResponse.json({ error: 'A guest needs a name.' }, { status: 400 });
+  }
 
   // The read, the ceiling and the push share the locked transaction: two taps
   // on the guest screen cannot both take the last place on the list.
@@ -69,20 +106,17 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
       }
 
       if (current.guests.length >= room) throw new GuestCapError();
-      const guest: Guest = {
-        id: newId('guest'),
+      if (batch.length) {
+        if (current.guests.length + batch.length > room) throw new GuestCapError();
+        for (const row of batch) current.guests.push(blankGuest(row.name, row.email));
+        return;
+      }
+      const guest = blankGuest(
         name,
-        email: (body?.email ?? '').trim().slice(0, 200),
-        household: (body?.household ?? '').trim().slice(0, 80),
-        tag: (body?.tag ?? '').trim().slice(0, 60),
-        status: 'invited',
-        plusOnes: 0,
-        adults: 0,
-        children: 0,
-        answers: {},
-        message: '',
-        respondedAt: null,
-      };
+        (body?.email ?? '').trim().slice(0, 200),
+        (body?.household ?? '').trim().slice(0, 80),
+        (body?.tag ?? '').trim().slice(0, 60),
+      );
       current.guests.push(guest);
     });
 

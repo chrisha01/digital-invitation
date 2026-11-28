@@ -35,6 +35,24 @@ import type {
   TextAudience,
 } from '@/lib/types';
 
+/**
+ * A pasted list, one guest per line: the name, then an optional email after a
+ * comma. Blank lines are ignored, so a list copied out of a message still works.
+ */
+function parseGuestLines(text: string): { name: string; email: string }[] {
+  return text
+    .split('\n')
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .map((line) => {
+      const comma = line.indexOf(',');
+      return comma === -1
+        ? { name: line, email: '' }
+        : { name: line.slice(0, comma).trim(), email: line.slice(comma + 1).trim() };
+    })
+    .filter((row) => row.name);
+}
+
 const STATUS_LABEL: Record<RsvpStatus, string> = {
   invited: 'Awaiting reply',
   yes: 'Attending',
@@ -159,6 +177,7 @@ export default function HostDashboard({
   } = useManageTools({ inv, guests, sms });
 
   const [household, setHousehold] = useState('');
+  const [firstNames, setFirstNames] = useState('');
   const [undoOffer, setUndoOffer] = useState<UndoOffer | null>(null);
   const [removeError, setRemoveError] = useState<string | null>(null);
   const [guestQuery, setGuestQuery] = useState('');
@@ -181,6 +200,9 @@ export default function HostDashboard({
   // Suite's Infinity leaves this false.
   const room = guestsOnPlan(plan);
   const full = guests.length >= room;
+  // A new invitation has one job — the names — and the day-of tools wait for it.
+  const startsEmpty = guests.length === 0;
+  const firstList = parseGuestLines(firstNames);
 
   const yes = guests.filter((g) => g.status === 'yes');
   const no = guests.filter((g) => g.status === 'no');
@@ -294,6 +316,24 @@ export default function HostDashboard({
       setHousehold('');
       // Personal links are signed by the server, so a guest added now only gets
       // one once the page's props catch up.
+      router.refresh();
+    }
+  }
+
+  /** The first run's one field: the whole list at once, not five inputs a guest. */
+  async function addGuestList(e: React.FormEvent) {
+    e.preventDefault();
+    const rows = parseGuestLines(firstNames);
+    if (!rows.length) return;
+    const data = await call(`/api/invitations/${inv.id}/guests`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ add: rows }),
+    });
+    if (data?.guests) {
+      setGuests(data.guests);
+      setFirstNames('');
+      // Each new guest's personal link is signed by the server.
       router.refresh();
     }
   }
@@ -493,26 +533,33 @@ export default function HostDashboard({
           {isOwner ? (
             <DeleteInvitationButton id={inv.id} title={inv.title} redirectTo="/" label="Delete" />
           ) : null}
-          <Link className="btn btn-ghost" href={`/host/${inv.id}/checkin`}>
-            Check-in
-          </Link>
-          {seatingAllowed(plan) ? (
-            <Link className="btn btn-ghost" href={`/host/${inv.id}/seating`}>
-              Seating plan
+          {/* Day-of tools appear with the guest list, not before it. */}
+          {startsEmpty ? null : (
+            <Link className="btn btn-ghost" href={`/host/${inv.id}/checkin`}>
+              Check-in
             </Link>
-          ) : (
-            <PlanUpgrade
-              plans={paidPlansAbove(plan)}
-              reason="seating"
-              plan={plan}
-              className="btn btn-ghost"
-              label={
-                <>
-                  Seating plan <PlanBadge />
-                </>
-              }
-            />
           )}
+          {startsEmpty
+            ? null
+            : seatingAllowed(plan)
+              ? (
+                  <Link className="btn btn-ghost" href={`/host/${inv.id}/seating`}>
+                    Seating plan
+                  </Link>
+                )
+              : (
+                  <PlanUpgrade
+                    plans={paidPlansAbove(plan)}
+                    reason="seating"
+                    plan={plan}
+                    className="btn btn-ghost"
+                    label={
+                      <>
+                        Seating plan <PlanBadge />
+                      </>
+                    }
+                  />
+                )}
           <Link className="btn btn-ghost" href={`/create?id=${inv.id}`}>
             Edit design
           </Link>
@@ -562,20 +609,40 @@ export default function HostDashboard({
           </div>
         </section>
 
-        {/* An invitation with nobody on it has nothing to report, so it opens on
-            the next step instead of a wall of zeros. */}
-        {guests.length === 0 ? (
-          <section className="host-card no-print">
-            <h2 className="panel-title">Start with your guest list</h2>
+        {/* An invitation with nobody on it opens on its one job — the names —
+            instead of a wall of zeros and a toolbar for the day itself. */}
+        {startsEmpty ? (
+          <section className="host-card no-print" id="start">
+            <h2 className="panel-title">Add your guests</h2>
             <p className="panel-note">
-              Share the link above, or add guests below to send each person their own. Replies,
-              check-in and reminders appear on this page as they come in.
+              One guest a line. Put an email after a comma and that guest gets their own link; a
+              name on its own is enough to begin.
             </p>
-            <div className="row-actions">
-              <a className="btn btn-primary btn-small" href="#guests">
-                Add your first guest
-              </a>
-            </div>
+            <form className="first-guests" onSubmit={addGuestList}>
+              <textarea
+                className="input"
+                rows={5}
+                value={firstNames}
+                onChange={(e) => setFirstNames(e.target.value)}
+                placeholder={'Ada Lovelace, ada@example.com\nBen Okafor\nChloe Martin'}
+                aria-label="Guests, one per line"
+              />
+              <div className="row-actions">
+                <button className="btn btn-primary" disabled={busy || !firstList.length}>
+                  {busy
+                    ? 'Adding…'
+                    : firstList.length === 1
+                      ? 'Add guest'
+                      : firstList.length
+                        ? `Add ${firstList.length} guests`
+                        : 'Add guests'}
+                </button>
+              </div>
+            </form>
+            <p className="panel-note">
+              The link above is ready to send as soon as the names are in. Replies, check-in and
+              reminders join this page as they happen.
+            </p>
           </section>
         ) : (
           <>
@@ -630,6 +697,7 @@ export default function HostDashboard({
           </p>
         ) : null}
 
+        {startsEmpty ? null : (
         <section className="host-card" id="guests">
           <div className="panel-head">
             <h2 className="panel-title">Guest list</h2>
@@ -977,6 +1045,7 @@ export default function HostDashboard({
             </div>
           )}
         </section>
+        )}
 
         {/* Day-of tooling and group counts only speak once there is a list, and
             they follow it: the list is the work, so it leads at every width and
@@ -1098,6 +1167,9 @@ export default function HostDashboard({
           ) : null}
         </section>
 
+        {/* Reminders and messages need someone to write to. */}
+        {startsEmpty ? null : (
+        <>
                 <section className="host-card no-print">
           <div className="panel-head">
             <h2 className="panel-title">RSVP reminders</h2>
@@ -1509,6 +1581,8 @@ export default function HostDashboard({
             </>
           )}
         </section>
+        </>
+        )}
 
         {answerLines.length ? (
           <section className="host-card no-print">
