@@ -1,6 +1,6 @@
 import { cache } from 'react';
 import { unstable_cache } from 'next/cache';
-import { INVITATION_LIST_TAG, getInvitation, listInvitations } from './store';
+import { INVITATION_LIST_TAG, getInvitation, listInvitations, listSharedInvitations } from './store';
 import type { InvitationSummary } from './types';
 
 /**
@@ -21,6 +21,21 @@ const CACHE_SECONDS = 300;
 export const cachedInvitations = unstable_cache(
   async (ownerId: string): Promise<InvitationSummary[]> => listInvitations(ownerId),
   ['invitation-list'],
+  { tags: [INVITATION_LIST_TAG], revalidate: CACHE_SECONDS },
+);
+
+/**
+ * The same list, from the other side: invitations this email co-hosts.
+ *
+ * Co-hosting is access, not a bookmark, so the app's own list has to hold
+ * these too — the web home has always shown them under "Shared with you", and
+ * without this the person who was added had no way into the app but a URL.
+ * The arguments are part of the cache key, as above, so one person's shares are
+ * never served to another.
+ */
+export const cachedSharedInvitations = unstable_cache(
+  async (email: string): Promise<InvitationSummary[]> => listSharedInvitations(email),
+  ['shared-invitation-list'],
   { tags: [INVITATION_LIST_TAG], revalidate: CACHE_SECONDS },
 );
 
