@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
+import DesignFonts from '@/components/DesignFonts';
 import GuestView from '@/components/GuestView';
 import { canManage } from '@/lib/access';
 import { requireUser } from '@/lib/auth';
@@ -18,6 +19,7 @@ export default async function AppGuestPage({ params }: { params: Promise<{ id: s
 
   return (
     <div className="m-guest">
+      <DesignFonts />
       <Link href={`/app/i/${inv.id}`} className="m-guest-back">
         ‹ Invitation
       </Link>

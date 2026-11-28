@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import DeleteInvitationButton from '@/components/DeleteInvitationButton';
+import DesignFonts from '@/components/DesignFonts';
 import InvitationCard from '@/components/InvitationCard';
 import PlanBadge from '@/components/PlanBadge';
 import PlanUpgrade from '@/components/app/PlanUpgrade';
@@ -68,6 +69,7 @@ export default async function AppInvitationPage({ params }: { params: Promise<{ 
 
   return (
     <main className="m-page">
+      <DesignFonts />
       <Link href="/app" className="m-back">
         ‹ Invitations
       </Link>

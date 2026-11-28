@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import BrandMark from '@/components/BrandMark';
+import DesignFonts from '@/components/DesignFonts';
 import Editor from '@/components/Editor';
 import StartInvitation from '@/components/app/StartInvitation';
 import { canManage } from '@/lib/access';
@@ -29,7 +30,12 @@ export default async function CreatePage({
     if (!existing || !canManage(existing, user)) notFound();
     // The owner's plan, the same one the save route enforces: a co-host editing
     // a shared invitation sees exactly the designs the server will accept.
-    return <Editor initial={existing} plan={await ownerPlan(existing.ownerId)} />;
+    return (
+      <>
+        <DesignFonts />
+        <Editor initial={existing} plan={await ownerPlan(existing.ownerId)} />
+      </>
+    );
   }
 
   // Viewing this page writes nothing: the invitation is created by the button,

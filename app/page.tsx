@@ -4,6 +4,7 @@ import CategoryNav from '@/components/CategoryNav';
 import DeleteInvitationButton from '@/components/DeleteInvitationButton';
 import SignOutButton from '@/components/SignOutButton';
 import { currentUser } from '@/lib/auth';
+import DesignFonts from '@/components/DesignFonts';
 import EnvelopeCard from '@/components/EnvelopeCard';
 import InvitationCard from '@/components/InvitationCard';
 import { buildInvitation } from '@/lib/defaults';
@@ -84,6 +85,7 @@ export default async function HomePage({
 
   return (
     <div className="home">
+      <DesignFonts />
       <header className="home-nav">
         <span className="brand">
           <BrandMark />

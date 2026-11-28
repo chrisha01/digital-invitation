@@ -1,6 +1,7 @@
 import { Suspense } from 'react';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
+import DesignFonts from '@/components/DesignFonts';
 import Loading from '@/components/Loading';
 import { invitationForRequest } from '@/lib/invitation-cache';
 import { shareDescription, shareTitle, siteUrl } from '@/lib/share';
@@ -56,8 +57,11 @@ export default async function InvitationPage({
   if (!invitation) notFound();
 
   return (
-    <Suspense fallback={<Loading />}>
-      <GuestCard invitation={invitation} id={id} g={g} t={t} />
-    </Suspense>
+    <>
+      <DesignFonts />
+      <Suspense fallback={<Loading />}>
+        <GuestCard invitation={invitation} id={id} g={g} t={t} />
+      </Suspense>
+    </>
   );
 }

@@ -1,4 +1,5 @@
 import { notFound } from 'next/navigation';
+import DesignFonts from '@/components/DesignFonts';
 import AppCardEditor from '@/components/app/AppCardEditor';
 import { canManage } from '@/lib/access';
 import { requireUser } from '@/lib/auth';
@@ -13,5 +14,10 @@ export default async function AppEditPage({ params }: { params: Promise<{ id: st
 
   // The design lock is the invitation owner's plan, the same one the save route
   // enforces, so a co-host cannot see designs the server would refuse.
-  return <AppCardEditor initial={inv} plan={await ownerPlan(inv.ownerId)} />;
+  return (
+    <>
+      <DesignFonts />
+      <AppCardEditor initial={inv} plan={await ownerPlan(inv.ownerId)} />
+    </>
+  );
 }

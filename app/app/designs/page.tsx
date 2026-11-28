@@ -1,3 +1,4 @@
+import DesignFonts from '@/components/DesignFonts';
 import InvitationCard from '@/components/InvitationCard';
 import PlanUpgrade from '@/components/app/PlanUpgrade';
 import PlanBadge from '@/components/PlanBadge';
@@ -24,6 +25,7 @@ export default async function AppDesignsPage() {
 
   return (
     <main className="m-page">
+      <DesignFonts />
       <header className="m-head">
         <h1 className="m-title">Designs</h1>
         <p className="m-sub">Pick a starting point. Words stay yours; the rest is restyled.</p>
