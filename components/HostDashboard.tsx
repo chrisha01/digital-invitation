@@ -739,6 +739,7 @@ export default function HostDashboard({
             <input
               className="input"
               placeholder="Name"
+              aria-label="New guest's name"
               value={name}
               onChange={(e) => setName(e.target.value)}
               disabled={full}
@@ -747,6 +748,7 @@ export default function HostDashboard({
             <input
               className="input"
               placeholder="Email (optional)"
+              aria-label="New guest's email (optional)"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               disabled={full}
@@ -754,6 +756,7 @@ export default function HostDashboard({
             <input
               className="input"
               placeholder="Household (optional)"
+              aria-label="New guest's household (optional)"
               value={household}
               onChange={(e) => setHousehold(e.target.value)}
               disabled={full}
@@ -761,6 +764,7 @@ export default function HostDashboard({
             <input
               className="input"
               placeholder="Group"
+              aria-label="New guest's group"
               value={tag}
               onChange={(e) => setTag(e.target.value)}
               disabled={full}
