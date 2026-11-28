@@ -151,7 +151,11 @@ export default function useManageTools({
       );
       const data = await res.json();
       if (!res.ok) setReminderError(data?.error ?? 'That reminder did not cancel.');
-      else setReminders(data.reminders ?? []);
+      else {
+        setReminders(data.reminders ?? []);
+        // The schedule line described the row that is gone now.
+        setReminderNote(null);
+      }
     } catch {
       setReminderError('Network problem — the reminder was not cancelled.');
     } finally {
