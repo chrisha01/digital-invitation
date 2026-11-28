@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import BrandMark from './BrandMark';
 import InvitationCard from './InvitationCard';
 import EnvelopeCard from './EnvelopeCard';
+import PlanBadge from './PlanBadge';
 import { DRIFTS } from './CardDrift';
 import { normalizeHex } from '@/lib/color';
 import { backdropStyle } from '@/lib/backdrop';
@@ -569,7 +570,7 @@ export default function Editor({
                       title={locked ? `${design.name} — available on Letter` : design.blurb}
                     >
                       <span className="design-name">{design.name}</span>
-                      {locked ? <span className="m-premium-badge">Letter</span> : null}
+                      {locked ? <PlanBadge /> : null}
                     </button>
                   </div>
                   );

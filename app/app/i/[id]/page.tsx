@@ -2,12 +2,14 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import DeleteInvitationButton from '@/components/DeleteInvitationButton';
 import InvitationCard from '@/components/InvitationCard';
+import PlanBadge from '@/components/PlanBadge';
+import PlanUpgrade from '@/components/app/PlanUpgrade';
 import AppShareLink from '@/components/app/AppShareLink';
 import { canManage, isOwner } from '@/lib/access';
 import { requireUser } from '@/lib/auth';
 import { guestHeads } from '@/lib/checkin';
 import { formatWhen } from '@/lib/dates';
-import { seatingAllowed } from '@/lib/plan-caps';
+import { paidPlansAbove, seatingAllowed } from '@/lib/plan-caps';
 import { getInvitation, ownerPlan } from '@/lib/store';
 
 export const dynamic = 'force-dynamic';
@@ -29,7 +31,8 @@ export default async function AppInvitationPage({ params }: { params: Promise<{ 
   // Co-hosts can edit, but only the owner may delete the invitation itself.
   const owner = isOwner(inv, user);
   // The owner's plan decides whether there is a seating plan to open.
-  const seats = seatingAllowed(await ownerPlan(inv.ownerId));
+  const plan = await ownerPlan(inv.ownerId);
+  const seats = seatingAllowed(plan);
 
   const guests = inv.guests ?? [];
   const attending = guests.filter((guest) => guest.status === 'yes');
@@ -39,6 +42,21 @@ export default async function AppInvitationPage({ params }: { params: Promise<{ 
   // actually watches is how much of the list is still silent.
   const replied = guests.filter((guest) => guest.status !== 'invited').length;
   const replyPct = guests.length ? Math.round((replied / guests.length) * 100) : 0;
+  // Who belongs together, counted the way the host board counts them: a guest
+  // without a household falls back to their group, then to Unassigned.
+  const households = new Map<
+    string,
+    { invited: number; attending: number; checkedIn: number; names: string[] }
+  >();
+  for (const guest of guests) {
+    const key = guest.household?.trim() || guest.tag?.trim() || 'Unassigned';
+    const entry = households.get(key) ?? { invited: 0, attending: 0, checkedIn: 0, names: [] };
+    entry.invited += 1;
+    if (guest.status === 'yes') entry.attending += 1;
+    if (guest.checkedInAt) entry.checkedIn += 1;
+    entry.names.push(guest.name);
+    households.set(key, entry);
+  }
   // Answers to the card's questions and the note left with a reply: what the
   // dashboard shows under "Notes from guests", in the app's shape.
   const answerLines = guests
@@ -94,13 +112,23 @@ export default async function AppInvitationPage({ params }: { params: Promise<{ 
           <Link className="btn btn-ghost" href={`/app/i/${inv.id}/edit`}>
             Edit the card
           </Link>
-          <Link
-            className="btn btn-ghost"
-            href={seats ? `/app/i/${inv.id}/seating` : '/#pricing'}
-            title={seats ? undefined : 'Seating plans start on Letter'}
-          >
-            {seats ? 'Seating plan' : 'Seating plan · Letter'}
-          </Link>
+          {seats ? (
+            <Link className="btn btn-ghost" href={`/app/i/${inv.id}/seating`}>
+              Seating plan
+            </Link>
+          ) : (
+            <PlanUpgrade
+              plans={paidPlansAbove(plan)}
+              reason="seating"
+              plan={plan}
+              className="btn btn-ghost"
+              label={
+                <>
+                  Seating plan <PlanBadge />
+                </>
+              }
+            />
+          )}
           <Link className="btn btn-ghost" href={`/app/i/${inv.id}/guest`}>
             Guest page
           </Link>
@@ -147,6 +175,37 @@ export default async function AppInvitationPage({ params }: { params: Promise<{ 
           </ul>
         )}
       </section>
+
+      {households.size ? (
+        <section className="m-panel">
+          <div className="m-panel-head">
+            <h2>Households &amp; groups</h2>
+            <span className="m-meta">
+              {households.size} {households.size === 1 ? 'group' : 'groups'}
+            </span>
+          </div>
+          <p>
+            A household is the party one envelope is addressed to, so families stay together in
+            the list and the seating plan.
+          </p>
+          <div className="m-rows">
+            {[...households.entries()]
+              .sort((a, b) => a[0].localeCompare(b[0]))
+              .map(([name, entry]) => (
+                <div className="m-row" key={name}>
+                  <div className="m-row-main">
+                    <strong>{name}</strong>
+                    <small>
+                      {entry.invited} invited · {entry.attending} attending · {entry.checkedIn}{' '}
+                      here
+                    </small>
+                    <small>{entry.names.join(' · ')}</small>
+                  </div>
+                </div>
+              ))}
+          </div>
+        </section>
+      ) : null}
 
       {answerLines.length ? (
         <section className="m-panel">

@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import InvitationCard from '@/components/InvitationCard';
+import PlanBadge from '@/components/PlanBadge';
 import {
   DESIGNS,
   defaultBackdrop,
@@ -413,7 +414,7 @@ export default function AppCardEditor({
                   Aa
                 </span>
                 <span className="design-name">{design.name}</span>
-                {locked ? <span className="m-premium-badge">Letter</span> : null}
+                {locked ? <PlanBadge /> : null}
               </button>
             );
           })}

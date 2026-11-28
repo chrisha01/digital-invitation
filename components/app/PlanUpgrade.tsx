@@ -1,18 +1,20 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import {
   NOTE_DESIGN_LIMIT,
   PLAN_CAPS,
   PLAN_LABELS,
   PLAN_PRICES,
+  PLAN_TEXT_ALLOWANCE,
   guestsOnPlan,
   money,
   type PlanKey,
 } from '@/lib/plan-caps';
 
-type OfferReason = 'designs' | 'guests' | 'invitations';
+type OfferReason = 'designs' | 'guests' | 'invitations' | 'seating' | 'texting';
 
 /** Suite has no guest ceiling, so it is described as such rather than with a number. */
 function guestsLine(plan: PlanKey): string {
@@ -24,11 +26,17 @@ export default function PlanUpgrade({
   plans,
   reason,
   plan = 'note',
+  label,
+  className = 'm-upgrade-trigger',
 }: {
   plans: PlanKey[];
   reason?: OfferReason;
   /** The plan already held, so a guest reason quotes that plan's own number. */
   plan?: PlanKey;
+  /** What the trigger says; the reason supplies the usual words. */
+  label?: ReactNode;
+  /** The trigger's shape: a quiet inline trigger by default, a button on a toolbar. */
+  className?: string;
 }) {
   const room = guestsOnPlan(plan);
   const unlimited = plans.find((candidate) => !Number.isFinite(guestsOnPlan(candidate)));
@@ -123,7 +131,11 @@ export default function PlanUpgrade({
               : reason === 'guests'
                 ? `The ${PLAN_LABELS[plan]} plan holds up to ${room} guests on each invitation. ` +
                   (unlimited ? `${PLAN_LABELS[unlimited]} has no guest limit.` : 'A larger plan holds more.')
-                : 'A larger plan holds more invitations at a time.'}
+                : reason === 'seating'
+                  ? `The ${PLAN_LABELS[plan]} plan lists guests; seating plans start on Letter. A larger plan seats every party.`
+                  : reason === 'texting'
+                    ? `The ${PLAN_LABELS[plan]} plan sends by email only. Text messages start on Letter, with ${PLAN_TEXT_ALLOWANCE.letter} a month; Suite includes ${PLAN_TEXT_ALLOWANCE.suite}.`
+                    : 'A larger plan holds more invitations at a time.'}
           </p>
         ) : null}
 
@@ -161,16 +173,19 @@ export default function PlanUpgrade({
     <>
       <button
         type="button"
-        className="m-upgrade-trigger"
+        className={className}
         onClick={() => setShow(true)}
         aria-haspopup="dialog"
         aria-expanded={show}
       >
-        {reason === 'designs'
-          ? 'See all designs'
-          : reason === 'guests'
-            ? 'Invite more guests'
-            : 'See plans'}
+        {label ??
+          (reason === 'designs'
+            ? 'See all designs'
+            : reason === 'guests'
+              ? 'Invite more guests'
+              : reason === 'seating'
+                ? 'Seating plan'
+                : 'See plans')}
       </button>
 
       {show ? createPortal(dialog, document.body) : null}

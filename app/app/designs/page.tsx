@@ -1,5 +1,6 @@
 import InvitationCard from '@/components/InvitationCard';
 import PlanUpgrade from '@/components/app/PlanUpgrade';
+import PlanBadge from '@/components/PlanBadge';
 import StartInvitation from '@/components/app/StartInvitation';
 import { requireUser } from '@/lib/auth';
 import { checkoutConfigured } from '@/lib/billing';
@@ -53,7 +54,7 @@ export default async function AppDesignsPage() {
                   <span className="m-design-name">{design.name}</span>
                   {/* A corner tag, so the plan badge cannot wrap the caption
                       and leave one card's row taller than its neighbour's. */}
-                  {allowed ? null : <span className="m-premium-badge">Letter</span>}
+                  {allowed ? null : <PlanBadge />}
                 </>
               );
 

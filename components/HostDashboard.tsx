@@ -5,10 +5,13 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
 import { useCopy } from './useCopy';
 import CopyFallback from './CopyFallback';
+import PlanBadge from './PlanBadge';
+import PlanUpgrade from './app/PlanUpgrade';
 import BrandMark from './BrandMark';
 import DeleteInvitationButton from './DeleteInvitationButton';
 import {
   guestsOnPlan,
+  paidPlansAbove,
   PLAN_LABELS,
   PLAN_TEXT_ALLOWANCE,
   seatingAllowed,
@@ -493,13 +496,23 @@ export default function HostDashboard({
           <Link className="btn btn-ghost" href={`/host/${inv.id}/checkin`}>
             Check-in
           </Link>
-          <Link
-            className="btn btn-ghost"
-            href={seatingAllowed(plan) ? `/host/${inv.id}/seating` : '/#pricing'}
-            title={seatingAllowed(plan) ? undefined : 'Seating plans start on Letter'}
-          >
-            {seatingAllowed(plan) ? 'Seating plan' : 'Seating plan · Letter'}
-          </Link>
+          {seatingAllowed(plan) ? (
+            <Link className="btn btn-ghost" href={`/host/${inv.id}/seating`}>
+              Seating plan
+            </Link>
+          ) : (
+            <PlanUpgrade
+              plans={paidPlansAbove(plan)}
+              reason="seating"
+              plan={plan}
+              className="btn btn-ghost"
+              label={
+                <>
+                  Seating plan <PlanBadge />
+                </>
+              }
+            />
+          )}
           <Link className="btn btn-ghost" href={`/create?id=${inv.id}`}>
             Edit design
           </Link>
@@ -1128,7 +1141,7 @@ export default function HostDashboard({
               >
                 <option value="email">Email</option>
                 <option value="text" disabled={!sms.allowed}>
-                  Text{sms.allowed ? '' : ' (Letter)'}
+                  Text{sms.allowed ? '' : ' ◆'}
                 </option>
               </select>
             </label>
@@ -1236,9 +1249,13 @@ export default function HostDashboard({
                   Text messages start on the Letter plan. On Note the invitation sends email;
                   Letter includes {PLAN_TEXT_ALLOWANCE.letter} texts a month and Suite more.
                 </p>
-                <Link className="btn btn-ghost btn-small" href="/#pricing">
-                  See plans
-                </Link>
+                <PlanUpgrade
+                  plans={paidPlansAbove(plan)}
+                  reason="texting"
+                  plan={plan}
+                  className="btn btn-ghost btn-small"
+                  label="See plans"
+                />
               </div>
             ) : (
             <>

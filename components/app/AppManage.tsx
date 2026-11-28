@@ -1,10 +1,11 @@
 'use client';
 
 import Link from 'next/link';
-import { PLAN_LABELS, PLAN_TEXT_ALLOWANCE, type PlanKey } from '@/lib/plan-caps';
+import { paidPlansAbove, PLAN_LABELS, PLAN_TEXT_ALLOWANCE, type PlanKey } from '@/lib/plan-caps';
 import { AUDIENCE_LABEL, REMINDER_STATUS, type MailFacts, type SmsFacts } from '@/lib/manage';
 import { REMINDER_AUDIENCES } from '@/lib/reminder-audience';
 import useManageTools from '@/components/useManageTools';
+import PlanUpgrade from '@/components/app/PlanUpgrade';
 import type { Invitation, ReminderAudience, TextAudience } from '@/lib/types';
 
 /** Reminders, guest messages and co-hosts: the dashboard's side of the app. */
@@ -147,7 +148,7 @@ export default function AppManage({
             >
               <option value="email">Email</option>
               <option value="text" disabled={!sms.allowed}>
-                Text{sms.allowed ? '' : ' (Letter)'}
+                Text{sms.allowed ? '' : ' ◆'}
               </option>
             </select>
           </label>
@@ -260,9 +261,13 @@ export default function AppManage({
                 Text messages start on the Letter plan. On Note the invitation sends email; Letter
                 includes {PLAN_TEXT_ALLOWANCE.letter} texts a month and Suite more.
               </p>
-              <Link className="btn btn-ghost btn-small" href="/#pricing">
-                See plans
-              </Link>
+              <PlanUpgrade
+                plans={paidPlansAbove(plan)}
+                reason="texting"
+                plan={plan}
+                className="btn btn-ghost btn-small"
+                label="See plans"
+              />
             </>
           ) : (
             <>
