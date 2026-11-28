@@ -108,9 +108,6 @@ export default async function HomePage({
               Sign in
             </Link>
           )}
-          <Link className="btn btn-primary" href="/create">
-            Start an invitation
-          </Link>
         </nav>
       </header>
 
