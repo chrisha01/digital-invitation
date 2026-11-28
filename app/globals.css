@@ -5370,7 +5370,12 @@ input[type='range'] {
     display: none;
   }
 
+  /* The board is a flex column on screen, and a browser will not split a flex
+     container across pages: a list longer than one sheet clips instead of
+     continuing, and everything that follows it is lost. As blocks, the list
+     breaks at a row and the panels after it start a fresh page. */
   .host-main {
+    display: block;
     padding: 0;
   }
 
@@ -5388,6 +5393,19 @@ input[type='range'] {
     margin: 0 0 8px;
     font-size: 9.5pt;
     color: #444;
+  }
+
+  /* On screen the table scrolls inside this wrapper; paper has nowhere to
+     scroll to, so let the six printed columns use the page. */
+  .table-wrap {
+    overflow: visible;
+  }
+
+  /* A heading and the line under it travel with what they introduce, so a
+     panel does not start with its title stranded at the foot of a sheet. */
+  .panel-head,
+  .panel-title {
+    break-after: avoid;
   }
 
   .guest-table.cards {
@@ -5446,6 +5464,28 @@ input[type='range'] {
     padding: 0;
     font: inherit;
     color: inherit;
+  }
+
+  /* The door summary is three lines of counts and reads as one block; its note
+     describes how to use the app, which is not what a printed sheet is for. */
+  .host-door {
+    break-inside: avoid;
+  }
+
+  .host-door .panel-note {
+    display: none;
+  }
+
+  /* Households print as a single list of parties. A grid or flex container
+     cannot be continued onto the next page, so a long guest list's groups
+     would be cut off at the break. */
+  .household-grid {
+    display: block;
+  }
+
+  .household-chip {
+    break-inside: avoid;
+    margin: 0 0 6px;
   }
 }
 
