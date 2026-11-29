@@ -1,0 +1,277 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Guest, Invitation } from '@/lib/types';
+
+const mocks = vi.hoisted(() => ({
+  currentUser: vi.fn(),
+  getUserById: vi.fn(),
+  getInvitation: vi.fn(),
+  mutateInvitation: vi.fn(),
+  emailSetup: vi.fn(),
+  sendEmail: vi.fn(),
+}));
+
+vi.mock('@/lib/auth', () => ({
+  currentUser: mocks.currentUser,
+  getUserById: mocks.getUserById,
+  sessionSecret: async () => 'test-secret',
+}));
+vi.mock('@/lib/store', () => ({
+  getInvitation: mocks.getInvitation,
+  mutateInvitation: mocks.mutateInvitation,
+}));
+vi.mock('@/lib/email', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/email')>()),
+  emailSetup: mocks.emailSetup,
+  sendEmail: mocks.sendEmail,
+}));
+
+import { POST } from '@/app/api/invitations/[id]/emails/[emailId]/retry/route';
+
+const guest = (over: Partial<Guest> = {}): Guest => ({
+  id: 'guest_1',
+  name: 'Ada Lovelace',
+  email: 'ada@example.com',
+  tag: '',
+  status: 'invited',
+  plusOnes: 0,
+  adults: 0,
+  children: 0,
+  answers: {},
+  message: '',
+  respondedAt: null,
+  ...over,
+});
+
+let invitation: Invitation;
+
+function invite(over: Record<string, unknown> = {}) {
+  invitation = {
+    id: 'inv_1',
+    ownerId: 'user_1',
+    title: 'Late-summer supper',
+    collaborators: [],
+    guests: [],
+    emails: [],
+    ...over,
+  } as unknown as Invitation;
+  mocks.getInvitation.mockResolvedValue(invitation);
+  return invitation;
+}
+
+function post(emailId = 'email_1') {
+  return POST(
+    new Request(`http://localhost/api/invitations/inv_1/emails/${emailId}/retry`, {
+      method: 'POST',
+    }),
+    { params: Promise.resolve({ id: 'inv_1', emailId }) },
+  );
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  mocks.currentUser.mockResolvedValue({ id: 'user_1', email: 'host@example.com', name: 'Ada' });
+  mocks.getUserById.mockResolvedValue({ id: 'user_1', email: 'owner@example.com', name: 'Ada' });
+  mocks.emailSetup.mockReturnValue({ provider: 'resend', from: 'Gatherly <message@withgatherly.com>' });
+  mocks.sendEmail.mockResolvedValue(undefined);
+  mocks.mutateInvitation.mockImplementation(
+    async (_id: string, change: (current: Invitation) => void) => {
+      change(invitation);
+      return invitation;
+    },
+  );
+});
+
+describe('retry route guards', () => {
+  it('answers 404 when the invitation is not there', async () => {
+    mocks.getInvitation.mockResolvedValue(null);
+
+    expect((await post()).status).toBe(404);
+  });
+
+  it('answers 404 when the row is not in the history', async () => {
+    invite();
+
+    expect((await post()).status).toBe(404);
+  });
+
+  it('answers 400 when a guest blast had nothing fail', async () => {
+    invite({
+      emails: [
+        {
+          id: 'email_1',
+          subject: 'Doors at six',
+          body: 'See you there.',
+          audience: 'attending',
+          sentAt: '2026-06-01T09:00:00.000Z',
+          recipients: 2,
+          delivered: 2,
+          failed: 0,
+          status: 'sent',
+        },
+      ],
+    });
+
+    const res = await post();
+    expect(res.status).toBe(400);
+    expect(mocks.sendEmail).not.toHaveBeenCalled();
+  });
+
+  it('answers 409 for a co-host notice recorded before recipients were kept', async () => {
+    invite({
+      emails: [
+        {
+          id: 'email_1',
+          kind: 'co-host',
+          subject: 'You are co-hosting',
+          body: 'Ada added you.',
+          sentAt: '2026-06-01T09:00:00.000Z',
+          recipients: 1,
+          delivered: 0,
+          failed: 1,
+          status: 'failed',
+        },
+      ],
+    });
+
+    expect((await post()).status).toBe(409);
+  });
+
+  it('answers 409 when the co-host has since lost access', async () => {
+    invite({
+      collaborators: [],
+      emails: [
+        {
+          id: 'email_1',
+          kind: 'co-host',
+          recipient: 'sam@example.com',
+          subject: 'You are co-hosting',
+          body: 'Ada added you.',
+          sentAt: '2026-06-01T09:00:00.000Z',
+          recipients: 1,
+          delivered: 0,
+          failed: 1,
+          status: 'failed',
+        },
+      ],
+    });
+
+    expect((await post()).status).toBe(409);
+  });
+
+  it('answers 501 when sending is switched off', async () => {
+    mocks.emailSetup.mockReturnValue({ provider: null, from: '' });
+    invite({
+      collaborators: ['sam@example.com'],
+      emails: [
+        {
+          id: 'email_1',
+          kind: 'co-host',
+          recipient: 'sam@example.com',
+          subject: 'You are co-hosting',
+          body: 'Ada added you.',
+          sentAt: '2026-06-01T09:00:00.000Z',
+          recipients: 1,
+          delivered: 0,
+          failed: 1,
+          status: 'failed',
+        },
+      ],
+    });
+
+    const res = await post();
+    expect(res.status).toBe(501);
+    expect(mocks.sendEmail).not.toHaveBeenCalled();
+  });
+});
+
+describe('retrying a guest blast', () => {
+  const partial = () => ({
+    id: 'email_1',
+    subject: 'Doors at six',
+    body: 'See you there.',
+    audience: 'attending',
+    sentAt: '2026-06-01T09:00:00.000Z',
+    recipients: 2,
+    delivered: 1,
+    failed: 1,
+    status: 'partial',
+    includeLinks: true,
+    failures: [{ guestId: 'guest_2', name: 'Bo', reason: 'Resend replied 403' }],
+  });
+
+  it('sends only to the guests who failed, with their link rebuilt', async () => {
+    invite({
+      guests: [guest({ id: 'guest_1' }), guest({ id: 'guest_2', name: 'Bo', email: 'bo@example.com' })],
+      emails: [partial()],
+    });
+
+    const res = await post();
+    expect(res.status).toBe(200);
+
+    expect(mocks.sendEmail).toHaveBeenCalledTimes(1);
+    const [, message] = mocks.sendEmail.mock.calls[0];
+    expect(message.to).toBe('bo@example.com');
+    expect(message.text).toContain('/i/inv_1?g=guest_2&t=');
+    expect(message.replyTo).toBe('owner@example.com');
+
+    const body = await res.json();
+    expect(body.emails[0]).toMatchObject({
+      delivered: 2,
+      failed: 0,
+      status: 'sent',
+      failures: [],
+    });
+    expect(body.emails[0].detail).toBeUndefined();
+  });
+
+  it('keeps whoever failed again on the list for another try', async () => {
+    mocks.sendEmail.mockRejectedValue(new Error('Resend replied 403: domain unverified'));
+    invite({
+      guests: [guest({ id: 'guest_2', name: 'Bo', email: 'bo@example.com' })],
+      emails: [partial()],
+    });
+
+    const body = await (await post()).json();
+    expect(body.emails[0]).toMatchObject({
+      delivered: 1,
+      failed: 1,
+      status: 'partial',
+      failures: [{ guestId: 'guest_2', name: 'Bo' }],
+    });
+    expect(body.emails[0].detail).toContain('Resend replied 403');
+  });
+
+  it('answers 409 when every failed guest has left the list', async () => {
+    invite({ guests: [], emails: [partial()] });
+
+    expect((await post()).status).toBe(409);
+  });
+});
+
+describe('retrying a co-host notice', () => {
+  it('reaches the co-host and keeps the host as reply-to', async () => {
+    invite({
+      collaborators: ['sam@example.com'],
+      emails: [
+        {
+          id: 'email_1',
+          kind: 'co-host',
+          recipient: 'sam@example.com',
+          subject: 'You are co-hosting Late-summer supper',
+          body: 'Ada added you as a co-host of Late-summer supper on Gatherly.',
+          sentAt: '2026-06-01T09:00:00.000Z',
+          recipients: 1,
+          delivered: 0,
+          failed: 1,
+          status: 'failed',
+        },
+      ],
+    });
+
+    const body = await (await post()).json();
+    const [, message] = mocks.sendEmail.mock.calls[0];
+    expect(message.to).toBe('sam@example.com');
+    expect(message.replyTo).toBe('owner@example.com');
+    expect(body.emails[0].status).toBe('sent');
+  });
+});

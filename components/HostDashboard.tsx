@@ -20,6 +20,7 @@ import {
 import { REMINDER_AUDIENCES } from '@/lib/reminder-audience';
 import {
   AUDIENCE_LABEL,
+  canRetryEmail,
   REMINDER_STATUS,
   type MailFacts,
   type SmsFacts,
@@ -1599,7 +1600,7 @@ export default function HostDashboard({
                         {blast.detail && (blast.status === 'failed' || blast.status === 'partial') ? (
                           <div className="co-host-detail">{blast.detail}</div>
                         ) : null}
-                        {blast.kind === 'co-host' && blast.status !== 'sent' && blast.recipient ? (
+                        {canRetryEmail(blast, mail.configured) ? (
                           <button
                             className="btn btn-ghost btn-small co-host-retry"
                             onClick={() => retryEmail(blast.id)}

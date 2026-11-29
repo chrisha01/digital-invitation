@@ -203,6 +203,13 @@ export type TextBlast = {
   detail?: string;
 };
 
+/** A guest a blast could not reach, kept so a retry sends to them alone. */
+export type EmailFailure = {
+  guestId: string;
+  name: string;
+  reason: string;
+};
+
 export type EmailBlast = {
   id: string;
   subject: string;
@@ -213,6 +220,10 @@ export type EmailBlast = {
   kind?: 'co-host';
   /** who a one-off notice went to; absent on a blast to many guests */
   recipient?: string;
+  /** whether the original send appended each guest's personal link */
+  includeLinks?: boolean;
+  /** the guests still owed this message; absent on a send that reached everyone */
+  failures?: EmailFailure[];
   sentAt: string;
   /** guests with an address the message was aimed at */
   recipients: number;

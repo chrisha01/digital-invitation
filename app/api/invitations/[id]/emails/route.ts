@@ -2,10 +2,10 @@ import { NextResponse } from 'next/server';
 import { canManage } from '@/lib/access';
 import { currentUser, getUserById } from '@/lib/auth';
 import { newId } from '@/lib/defaults';
-import { emailRecipients, emailSetup, sendEmail } from '@/lib/email';
+import { emailRecipients, emailSetup, looksLikeEmail, sendEmail } from '@/lib/email';
 import { guestLink } from '@/lib/guest-token';
 import { getInvitation, mutateInvitation } from '@/lib/store';
-import type { EmailBlast, TextAudience } from '@/lib/types';
+import type { EmailBlast, EmailFailure, TextAudience } from '@/lib/types';
 
 export const dynamic = 'force-dynamic';
 
@@ -48,7 +48,7 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
   // A guest replying should reach the host, not the shared sending mailbox —
   // and the owner, even when a co-host pressed send.
   const owner = invitation.ownerId ? await getUserById(invitation.ownerId) : null;
-  const replyTo = owner?.email;
+  const replyTo = owner && looksLikeEmail(owner.email) ? owner.email : undefined;
 
   const setup = emailSetup();
   const record = (blast: EmailBlast) =>
@@ -69,6 +69,7 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
       failed: 0,
       status: 'not-configured',
       detail: 'Email is not switched on for this account yet.',
+      includeLinks: includeLink,
     };
     const updated = await record(blast);
     return NextResponse.json(
@@ -82,7 +83,8 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
   }
 
   let delivered = 0;
-  const failures: { guest: string; reason: string }[] = [];
+  // Which guests failed, not just how many: that list is what a retry sends to.
+  const failures: EmailFailure[] = [];
   for (const guest of recipients) {
     const text = includeLink
       ? `${body}\n\nYour invitation: ${await guestLink(origin, id, guest.id)}`
@@ -92,8 +94,9 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
       delivered += 1;
     } catch (error) {
       failures.push({
-        guest: guest.name,
-        reason: error instanceof Error ? error.message.slice(0, 200) : 'Unknown error',
+        guestId: guest.id,
+        name: guest.name,
+        reason: error instanceof Error ? error.message.slice(0, 120) : 'Unknown error',
       });
     }
   }
@@ -108,7 +111,13 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
     delivered,
     failed: failures.length,
     status: delivered === recipients.length ? 'sent' : delivered ? 'partial' : 'failed',
-    ...(failures.length ? { detail: failures.slice(0, 3).map((f) => `${f.guest}: ${f.reason}`).join(' · ') } : {}),
+    includeLinks: includeLink,
+    ...(failures.length
+      ? {
+          detail: failures.slice(0, 3).map((f) => `${f.name}: ${f.reason}`).join(' · '),
+          failures: failures.slice(0, 50),
+        }
+      : {}),
   };
 
   const updated = await record(blast);
@@ -118,7 +127,7 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
     sent: delivered,
     failed: failures.length,
     recipients: recipients.length,
-    failures: failures.slice(0, 5),
+    failures: failures.slice(0, 5).map((f) => ({ guest: f.name, reason: f.reason })),
     emails: updated?.emails ?? [blast],
   });
 }

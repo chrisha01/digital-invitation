@@ -2,7 +2,13 @@
 
 import Link from 'next/link';
 import { paidPlansAbove, PLAN_LABELS, PLAN_TEXT_ALLOWANCE, type PlanKey } from '@/lib/plan-caps';
-import { AUDIENCE_LABEL, REMINDER_STATUS, type MailFacts, type SmsFacts } from '@/lib/manage';
+import {
+  AUDIENCE_LABEL,
+  canRetryEmail,
+  REMINDER_STATUS,
+  type MailFacts,
+  type SmsFacts,
+} from '@/lib/manage';
 import { REMINDER_AUDIENCES } from '@/lib/reminder-audience';
 import useManageTools from '@/components/useManageTools';
 import PlanUpgrade from '@/components/app/PlanUpgrade';
@@ -528,7 +534,7 @@ export default function AppManage({
                         {blast.detail && (blast.status === 'failed' || blast.status === 'partial') ? (
                           <div className="co-host-detail">{blast.detail}</div>
                         ) : null}
-                        {blast.kind === 'co-host' && blast.status !== 'sent' && blast.recipient ? (
+                        {canRetryEmail(blast, mail.configured) ? (
                           <button
                             className="btn btn-ghost btn-small co-host-retry"
                             onClick={() => retryEmail(blast.id)}

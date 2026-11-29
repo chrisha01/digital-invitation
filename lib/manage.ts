@@ -1,4 +1,4 @@
-import type { Guest, Reminder, ReminderAudience, TextAudience } from './types';
+import type { EmailBlast, Guest, Reminder, ReminderAudience, TextAudience } from './types';
 
 /** Same shape check the send routes use, so the counts on screen match what goes out. */
 export function mailOk(value?: string) {
@@ -104,3 +104,14 @@ export type SmsFacts = {
 };
 
 export type MailFacts = { configured: boolean };
+
+/**
+ * Whether a sent row can be tried again from the history: a co-host notice that
+ * did not arrive, or a blast with guests still owed the message. A row recorded
+ * before the failures were kept has nothing to retry, so it says nothing.
+ */
+export function canRetryEmail(blast: EmailBlast, mailConfigured: boolean): boolean {
+  if (!mailConfigured || blast.status === 'sent') return false;
+  if (blast.kind === 'co-host') return Boolean(blast.recipient);
+  return Boolean(blast.failures?.length);
+}
