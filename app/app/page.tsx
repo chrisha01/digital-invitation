@@ -5,7 +5,7 @@ import Loading from '@/components/Loading';
 import DeleteInvitationButton from '@/components/DeleteInvitationButton';
 import StartInvitation from '@/components/app/StartInvitation';
 import { requireUser } from '@/lib/auth';
-import { cachedInvitations, cachedSharedInvitations } from '@/lib/invitation-cache';
+import { cachedMyInvitations } from '@/lib/my-invitations';
 import { formatWhen } from '@/lib/dates';
 
 export const dynamic = 'force-dynamic';
@@ -31,14 +31,9 @@ export default async function AppHomePage() {
 }
 
 async function InvitationList({ userId, email }: { userId: string; email: string }) {
-  // Adding a co-host gives them access; this is where they find it. Without the
-  // shared half, the invitation only existed for them behind a URL.
-  const [owned, shared] = await Promise.all([
-    cachedInvitations(userId),
-    cachedSharedInvitations(email),
-  ]);
-  const ownedIds = new Set(owned.map((item) => item.id));
-  const saved = [...owned, ...shared.filter((item) => !ownedIds.has(item.id))];
+  // Co-hosted invitations belong here too: adding someone gives them access,
+  // and this is where they look for it.
+  const saved = await cachedMyInvitations(userId, email);
   const now = Date.now();
   // Nearest first, then the archive newest-first — same order as the web home.
   const invitations = [...saved].sort((a, b) => {
@@ -69,7 +64,7 @@ async function InvitationList({ userId, email }: { userId: string; email: string
               invalid and unreachable by keyboard). */}
           <Link href={`/app/i/${item.id}`} className="m-card-link">
             <span className="m-card-title">{item.title}</span>
-            {ownedIds.has(item.id) ? null : <span className="m-meta">Co-host</span>}
+            {item.role === 'owner' ? null : <span className="m-meta">Co-host</span>}
             <span className="m-card-when">{formatWhen(item.startsAt)}</span>
             {item.location ? <span className="m-card-where">{item.location}</span> : null}
             <span className="m-counts">
@@ -85,7 +80,7 @@ async function InvitationList({ userId, email }: { userId: string; email: string
             </span>
           </Link>
           {/* Only the owner may delete, so a shared card offers no such button. */}
-          {ownedIds.has(item.id) ? (
+          {item.role === 'owner' ? (
             <div className="m-card-tools">
               <DeleteInvitationButton id={item.id} title={item.title} label="Delete invitation" />
             </div>

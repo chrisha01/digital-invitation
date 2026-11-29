@@ -12,7 +12,7 @@ import { buildInvitation } from '@/lib/defaults';
 import { DESIGNS } from '@/lib/designs';
 import { LETTER_GUEST_LIMIT, isPremiumFeature } from '@/lib/plan-caps';
 import { PLANS } from '@/lib/plans';
-import { listInvitations, listSharedInvitations } from '@/lib/store';
+import { cachedMyInvitations } from '@/lib/my-invitations';
 
 export const dynamic = 'force-dynamic';
 
@@ -23,11 +23,11 @@ export default async function HomePage({
 }) {
   const { category, page: pageParam, events } = await searchParams;
   const user = await currentUser();
-  // Both lists are independent; fetching them together saves a full database
-  // round trip on every visit to the home page.
-  const [saved, shared] = user
-    ? await Promise.all([listInvitations(user.id), listSharedInvitations(user.email)])
-    : [[], []];
+  // One read answers both sections below; the role says which one a row belongs
+  // to, so this page and the app can never disagree about who may manage what.
+  const mine = user ? await cachedMyInvitations(user.id, user.email) : [];
+  const saved = mine.filter((invitation) => invitation.role === 'owner');
+  const shared = mine.filter((invitation) => invitation.role === 'co-host');
   // The hero still life is the product's own artwork, so it can never go stale.
   // Held still: drifting confetti behind the headline reads as noise.
   const hero = buildInvitation('gilded-arch');

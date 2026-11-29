@@ -9,14 +9,16 @@ import {
   planCap,
   planKey,
 } from '@/lib/plan-caps';
-import { listInvitations, putInvitationWithinCap } from '@/lib/store';
+import { cachedMyInvitations } from '@/lib/my-invitations';
+import { putInvitationWithinCap } from '@/lib/store';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET() {
   const user = await currentUser();
   if (!user) return NextResponse.json({ error: 'Sign in first.' }, { status: 401 });
-  return NextResponse.json({ invitations: await listInvitations(user.id) });
+  // Everything this person may manage, each row saying whether they own it.
+  return NextResponse.json({ invitations: await cachedMyInvitations(user.id, user.email) });
 }
 
 export async function POST(request: Request) {
