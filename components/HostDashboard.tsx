@@ -172,6 +172,8 @@ export default function HostDashboard({
     setCoHostEmail,
     coHostBusy,
     coHostError,
+    coHostNotice,
+    coHostDetail,
     addCoHost,
     removeCoHost,
   } = useManageTools({ inv, guests, sms });
@@ -1161,9 +1163,16 @@ export default function HostDashboard({
           ) : null}
           {isOwner ? (
             <p className="muted small">
-              They get access as soon as they sign in with that email — no invitation email is sent.
+              They get access as soon as they sign in with that email. We email them a note with the
+              link when you add them.
             </p>
           ) : null}
+          {coHostNotice ? (
+            <p className="muted small" role="status">
+              {coHostNotice}
+            </p>
+          ) : null}
+          {coHostDetail ? <p className="co-host-detail">{coHostDetail}</p> : null}
           {coHostError ? (
             <p className="form-error" role="alert">
               {coHostError}

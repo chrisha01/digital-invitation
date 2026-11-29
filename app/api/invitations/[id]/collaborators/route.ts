@@ -1,7 +1,10 @@
 import { NextResponse } from 'next/server';
 import { isOwner } from '@/lib/access';
 import { currentUser } from '@/lib/auth';
+import { newId } from '@/lib/defaults';
+import { emailSetup, sendEmail } from '@/lib/email';
 import { getInvitation, mutateInvitation } from '@/lib/store';
+import type { EmailBlast } from '@/lib/types';
 
 export const dynamic = 'force-dynamic';
 
@@ -44,7 +47,69 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
     invitation.collaborators = [...(invitation.collaborators ?? []), email];
   });
 
-  return NextResponse.json({ collaborators: updated?.collaborators ?? [], pending: true });
+  // Access is granted either way; the email is a courtesy. Its attempt is
+  // recorded on the invitation like any other send, so a provider refusal ends
+  // up in the same history with the same detail.
+  const origin = request.headers.get('origin') ?? new URL(request.url).origin;
+  const title = check.invitation.title.trim() || 'an invitation';
+  const subject = `You are co-hosting ${title}`;
+  const intro = `${check.user.name} added you as a co-host of ${title} on Gatherly.`;
+  const setup = emailSetup();
+  const blast: EmailBlast = {
+    id: newId('email'),
+    kind: 'co-host',
+    subject,
+    body: intro,
+    sentAt: new Date().toISOString(),
+    recipients: 1,
+    delivered: 0,
+    failed: 0,
+    status: 'not-configured',
+  };
+
+  if (!setup.provider) {
+    blast.detail = 'Email is not switched on for this account yet.';
+  } else {
+    try {
+      await sendEmail(setup, {
+        to: email,
+        subject,
+        text: [
+          intro,
+          '',
+          'You can open the guest list, replies and messages here:',
+          `${origin}/app/i/${id}`,
+          '',
+          `Sign in with this address (${email}) to get in. If you were not expecting this, ignore this message.`,
+        ].join('\n'),
+      });
+      blast.status = 'sent';
+      blast.delivered = 1;
+    } catch (error) {
+      blast.status = 'failed';
+      blast.failed = 1;
+      blast.detail = error instanceof Error ? error.message.slice(0, 200) : 'Unknown error';
+    }
+  }
+
+  const withNotice = await mutateInvitation(id, (invitation) => {
+    invitation.emails = [...(invitation.emails ?? []), blast].slice(-30);
+  });
+
+  return NextResponse.json({
+    collaborators: withNotice?.collaborators ?? updated?.collaborators ?? [],
+    emails: withNotice?.emails ?? [blast],
+    // The provider's own words, so the owner can act on a refusal instead of
+    // digging through the sent history for it.
+    emailDetail: blast.detail ?? null,
+    notice:
+      blast.status === 'sent'
+        ? `An email went to ${email}.`
+        : blast.status === 'not-configured'
+          ? 'They have access. No email was sent because sending is not switched on.'
+          : 'They have access, but the email did not send.',
+    pending: true,
+  });
 }
 
 export async function DELETE(request: Request, ctx: { params: Promise<{ id: string }> }) {

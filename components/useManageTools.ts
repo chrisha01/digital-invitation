@@ -74,6 +74,10 @@ export default function useManageTools({
   const [coHostEmail, setCoHostEmail] = useState('');
   const [coHostBusy, setCoHostBusy] = useState(false);
   const [coHostError, setCoHostError] = useState<string | null>(null);
+  // The add itself can succeed while the courtesy email does not, so the two
+  // outcomes are kept apart.
+  const [coHostNotice, setCoHostNotice] = useState<string | null>(null);
+  const [coHostDetail, setCoHostDetail] = useState<string | null>(null);
 
   const reminderReach = reminderRecipients(guests, reminderAudience, reminderChannel).length;
   const dueReminders = dueOnes(reminders);
@@ -250,6 +254,8 @@ export default function useManageTools({
     if (!coHostEmail.trim()) return;
     setCoHostBusy(true);
     setCoHostError(null);
+    setCoHostNotice(null);
+    setCoHostDetail(null);
     try {
       const res = await fetch(`/api/invitations/${inv.id}/collaborators`, {
         method: 'POST',
@@ -260,6 +266,9 @@ export default function useManageTools({
       if (!res.ok) setCoHostError(data?.error ?? 'That did not save.');
       else {
         setCollaborators(data.collaborators ?? []);
+        if (Array.isArray(data?.emails)) setEmails(data.emails);
+        setCoHostNotice(data?.notice ?? null);
+        setCoHostDetail(data?.emailDetail ?? null);
         setCoHostEmail('');
       }
     } catch {
@@ -348,6 +357,8 @@ export default function useManageTools({
     setCoHostEmail,
     coHostBusy,
     coHostError,
+    coHostNotice,
+    coHostDetail,
     addCoHost,
     removeCoHost,
   };

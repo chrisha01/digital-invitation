@@ -488,6 +488,14 @@ input[type='range'] {
   margin: 8px 0;
 }
 
+/* The provider's own words for a failed send; long JSON must wrap. */
+.co-host-detail {
+  color: var(--muted);
+  font-size: 12.5px;
+  margin: 4px 0 0;
+  overflow-wrap: anywhere;
+}
+
 /* Announced to screen readers, never drawn. */
 .sr-only {
   position: absolute;
