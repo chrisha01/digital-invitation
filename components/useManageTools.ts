@@ -78,6 +78,8 @@ export default function useManageTools({
   // outcomes are kept apart.
   const [coHostNotice, setCoHostNotice] = useState<string | null>(null);
   const [coHostDetail, setCoHostDetail] = useState<string | null>(null);
+  const [retryingId, setRetryingId] = useState<string | null>(null);
+  const [retryNote, setRetryNote] = useState<string | null>(null);
 
   const reminderReach = reminderRecipients(guests, reminderAudience, reminderChannel).length;
   const dueReminders = dueOnes(reminders);
@@ -278,6 +280,26 @@ export default function useManageTools({
     }
   }
 
+  /** Sends a recorded co-host notice again; the row updates in place. */
+  async function retryEmail(emailId: string) {
+    setRetryingId(emailId);
+    setRetryNote(null);
+    try {
+      const res = await fetch(`/api/invitations/${inv.id}/emails/${emailId}/retry`, { method: 'POST' });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        setRetryNote(data?.error ?? 'That did not send.');
+      } else {
+        if (Array.isArray(data?.emails)) setEmails(data.emails);
+        setRetryNote(data?.notice ?? null);
+      }
+    } catch {
+      setRetryNote('Network problem — the email was not sent.');
+    } finally {
+      setRetryingId(null);
+    }
+  }
+
   async function removeCoHost(email: string) {
     setCoHostBusy(true);
     setCoHostError(null);
@@ -359,6 +381,9 @@ export default function useManageTools({
     coHostError,
     coHostNotice,
     coHostDetail,
+    retryingId,
+    retryNote,
+    retryEmail,
     addCoHost,
     removeCoHost,
   };

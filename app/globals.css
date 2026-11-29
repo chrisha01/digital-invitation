@@ -496,6 +496,10 @@ input[type='range'] {
   overflow-wrap: anywhere;
 }
 
+.co-host-retry {
+  margin-top: 6px;
+}
+
 /* Announced to screen readers, never drawn. */
 .sr-only {
   position: absolute;

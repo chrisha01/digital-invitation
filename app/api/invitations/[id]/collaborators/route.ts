@@ -1,8 +1,8 @@
 import { NextResponse } from 'next/server';
 import { isOwner } from '@/lib/access';
 import { currentUser } from '@/lib/auth';
+import { coHostNotice, sendCoHostNotice } from '@/lib/co-host-notice';
 import { newId } from '@/lib/defaults';
-import { emailSetup, sendEmail } from '@/lib/email';
 import { getInvitation, mutateInvitation } from '@/lib/store';
 import type { EmailBlast } from '@/lib/types';
 
@@ -49,48 +49,30 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
 
   // Access is granted either way; the email is a courtesy. Its attempt is
   // recorded on the invitation like any other send, so a provider refusal ends
-  // up in the same history with the same detail.
+  // up in the same history with the same detail, and can be retried from there.
   const origin = request.headers.get('origin') ?? new URL(request.url).origin;
   const title = check.invitation.title.trim() || 'an invitation';
-  const subject = `You are co-hosting ${title}`;
-  const intro = `${check.user.name} added you as a co-host of ${title} on Gatherly.`;
-  const setup = emailSetup();
+  const notice = coHostNotice({
+    origin,
+    invitationId: id,
+    email,
+    hostName: check.user.name,
+    title,
+  });
+  const outcome = await sendCoHostNotice(notice);
   const blast: EmailBlast = {
     id: newId('email'),
     kind: 'co-host',
-    subject,
-    body: intro,
+    recipient: email,
+    subject: notice.subject,
+    body: notice.intro,
     sentAt: new Date().toISOString(),
     recipients: 1,
-    delivered: 0,
-    failed: 0,
-    status: 'not-configured',
+    delivered: outcome.status === 'sent' ? 1 : 0,
+    failed: outcome.status === 'failed' ? 1 : 0,
+    status: outcome.status,
+    ...(outcome.detail ? { detail: outcome.detail } : {}),
   };
-
-  if (!setup.provider) {
-    blast.detail = 'Email is not switched on for this account yet.';
-  } else {
-    try {
-      await sendEmail(setup, {
-        to: email,
-        subject,
-        text: [
-          intro,
-          '',
-          'You can open the guest list, replies and messages here:',
-          `${origin}/app/i/${id}`,
-          '',
-          `Sign in with this address (${email}) to get in. If you were not expecting this, ignore this message.`,
-        ].join('\n'),
-      });
-      blast.status = 'sent';
-      blast.delivered = 1;
-    } catch (error) {
-      blast.status = 'failed';
-      blast.failed = 1;
-      blast.detail = error instanceof Error ? error.message.slice(0, 200) : 'Unknown error';
-    }
-  }
 
   const withNotice = await mutateInvitation(id, (invitation) => {
     invitation.emails = [...(invitation.emails ?? []), blast].slice(-30);

@@ -86,6 +86,9 @@ export default function AppManage({
     coHostError,
     coHostNotice,
     coHostDetail,
+    retryingId,
+    retryNote,
+    retryEmail,
     addCoHost,
     removeCoHost,
   } = useManageTools({ inv: initial, guests, sms });
@@ -502,6 +505,11 @@ export default function AppManage({
             {emails.length ? (
               <div className="m-rows">
                 <h3 className="m-group-title">Sent</h3>
+                {retryNote ? (
+                  <p className="m-meta" role="status">
+                    {retryNote}
+                  </p>
+                ) : null}
                 {emails
                   .slice()
                   .reverse()
@@ -515,7 +523,20 @@ export default function AppManage({
                           {blast.status === 'not-configured'
                             ? 'not sent — provider not connected'
                             : `${blast.delivered} of ${blast.recipients} sent${blast.failed ? ` · ${blast.failed} failed` : ''}`}
+                          {blast.recipient ? ` · to ${blast.recipient}` : ''}
                         </small>
+                        {blast.detail && (blast.status === 'failed' || blast.status === 'partial') ? (
+                          <div className="co-host-detail">{blast.detail}</div>
+                        ) : null}
+                        {blast.kind === 'co-host' && blast.status !== 'sent' && blast.recipient ? (
+                          <button
+                            className="btn btn-ghost btn-small co-host-retry"
+                            onClick={() => retryEmail(blast.id)}
+                            disabled={retryingId === blast.id}
+                          >
+                            {retryingId === blast.id ? 'Sending…' : 'Try again'}
+                          </button>
+                        ) : null}
                       </div>
                     </div>
                   ))}

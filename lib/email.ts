@@ -11,6 +11,8 @@ export type OutgoingEmail = {
   to: string;
   subject: string;
   text: string;
+  /** where a reply should go; without it replies land on the shared sender */
+  replyTo?: string;
 };
 
 const RESEND_KEYS = ['RESEND_API_KEY', 'EMAIL_FROM'];
@@ -68,6 +70,7 @@ export async function sendEmail(setup: EmailSetup, email: OutgoingEmail): Promis
         to: [email.to],
         subject: email.subject,
         text: email.text,
+        ...(email.replyTo ? { reply_to: email.replyTo } : {}),
       }),
     });
     if (!res.ok) {
@@ -82,7 +85,13 @@ export async function sendEmail(setup: EmailSetup, email: OutgoingEmail): Promis
       authorization: `Bearer ${process.env.EMAIL_API_KEY}`,
       'content-type': 'application/json',
     },
-    body: JSON.stringify({ to: email.to, from: setup.from, subject: email.subject, text: email.text }),
+    body: JSON.stringify({
+      to: email.to,
+      from: setup.from,
+      subject: email.subject,
+      text: email.text,
+      ...(email.replyTo ? { reply_to: email.replyTo } : {}),
+    }),
   });
   if (!res.ok) {
     throw new Error(`Email gateway replied ${res.status}: ${(await res.text()).slice(0, 200)}`);

@@ -174,6 +174,9 @@ export default function HostDashboard({
     coHostError,
     coHostNotice,
     coHostDetail,
+    retryingId,
+    retryNote,
+    retryEmail,
     addCoHost,
     removeCoHost,
   } = useManageTools({ inv, guests, sms });
@@ -1573,6 +1576,11 @@ export default function HostDashboard({
               {emails.length ? (
                 <div className="text-history">
                   <h3 className="field-label">Sent</h3>
+                  {retryNote ? (
+                    <p className="muted small" role="status">
+                      {retryNote}
+                    </p>
+                  ) : null}
                   {emails
                     .slice()
                     .reverse()
@@ -1586,7 +1594,20 @@ export default function HostDashboard({
                           {blast.status === 'not-configured'
                             ? 'not sent — provider not connected'
                             : `${blast.delivered} of ${blast.recipients} sent${blast.failed ? ` · ${blast.failed} failed` : ''}`}
+                          {blast.recipient ? ` · to ${blast.recipient}` : ''}
                         </span>
+                        {blast.detail && (blast.status === 'failed' || blast.status === 'partial') ? (
+                          <div className="co-host-detail">{blast.detail}</div>
+                        ) : null}
+                        {blast.kind === 'co-host' && blast.status !== 'sent' && blast.recipient ? (
+                          <button
+                            className="btn btn-ghost btn-small co-host-retry"
+                            onClick={() => retryEmail(blast.id)}
+                            disabled={retryingId === blast.id}
+                          >
+                            {retryingId === blast.id ? 'Sending…' : 'Try again'}
+                          </button>
+                        ) : null}
                       </div>
                     ))}
                 </div>

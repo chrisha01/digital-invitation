@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { canManage } from '@/lib/access';
-import { currentUser } from '@/lib/auth';
+import { currentUser, getUserById } from '@/lib/auth';
 import { newId } from '@/lib/defaults';
 import { emailRecipients, emailSetup, sendEmail } from '@/lib/email';
 import { guestLink } from '@/lib/guest-token';
@@ -45,6 +45,11 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
   // everything else, so links in the email always point back at this host.
   const origin = request.headers.get('origin') ?? new URL(request.url).origin;
 
+  // A guest replying should reach the host, not the shared sending mailbox —
+  // and the owner, even when a co-host pressed send.
+  const owner = invitation.ownerId ? await getUserById(invitation.ownerId) : null;
+  const replyTo = owner?.email;
+
   const setup = emailSetup();
   const record = (blast: EmailBlast) =>
     mutateInvitation(id, (current) => {
@@ -83,7 +88,7 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
       ? `${body}\n\nYour invitation: ${await guestLink(origin, id, guest.id)}`
       : body;
     try {
-      await sendEmail(setup, { to: guest.email.trim(), subject, text });
+      await sendEmail(setup, { to: guest.email.trim(), subject, text, replyTo });
       delivered += 1;
     } catch (error) {
       failures.push({

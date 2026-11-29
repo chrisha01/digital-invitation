@@ -211,6 +211,8 @@ export type EmailBlast = {
   audience?: TextAudience;
   /** a co-host notice is not a blast to guests */
   kind?: 'co-host';
+  /** who a one-off notice went to; absent on a blast to many guests */
+  recipient?: string;
   sentAt: string;
   /** guests with an address the message was aimed at */
   recipients: number;
