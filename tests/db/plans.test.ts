@@ -6,10 +6,16 @@ vi.mock('next/cache', () => ({ revalidateTag: () => {}, unstable_cache: (fn: unk
 
 // The create and guest routes ask who is signed in; these tests drive them
 // directly. The reply route needs a secret to sign its rate-limit cookie.
-vi.mock('@/lib/auth', () => ({
-  currentUser: vi.fn(),
-  sessionSecret: async () => 'plan-test-session-secret',
-}));
+// Keep the real exports (a reminder looks its owner up for the reply-to), and
+// override only the two the tests control.
+vi.mock('@/lib/auth', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/auth')>();
+  return {
+    ...actual,
+    currentUser: vi.fn(),
+    sessionSecret: async () => 'plan-test-session-secret',
+  };
+});
 
 import { POST as addGuest } from '@/app/api/invitations/[id]/guests/route';
 import { POST as addReminder, PUT as sendDueReminders } from '@/app/api/invitations/[id]/reminders/route';
