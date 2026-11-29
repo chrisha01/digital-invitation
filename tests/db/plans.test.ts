@@ -8,6 +8,7 @@ vi.mock('next/cache', () => ({ revalidateTag: () => {}, unstable_cache: (fn: unk
 // directly. The reply route needs a secret to sign its rate-limit cookie.
 vi.mock('@/lib/auth', () => ({
   currentUser: vi.fn(),
+  getUserById: vi.fn(async () => null),
   sessionSecret: async () => 'plan-test-session-secret',
 }));
 
