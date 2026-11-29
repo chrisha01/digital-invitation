@@ -20,7 +20,12 @@ RUN npm ci
 
 FROM node:22-bookworm-slim AS builder
 WORKDIR /app
-ENV NEXT_TELEMETRY_DISABLED=1
+# Bound every build process's heap. Without a cap V8 happily lets the build and
+# its page-data workers each grow to several hundred MB, and the sum is what
+# gets the builder killed mid-build (no error line: the kernel just kills it).
+# The whole build passes locally with half this budget.
+ENV NEXT_TELEMETRY_DISABLED=1 \
+    NODE_OPTIONS=--max-old-space-size=768
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 # Every route is force-dynamic, so the build never opens a database connection:
