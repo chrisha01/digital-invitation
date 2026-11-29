@@ -1,0 +1,24 @@
+# Build context for Hyperlift's image builds. Keep the context small and keep
+# secrets out of the image: .env is copied into no layer.
+.git
+.github
+node_modules
+.next
+.localdb
+coverage
+
+.env
+.env.*
+!.env.example
+
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
+
+deploy
+README.md
+tests
+vitest*.config.ts
+eslint.config.mjs
+tsconfig.tsbuildinfo

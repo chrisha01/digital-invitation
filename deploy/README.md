@@ -3,8 +3,34 @@
 Ubuntu 24.04, one small VM (Standard 1 is enough). The app and the image-sweep
 scheduler are two systemd services behind nginx; Postgres lives on Neon.
 
-Paths are fixed: the app at `/srv/gatherly`, the service user `gatherly`, the
-units in `deploy/`. Change all three together if you move them.
+Two ways to run this. **Hyperlift** builds the repo's `Dockerfile` from GitHub;
+the sections below are the plain-VPS alternative the units and nginx config
+serve. Paths for that path are fixed: the app at `/srv/gatherly`, the service
+user `gatherly`, the units in `deploy/`. Change all three together if you move
+them.
+
+## Hyperlift (container)
+
+When Hyperlift asks for a Dockerfile path, answer `Dockerfile` — it is at the
+repo root. It builds the image, then runs it with `APPLICATION_PORT` (default
+8080) as the port; the container's CMD reads that variable, so changing the port
+in Hyperlift needs no rebuild.
+
+- **Environment variables** live in Hyperlift (limit 20), not in a file: the
+  block from step 4 below, with `TRUST_PROXY=1` (Hyperlift terminates TLS and
+  proxies to the container). `DATABASE_URL` must be the pooled Neon string.
+- **Migrations** do not run in the image. From your machine:
+  `npm run db:use:neon && npm run db:migrate`, against the same Neon database.
+- **The scheduler has no home here.** Hyperlift runs one container and does not
+  give you a second process, so `gatherly-scheduler` stays a VPS thing. The sweep
+  only deletes orphaned images; leaving it off costs storage, not correctness.
+  If you want it, point an external cron at
+  `POST https://<app>/api/jobs/sweep-images` with `Authorization: Bearer $CRON_SECRET`.
+- **Updates** ship on push once automatic builds are on — no `git pull`, no
+  `systemctl restart`.
+
+`.dockerignore` keeps `.env`, `.localdb`, `.next` and `node_modules` out of the
+build context, so no secret is ever baked into a layer.
 
 ## Before you start
 
