@@ -1,3 +1,4 @@
+import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import BrandMark from '@/components/BrandMark';
@@ -9,6 +10,11 @@ import { requireUser } from '@/lib/auth';
 import { getInvitation, ownerPlan } from '@/lib/store';
 
 export const dynamic = 'force-dynamic';
+
+export const metadata: Metadata = {
+  title: 'Start an invitation',
+  robots: { index: false, follow: false },
+};
 
 export default async function CreatePage({
   searchParams,

@@ -1,14 +1,65 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import { siteUrl } from '@/lib/share';
 import './globals.css';
+
+const SITE_DESCRIPTION =
+  'Design a card, line the envelope, set the type, and collect RSVPs with a guest page of your own.';
 
 export const metadata: Metadata = {
   // Previews need absolute URLs; APP_URL is the origin the app is served from.
   metadataBase: siteUrl(),
-  title: 'Gatherly — online invitations, properly dressed',
+  title: {
+    default: 'Gatherly — online invitations, properly dressed',
+    // Child pages give a short title (e.g. "Sign in"); the brand is added once.
+    template: '%s — Gatherly',
+  },
   applicationName: 'Gatherly',
-  description:
-    'Design a card, line the envelope, set the type, and collect RSVPs with a guest page of your own.',
+  description: SITE_DESCRIPTION,
+  keywords: [
+    'online invitations',
+    'digital invitations',
+    'invitation maker',
+    'RSVP',
+    'wedding invitations',
+    'party invitations',
+    'event invitations',
+    'seating plan',
+  ],
+  authors: [{ name: 'Gatherly' }],
+  creator: 'Gatherly',
+  publisher: 'Gatherly',
+  category: 'events',
+  // The public marketing pages are indexable; signed-in and transactional
+  // routes opt out in their own metadata.
+  robots: {
+    index: true,
+    follow: true,
+    googleBot: {
+      index: true,
+      follow: true,
+      'max-image-preview': 'large',
+      'max-snippet': -1,
+      'max-video-preview': -1,
+    },
+  },
+  openGraph: {
+    type: 'website',
+    siteName: 'Gatherly',
+    locale: 'en_US',
+    title: 'Gatherly — online invitations, properly dressed',
+    description: SITE_DESCRIPTION,
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: 'Gatherly — online invitations, properly dressed',
+    description: SITE_DESCRIPTION,
+  },
+};
+
+export const viewport: Viewport = {
+  width: 'device-width',
+  initialScale: 1,
+  themeColor: '#f7f2e7',
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

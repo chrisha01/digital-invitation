@@ -5,7 +5,9 @@ import NavIndicator from '@/components/app/NavIndicator';
 export const dynamic = 'force-dynamic';
 
 export const metadata = {
-  title: 'Gatherly app',
+  title: 'Your invitations',
+  // Everything under /app is behind sign-in; none of it belongs in an index.
+  robots: { index: false, follow: false },
 };
 
 export default function AppLayout({ children }: { children: ReactNode }) {

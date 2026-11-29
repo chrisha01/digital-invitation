@@ -1,3 +1,4 @@
+import type { Metadata } from 'next';
 import Link from 'next/link';
 import BrandMark from '@/components/BrandMark';
 import CategoryNav from '@/components/CategoryNav';
@@ -15,6 +16,11 @@ import { PLANS } from '@/lib/plans';
 import { cachedMyInvitations } from '@/lib/my-invitations';
 
 export const dynamic = 'force-dynamic';
+
+export const metadata: Metadata = {
+  // The landing page is the canonical entry point for the site.
+  alternates: { canonical: '/' },
+};
 
 export default async function HomePage({
   searchParams,
@@ -84,8 +90,38 @@ export default async function HomePage({
   const pageDESIGNS = filteredDESIGNS.slice(start, end);
   const shown = pageDESIGNS;
 
+  // Absolute URLs for structured data; matches the sitemap's fallback origin.
+  const origin = process.env.APP_URL?.trim().replace(/\/+$/, '') || 'https://withgatherly.com';
+  const siteDescription =
+    'Design a card, line the envelope, set the type, and collect RSVPs with a guest page of your own.';
+  const structuredData = {
+    '@context': 'https://schema.org',
+    '@graph': [
+      {
+        '@type': 'Organization',
+        '@id': `${origin}/#organization`,
+        name: 'Gatherly',
+        url: `${origin}/`,
+        logo: `${origin}/icon.svg`,
+        description: siteDescription,
+      },
+      {
+        '@type': 'WebSite',
+        '@id': `${origin}/#website`,
+        url: `${origin}/`,
+        name: 'Gatherly',
+        description: siteDescription,
+        publisher: { '@id': `${origin}/#organization` },
+      },
+    ],
+  };
+
   return (
     <div className="home">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData) }}
+      />
       <DesignFonts />
       <header className="home-nav">
         <span className="brand">
