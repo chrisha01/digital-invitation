@@ -25,7 +25,7 @@ WORKDIR /app
 # gets the builder killed mid-build (no error line: the kernel just kills it).
 # The whole build passes locally with half this budget.
 ENV NEXT_TELEMETRY_DISABLED=1 \
-    NODE_OPTIONS=--max-old-space-size=768
+    NODE_OPTIONS=--max-old-space-size=512
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 # Every route is force-dynamic, so the build never opens a database connection:
