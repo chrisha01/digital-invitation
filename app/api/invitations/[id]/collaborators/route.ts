@@ -57,6 +57,7 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
     invitationId: id,
     email,
     hostName: check.user.name,
+    hostEmail: check.user.email,
     title,
   });
   const outcome = await sendCoHostNotice(notice);

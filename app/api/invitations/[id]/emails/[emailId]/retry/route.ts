@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { canManage, isCollaborator } from '@/lib/access';
-import { currentUser } from '@/lib/auth';
+import { currentUser, getUserById } from '@/lib/auth';
 import { coHostNoticeText, sendCoHostNotice } from '@/lib/co-host-notice';
 import { emailSetup } from '@/lib/email';
 import { getInvitation, mutateInvitation } from '@/lib/store';
@@ -46,9 +46,12 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
   }
 
   const origin = request.headers.get('origin') ?? new URL(request.url).origin;
+  // Same as the first send: a reply reaches the host, not the shared mailbox.
+  const owner = invitation.ownerId ? await getUserById(invitation.ownerId) : null;
   const text = coHostNoticeText({ intro: blast.body, origin, invitationId: id, email: recipient });
   const outcome = await sendCoHostNotice({
     recipient,
+    replyTo: owner?.email,
     subject: blast.subject,
     intro: blast.body,
     text,

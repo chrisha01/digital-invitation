@@ -1,3 +1,4 @@
+import { getUserById } from './auth';
 import { newId } from './defaults';
 import { emailSetup, sendEmail } from './email';
 import { guestLink } from './guest-token';
@@ -101,6 +102,9 @@ export async function runDueReminders(invitation: Invitation, origin = ''): Prom
 
   const mail = emailSetup();
   const sms = smsSetup();
+  // A guest replying should reach the host, not the shared sending mailbox.
+  const owner = claimed.ownerId ? await getUserById(claimed.ownerId) : null;
+  const replyTo = owner?.email;
   const outcomes: Outcome[] = [];
 
   for (const reminder of mine) {
@@ -180,6 +184,7 @@ export async function runDueReminders(invitation: Invitation, origin = ''): Prom
               to: (guest.email ?? '').trim(),
               subject: reminderSubject(invitation),
               text: reminderBody(invitation, guest, link),
+              replyTo,
             });
           } else {
             await sendText(sms, (guest.phone ?? '').trim(), reminderText(invitation, guest, link));

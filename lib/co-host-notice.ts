@@ -3,6 +3,8 @@ import type { EmailBlast } from './types';
 
 export type CoHostNotice = {
   recipient: string;
+  /** where the co-host's reply should go: the host who added them */
+  replyTo?: string;
   subject: string;
   /** the first line, stored as the blast body */
   intro: string;
@@ -33,11 +35,13 @@ export function coHostNotice(input: {
   invitationId: string;
   email: string;
   hostName: string;
+  hostEmail: string;
   title: string;
 }): CoHostNotice {
   const intro = `${input.hostName} added you as a co-host of ${input.title} on Gatherly.`;
   return {
     recipient: input.email,
+    replyTo: input.hostEmail,
     subject: `You are co-hosting ${input.title}`,
     intro,
     text: coHostNoticeText({
@@ -64,6 +68,7 @@ export async function sendCoHostNotice(notice: CoHostNotice): Promise<CoHostOutc
       to: notice.recipient,
       subject: notice.subject,
       text: notice.text,
+      ...(notice.replyTo ? { replyTo: notice.replyTo } : {}),
     });
     return { status: 'sent' };
   } catch (error) {
