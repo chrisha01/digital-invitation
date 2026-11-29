@@ -1,6 +1,6 @@
 import { getUserById } from './auth';
 import { newId } from './defaults';
-import { emailSetup, sendEmail } from './email';
+import { emailSetup, looksLikeEmail, sendEmail } from './email';
 import { guestLink } from './guest-token';
 import { smsAllowed } from './plan-caps';
 import { reminderRecipients } from './reminder-audience';
@@ -31,6 +31,8 @@ export function reminderBody(inv: Invitation, guest: Guest, link: string): strin
     `We are still collecting replies for ${inv.event.title || inv.title} on ${when(inv)}.`,
     `Could you let us know whether you can make it? It only takes a moment:`,
     link,
+    '',
+    'Just reply to this email to reach the host.',
     '',
     `Thank you — ${inv.event.host}`,
   ].join('\n');
@@ -104,7 +106,7 @@ export async function runDueReminders(invitation: Invitation, origin = ''): Prom
   const sms = smsSetup();
   // A guest replying should reach the host, not the shared sending mailbox.
   const owner = claimed.ownerId ? await getUserById(claimed.ownerId) : null;
-  const replyTo = owner?.email;
+  const replyTo = owner && looksLikeEmail(owner.email) ? owner.email : undefined;
   const outcomes: Outcome[] = [];
 
   for (const reminder of mine) {

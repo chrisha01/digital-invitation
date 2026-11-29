@@ -1,4 +1,4 @@
-import { emailSetup, sendEmail } from './email';
+import { emailSetup, looksLikeEmail, sendEmail } from './email';
 import type { EmailBlast } from './types';
 
 export type CoHostNotice = {
@@ -41,7 +41,7 @@ export function coHostNotice(input: {
   const intro = `${input.hostName} added you as a co-host of ${input.title} on Gatherly.`;
   return {
     recipient: input.email,
-    replyTo: input.hostEmail,
+    replyTo: looksLikeEmail(input.hostEmail) ? input.hostEmail : undefined,
     subject: `You are co-hosting ${input.title}`,
     intro,
     text: coHostNoticeText({
