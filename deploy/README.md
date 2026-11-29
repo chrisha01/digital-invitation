@@ -1,0 +1,157 @@
+# Deploying Gatherly on a Spaceship VPS
+
+Ubuntu 24.04, one small VM (Standard 1 is enough). The app and the image-sweep
+scheduler are two systemd services behind nginx; Postgres lives on Neon.
+
+Paths are fixed: the app at `/srv/gatherly`, the service user `gatherly`, the
+units in `deploy/`. Change all three together if you move them.
+
+## Before you start
+
+- `withgatherly.com` is on Spaceship's nameservers, and you can edit DNS.
+- A Neon connection string (`DATABASE_URL`). Use the **pooled** one.
+- A verified Resend domain and key, an S3/R2 bucket, and Stripe keys if you sell plans.
+- Nothing is listening on 80/443 on the VM.
+
+## 1. Point DNS at the VM
+
+In Spaceship → Advanced DNS:
+
+| Type | Host | Value |
+| --- | --- | --- |
+| A | `@` | the VM's public IPv4 |
+| A | `www` | the VM's public IPv4 |
+
+Leave the existing SPF (`include:spf.spacemail.com`) and mail records alone — the
+mailbox keeps working, and Resend's DKIM/MX live on the `send` and
+`resend._domainkey` names, which do not collide.
+
+## 2. Prepare the server
+
+```bash
+sudo apt update && sudo apt upgrade -y
+sudo apt install -y git nginx certbot curl
+curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -
+sudo apt install -y nodejs
+node -v            # must be 22.x
+
+sudo ufw allow OpenSSH
+sudo ufw allow 'Nginx Full'
+sudo ufw --force enable
+```
+
+## 3. Clone the repo as the service user
+
+```bash
+sudo useradd --create-home --shell /bin/bash gatherly
+sudo mkdir -p /srv && sudo chown gatherly:gatherly /srv
+sudo -u gatherly git clone https://github.com/chrisha01/digital-invitation.git /srv/gatherly
+```
+
+## 4. Write `/srv/gatherly/.env`
+
+```bash
+sudo -u gatherly nano /srv/gatherly/.env
+sudo chmod 600 /srv/gatherly/.env && sudo chown gatherly:gatherly /srv/gatherly/.env
+```
+
+Minimum for a working site:
+
+```bash
+DATABASE_URL=postgresql://…-pooler.…/gatherly?sslmode=require
+APP_URL=https://withgatherly.com
+TRUST_PROXY=1
+CRON_SECRET=<openssl rand -hex 32>
+SWEEP_INTERVAL_MINUTES=1440
+RESEND_API_KEY=re_…
+EMAIL_FROM=Gatherly <hello@withgatherly.com>
+```
+
+Add when you use them: `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`,
+`S3_PUBLIC_BASE_URL`, `S3_ENDPOINT`, `S3_REGION`; `STRIPE_SECRET_KEY`,
+`STRIPE_WEBHOOK_SECRET`; `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`,
+`TWILIO_FROM_NUMBER`. Do not set `NODE_ENV` here — the units do.
+
+`TRUST_PROXY=1` is not optional: nginx is one hop, and without it rate limiting
+ignores real client addresses behind it.
+
+## 5. Build and migrate
+
+```bash
+sudo -u gatherly bash -lc 'cd /srv/gatherly && npm ci && npm run build && npm run db:migrate'
+```
+
+Re-run `npm run db:migrate` on every deploy — it is idempotent and applies new
+SQL in `db/migrations/`.
+
+## 6. Install both services
+
+```bash
+sudo cp /srv/gatherly/deploy/gatherly-app.service /etc/systemd/system/
+sudo cp /srv/gatherly/deploy/gatherly-scheduler.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now gatherly-app gatherly-scheduler
+systemctl status gatherly-app --no-pager
+curl -s http://127.0.0.1:3210/api/health
+```
+
+Health must answer `{"status":"ok","database":"up"}` before nginx is involved. If
+it does not, `journalctl -u gatherly-app -n 50` shows why (usually `.env`).
+
+## 7. Certificates, then nginx
+
+Issue the certificate while the stock nginx site is still serving port 80, so
+certbot can answer the challenge from `/var/www/html`:
+
+```bash
+sudo certbot certonly --webroot -w /var/www/html \
+  -d withgatherly.com -d www.withgatherly.com \
+  --agree-tos -m hello@withgatherly.com --no-eff-email
+```
+
+Then put the real site in place. The repo config keeps serving
+`/.well-known/acme-challenge/` from that same webroot, which is what the renewal
+timer will use:
+
+```bash
+sudo cp /srv/gatherly/deploy/nginx/withgatherly.conf /etc/nginx/sites-available/withgatherly.conf
+sudo ln -sf ../sites-available/withgatherly.conf /etc/nginx/sites-enabled/withgatherly.conf
+sudo rm -f /etc/nginx/sites-enabled/default
+sudo nginx -t && sudo systemctl reload nginx
+sudo certbot renew --dry-run
+```
+
+## 8. Verify
+
+```bash
+curl -sI https://withgatherly.com | head -3          # 200, HSTS present
+curl -s https://withgatherly.com/api/health          # database up
+curl -sI http://withgatherly.com | head -3           # 301 to https
+```
+
+Then in a browser: sign in, create an invitation, open its guest page, and send
+one email to your own address — that last one exercises `EMAIL_FROM` and the
+verified sender. Watch `journalctl -u gatherly-app -f` while you do it.
+
+Stripe: point the dashboard endpoint at `https://withgatherly.com/api/stripe/webhook`
+(`checkout.session.completed`) and put the signing secret in `.env`.
+
+## Updating
+
+```bash
+sudo -u gatherly bash -lc 'cd /srv/gatherly && git pull && npm ci && npm run build && npm run db:migrate'
+sudo systemctl restart gatherly-app
+```
+
+The scheduler needs no restart unless its own code changed.
+
+## If something is wrong
+
+| Symptom | Look at |
+| --- | --- |
+| 502 from nginx | `systemctl status gatherly-app`, `journalctl -u gatherly-app -n 50` |
+| `database:"down"` in health | `DATABASE_URL` — pooled Neon string, `?sslmode=require` |
+| Signed out on every request | `APP_URL` must be `https://withgatherly.com`; cookies are `secure` under `NODE_ENV=production` |
+| Guests share one rate-limit bucket | `TRUST_PROXY` unset, or nginx is not setting `X-Forwarded-For` |
+| Emails fail with 403 | Domain not verified in Resend, or `EMAIL_FROM` is not on it |
+| Sweeps never run | `journalctl -u gatherly-scheduler`, and `CRON_SECRET` in both places |

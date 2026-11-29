@@ -1,0 +1,59 @@
+[Unit]
+Description=Gatherly invitation app
+Documentation=file:///srv/gatherly/README.md
+
+# In [Unit], not [Service]: systemd 229 moved these, and the [Service] copies
+# are ignored, which would make a crash loop forever.
+StartLimitIntervalSec=300
+StartLimitBurst=5
+
+# Postgres is remote, so only the network matters. nginx starts independently
+# and answers 502 until this is up; it does not need to be ordered against it.
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=gatherly
+Group=gatherly
+WorkingDirectory=/srv/gatherly
+
+# DATABASE_URL, APP_URL, RESEND_API_KEY, S3_*, STRIPE_* and CRON_SECRET come
+# from here. The scheduler reads the same file. Keep it mode 0600 and owned by
+# the service user.
+EnvironmentFile=/srv/gatherly/.env
+Environment=NODE_ENV=production
+Environment=PATH=/usr/local/bin:/usr/bin:/bin
+# Writes no telemetry into a home directory that ProtectHome hides.
+Environment=NEXT_TELEMETRY_DISABLED=1
+
+# node directly, never through npm: with npm in between, systemd signals the
+# wrapper and node can outlive the unit or be killed abruptly on stop. Bound to
+# loopback so the only way in is nginx, which is also what TRUST_PROXY=1 assumes.
+ExecStart=/usr/bin/env node node_modules/next/dist/bin/next start -H 127.0.0.1 -p 3210
+
+Restart=always
+RestartSec=10
+# Long enough for in-flight RSVP writes and uploads to finish on a deploy.
+TimeoutStopSec=30
+KillSignal=SIGTERM
+
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=gatherly-app
+
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+# Next keeps its ISR/image cache here; everything else under /srv stays read-only.
+ReadWritePaths=/srv/gatherly/.next
+
+[Install]
+WantedBy=multi-user.target

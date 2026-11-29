@@ -265,6 +265,9 @@ The scheduler below sweeps images only; it does not send reminders.
 
 ## Deployment
 
+Step-by-step for a single VPS (Ubuntu, nginx, TLS, both units, migrations, updates):
+**[deploy/README.md](./deploy/README.md)**.
+
 The app and the scheduler are separate processes, and both want a supervisor:
 
 ```bash
