@@ -124,6 +124,8 @@ export default function AuthForm({ next }: { next: string }) {
           onChange={(e) => setEmail(e.target.value)}
           autoComplete="email"
           required
+          id="email"
+          name="email"
         />
       </label>
 
@@ -137,6 +139,8 @@ export default function AuthForm({ next }: { next: string }) {
           autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
           minLength={mode === 'signup' ? 8 : undefined}
           required
+          id="password"
+          name="password"
         />
         {mode === 'signup' ? (
           <span className="field-hint">At least 8 characters.</span>
