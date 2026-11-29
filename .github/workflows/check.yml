@@ -74,3 +74,47 @@ jobs:
       - run: npm ci
 
       - run: npm run build
+
+  # The VPS runs Ubuntu 24.04's nginx 1.24. A config that parses on 1.25+ can
+  # still fail there — `http2 on;` is an unknown directive before 1.25.1 — and a
+  # failed `nginx -t` at deploy time leaves the old site serving silently. This
+  # job tests the file against the packaged nginx, not one built from source.
+  nginx:
+    name: nginx config (Ubuntu 24.04)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install the nginx Ubuntu 24.04 ships
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends nginx openssl
+          nginx -v
+          # Pin the check to the version the VPS actually runs. If Ubuntu ever
+          # moves 24.04 to a newer nginx, update this line and re-read the site
+          # config rather than deleting it: a version drift here is exactly the
+          # bug this job exists to catch.
+          if ! nginx -v 2>&1 | grep -q 'nginx/1\.24\.'; then
+            echo "::error::Expected nginx 1.24 (Ubuntu 24.04's package); the deploy target runs that version."
+            exit 1
+          fi
+
+      - name: Throwaway certificate, so the TLS server blocks load
+        run: |
+          set -euo pipefail
+          cert=/etc/letsencrypt/live/withgatherly.com
+          sudo mkdir -p "$cert"
+          sudo openssl req -x509 -nodes -newkey rsa:2048 -days 1 \
+            -subj '/CN=withgatherly.com' \
+            -addext 'subjectAltName=DNS:withgatherly.com,DNS:www.withgatherly.com' \
+            -keyout "$cert/privkey.pem" \
+            -out "$cert/fullchain.pem"
+
+      - name: nginx -t
+        run: |
+          set -euo pipefail
+          # conf.d is included from the stock http block, which is where the
+          # upstream and server blocks belong. Nothing is started or bound.
+          sudo cp deploy/nginx/withgatherly.conf /etc/nginx/conf.d/withgatherly.conf
+          sudo nginx -t
