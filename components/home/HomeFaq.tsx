@@ -1,3 +1,5 @@
+import { NOTE_DESIGN_LIMIT, NOTE_GUEST_LIMIT, PLAN_CAPS, PLAN_TEXT_ALLOWANCE } from '@/lib/plan-caps';
+
 export type FaqItem = { q: string; a: string };
 
 /**
@@ -10,31 +12,31 @@ export type FaqItem = { q: string; a: string };
 export const HOME_FAQ: FaqItem[] = [
   {
     q: 'Is Gatherly free?',
-    a: 'Yes. Every account starts on the free Note plan: one invitation at a time, up to five guests and five designs, with the envelope, liner, stamp, guest page and reply table included. No card is taken when you sign up. Letter and Suite are paid once if you need more invitations, guests, designs, seating or texts.',
+    a: `Yes. The free Note plan includes ${PLAN_CAPS.note} invitation at a time, up to ${NOTE_GUEST_LIMIT} guests and a choice of ${NOTE_DESIGN_LIMIT} designs. You can send an invitation link and track RSVPs. No credit card required.`,
   },
   {
     q: 'Do guests need an account to reply?',
-    a: 'No. A guest opens the link and replies with their name — no account, no password, nothing to install. With a personal link their name is already on the envelope and the reply form is filled in for them.',
+    a: 'No. Guests open the link and RSVP without signing in or installing anything. A personal link puts their name on the envelope and fills it in on the RSVP form.',
   },
   {
     q: 'What does a guest actually see?',
-    a: 'Their own name on the envelope, then the flap opening and the card rising out, then one page with the date, place, dress code, description, notes and any schedules or links you added, plus Add to calendar and Directions. If replies are switched on, the form sits at the end of that page. A guest never sees your guest list or anyone else’s reply.',
+    a: 'Guests open a digital envelope to see the invitation, event details, directions and a link to add it to their calendar. If you turn on RSVPs, they can reply on the same page. Guests cannot see the guest list or anyone else’s reply.',
   },
   {
     q: 'Can I use my own photographs, colours and fonts?',
-    a: 'Yes. The cover photo, the framed portrait and the backdrop image are three separate slots, up to 3.5 MB each and downscaled on upload. Any colour takes a picker or a hex code, and every line of type can carry its own font, size, weight, spacing and colour.',
+    a: 'Yes. Add a cover photo, a portrait or a page background, up to 3.5 MB each. You can also change the colours and choose the font, size and style for each line of text.',
   },
   {
-    q: 'Can I ask about plus-ones, children, dietary needs and access?',
-    a: 'Yes. Allow plus-ones up to a maximum you set, keep separate adult and child counts, and collect dietary and accessibility notes, a note to the hosts, and your own text or choice questions with required flags. Capacity is enforced on the server, so a reply that would overfill the room is refused, and replies close at the deadline you set.',
+    q: 'Can I ask about plus-ones, children, dietary needs and accessibility?',
+    a: 'Yes. Set how many plus-ones guests can bring, count adults and children separately, and ask about dietary needs or accessibility. You can add your own questions, make them required, set a guest limit and choose when RSVPs close.',
   },
   {
     q: 'Can Gatherly text my guests?',
-    a: 'Texting starts on Letter: 100 successful guest texts a calendar month, or 500 on Suite, and only to guests who left a number and ticked consent. Note has no texting. Email and text need a provider connected to your account — without one the dashboard records the attempt and names what is missing, and the guest link keeps working.',
+    a: `Letter includes up to ${PLAN_TEXT_ALLOWANCE.letter} guest texts a month; Suite includes up to ${PLAN_TEXT_ALLOWANCE.suite}. Guests must give you their number and agree to receive texts. Email and text updates need a connected sending service, but your invitation link works without one.`,
   },
   {
     q: 'What happens after the event?',
-    a: 'The invitation and its replies stay where they are. Export the guest list as CSV, print the check-in report, and the seating plan keeps the table each guest held. You can delete an invitation, with its guests and replies, whenever you are done with it.',
+    a: 'Your invitation and RSVPs stay in your account. You can download the guest list as a CSV file, print the check-in report or review your seating plan. Deleting an invitation also deletes its guest list and replies.',
   },
 ];
 

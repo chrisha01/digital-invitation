@@ -516,6 +516,8 @@ input[type='range'] {
 /* ---------- home ---------- */
 
 .home {
+  --muted: #756a5e;
+  --home-gold-text: #816233;
   max-width: 1180px;
   margin: 0 auto;
   padding: 0 28px 40px;
@@ -528,6 +530,25 @@ input[type='range'] {
 .home h3 {
   font-family: var(--font-serif);
   letter-spacing: -0.012em;
+}
+
+.home-skip {
+  position: fixed;
+  z-index: 10;
+  top: 12px;
+  left: 12px;
+  transform: translateY(calc(-100% - 12px));
+  transition: none;
+}
+
+.home-skip:focus {
+  transform: none;
+}
+
+/* Use the light gilt for decoration only. */
+.home :is(.hero-eyebrow, .hero-path a, .gallery-tag, .step-no, .guide-panel-label,
+  .cohost-role, .price-flag, .m-premium-badge) {
+  color: var(--home-gold-text);
 }
 
 .home-nav {
@@ -604,7 +625,8 @@ input[type='range'] {
 .hero-art::before {
   content: '';
   position: absolute;
-  inset: 4% -8% 2% -6%;
+  /* Keep the soft glow inside the page gutter at narrow widths. */
+  inset: 4% max(-8%, -28px) 2% -6%;
   border-radius: 50%;
   background: radial-gradient(closest-side, rgba(176, 141, 87, 0.2), rgba(176, 141, 87, 0));
   pointer-events: none;
@@ -661,15 +683,12 @@ input[type='range'] {
   font-style: italic;
   font-size: 17px;
   color: var(--accent);
-  margin-bottom: 16px;
+  margin-top: 14px;
 }
 
 .hero h1 {
-  /* Capped at 4rem: the serif runs wider than the sans it replaced, and a
-     larger size broke the headline onto three lines at the widest column.
-     The 2.3rem floor is the largest that still sets "Invitations that arrive"
-     on one line inside the phone column, leaving "like post." to itself. */
-  font-size: clamp(2.3rem, 5.5vw, 4rem);
+  font-size: clamp(2.3rem, 5.2vw, 3.625rem);
+  text-wrap: balance;
   line-height: 1.06;
   letter-spacing: -0.03em;
 }
@@ -685,7 +704,7 @@ input[type='range'] {
 }
 
 .hero-sub {
-  margin-top: 22px;
+  margin-top: 10px;
   max-width: 560px;
   color: #53493d;
   font-size: 16px;
@@ -951,16 +970,13 @@ input[type='range'] {
   margin-top: 8px;
 }
 
-.hero-trust a,
 .hero-path a {
-  color: var(--accent);
-  border-bottom: 1px solid rgba(176, 141, 87, 0.4);
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 
-.hero-trust a:hover,
-.hero-path a:hover {
+.home .hero-path a:hover {
   color: var(--ink);
-  border-bottom-color: var(--ink);
 }
 
 /* "Works with what you already have": the same chip language as the design
@@ -1599,6 +1615,10 @@ input[type='range'] {
   height: 1px;
   margin-top: 9px;
   background: var(--accent);
+}
+
+.price-unavailable {
+  margin: auto 0 0;
 }
 
 .price-card .btn {
@@ -3553,6 +3573,10 @@ input[type='range'] {
 
   .hero {
     padding: 54px 0 40px;
+  }
+
+  .hero-art::before {
+    right: max(-8%, -18px);
   }
 
   .gallery {

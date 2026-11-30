@@ -11,6 +11,14 @@ export const dynamic = 'force-dynamic';
 
 type Params = { params: Promise<{ id: string }> };
 
+// Guest links remain crawlable so search engines can see the noindex; social
+// preview bots still get the event-specific metadata and its generated image.
+const robots: Metadata['robots'] = {
+  index: false,
+  follow: true,
+  googleBot: { index: false, follow: true },
+};
+
 /**
  * What the link says wherever it is pasted. Only what any guest may see is read
  * here — the same projection rules as the page itself: no guest list, no replies.
@@ -29,6 +37,7 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
   return {
     title,
     description,
+    robots,
     alternates: { canonical: `/i/${id}` },
     openGraph: {
       type: 'website',

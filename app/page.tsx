@@ -1,4 +1,4 @@
-import type { Metadata } from 'next';
+import type { Metadata, ResolvingMetadata } from 'next';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import BrandMark from '@/components/BrandMark';
@@ -12,13 +12,14 @@ import EnvelopeCard from '@/components/EnvelopeCard';
 import GuideSteps from '@/components/home/GuideSteps';
 import HomeFaq, { HOME_FAQ } from '@/components/home/HomeFaq';
 import InvitationCard from '@/components/InvitationCard';
+import { checkoutConfigured } from '@/lib/billing';
 import { buildInvitation } from '@/lib/defaults';
 import { DESIGNS } from '@/lib/designs';
 import {
-  LETTER_GUEST_LIMIT,
   NOTE_DESIGN_LIMIT,
   NOTE_GUEST_LIMIT,
   PLAN_CAPS,
+  designAllowed,
   isPremiumFeature,
 } from '@/lib/plan-caps';
 import { PLANS } from '@/lib/plans';
@@ -26,21 +27,39 @@ import { cachedMyInvitations } from '@/lib/my-invitations';
 
 export const dynamic = 'force-dynamic';
 
-export const metadata: Metadata = {
-  // The landing page is the canonical entry point for the site.
-  alternates: { canonical: '/' },
-};
+export async function generateMetadata(
+  { searchParams }: { searchParams: Promise<{ category?: string; page?: string }> },
+  parent: ResolvingMetadata,
+): Promise<Metadata> {
+  const { category, page } = await searchParams;
+  // The category filter changes the gallery, so do not canonicalize it to a
+  // different set of designs or introduce indexable category landing pages.
+  if (DESIGNS.some((design) => design.category === category)) {
+    return { robots: { index: false, follow: true, googleBot: { index: false, follow: true } } };
+  }
+
+  // Match the unfiltered gallery's 8-design pages and clamped page selection.
+  // Page 1 and irrelevant query parameters collapse to the clean URL.
+  const totalPages = Math.ceil(DESIGNS.length / 8);
+  const activePage = Math.min(Math.max(parseInt(page ?? '') || 1, 1), totalPages);
+  if (activePage <= 1) return { alternates: { canonical: '/' } };
+
+  const { metadataBase } = await parent;
+  const canonical = new URL(`/?page=${activePage}`, metadataBase ?? 'https://withgatherly.com');
+  // Next 15 strips the query when it resolves canonical URLs whose pathname is
+  // '/'. Pass an already absolute string without asking it to resolve again.
+  return { metadataBase: null, alternates: { canonical: canonical.href } };
+}
 
 /** The strip under the hero: what a host already has that the studio takes as-is. */
 const WORKS = [
   'Your own photos',
   'Your venue address',
   'Your colours and fonts',
-  `${DESIGNS.length} designs`,
   'Google Maps',
   '.ics calendar',
   'QR passes',
-  'CSV export',
+  'Export guest list',
   'Email updates',
   'Text updates on Letter',
 ];
@@ -48,7 +67,7 @@ const WORKS = [
 /** The six extras under the tour: what happens before, during and after the day. */
 const EXTRAS: { title: string; body: string }[] = [
   {
-    title: 'The door',
+    title: 'Guest check-in',
     body: 'Scan a guest’s QR pass or type the code, undo a scan, and add a walk-in at the doorstep.',
   },
   {
@@ -68,8 +87,8 @@ const EXTRAS: { title: string; body: string }[] = [
     body: 'The same designs, guests and replies in a phone-shaped shell at /app; the desktop routes stay put.',
   },
   {
-    title: 'The paper trail',
-    body: 'Print the check-in report for the door, and export the guest list as CSV when the caterer asks.',
+    title: 'Export guest list',
+    body: 'Download the guest list as a spreadsheet-friendly CSV file, or print a check-in report.',
   },
 ];
 
@@ -156,8 +175,7 @@ export default async function HomePage({
   // The free band and the closing note print the same numbers the price list
   // and the create route read, so no tier can advertise another's limits.
   const notePlan = PLANS.find((plan) => plan.key === 'note') ?? PLANS[0];
-  const letterPlan = PLANS.find((plan) => plan.key === 'letter') ?? PLANS[0];
-  const suitePlan = PLANS.find((plan) => plan.key === 'suite') ?? PLANS[0];
+  const checkoutReady = checkoutConfigured();
 
   const categories = [...new Set(DESIGNS.map((design) => design.category))];
   const active = category && categories.includes(category) ? category : null;
@@ -219,6 +237,9 @@ export default async function HomePage({
         dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData) }}
       />
       <DesignFonts />
+      <a className="home-skip btn btn-primary" href="#main-content">
+        Skip to main content
+      </a>
       <header className="home-nav">
         <span className="brand">
           <BrandMark />
@@ -231,7 +252,7 @@ export default async function HomePage({
           <a href="#pricing">Pricing</a>
           <a href="#faq">FAQ</a>
         </nav>
-        <nav className="home-links">
+        <nav className="home-links" aria-label="Account navigation">
           {saved.length ? <a href="#yours">Your invitations</a> : null}
           <Link href="/app">Open the app</Link>
           {user ? (
@@ -247,18 +268,13 @@ export default async function HomePage({
         </nav>
       </header>
 
+      <main id="main-content" tabIndex={-1}>
       <section className="hero">
         <div className="hero-copy">
-          <p className="hero-eyebrow">Online invitations, properly dressed</p>
-          <h1>
-            Invitations that arrive
-            <br />
-            like post.
-          </h1>
+          <h1>Create online invitations and track RSVPs</h1>
+          <p className="hero-eyebrow">Invitations that arrive like post.</p>
           <p className="hero-sub">
-            Choose a card, set the type, line the envelope and stamp it. Guests get an envelope with
-            their own name on the front, a card that opens, and one page with everything they need —
-            plus RSVPs you can actually read.
+            Send a personalized invitation by link and see who’s coming in one guest list.
           </p>
           <div className="hero-actions">
             <CreateCta signedIn={Boolean(user)} className="btn btn-primary btn-large">
@@ -268,18 +284,16 @@ export default async function HomePage({
               See how it works ↓
             </a>
           </div>
-          {/* The two doubts a first-time host has before scrolling: cost, and
-              whether they have to do this alone. */}
           <p className="hero-trust">
-            Free to start — one invitation, {NOTE_GUEST_LIMIT} guests, {NOTE_DESIGN_LIMIT} designs,
-            no card · <a href="#designs">Browse all {DESIGNS.length} designs</a>
+            Free: {PLAN_CAPS.note} invitation, up to {NOTE_GUEST_LIMIT} guests, {NOTE_DESIGN_LIMIT}{' '}
+            designs. No credit card required.
           </p>
           <p className="hero-path">
-            Hosting with someone? <a href="#together">Add a co-host ↓</a>
+            Hosting with someone? <a href="#together">Add a co-host</a>.
           </p>
           <Link className="hero-app" href="/app">
             <span className="hero-app-dot" aria-hidden />
-            Open the app — invitations, guests and replies in your pocket
+            Open the app
           </Link>
         </div>
 
@@ -384,7 +398,7 @@ export default async function HomePage({
                         Dashboard
                       </Link>
                       <Link className="btn btn-ghost btn-small" href={`/host/${item.id}/checkin`}>
-                        Check-in
+                        Guest check-in
                       </Link>
                       <Link className="btn btn-ghost btn-small" href={`/create?id=${item.id}`}>
                         Edit
@@ -474,9 +488,8 @@ export default async function HomePage({
         <div className="section-head">
           <h2>Start from a design</h2>
           <span className="muted small">
-            {active
-              ? `${filteredDESIGNS.length} in ${active}`
-              : `${DESIGNS.length} originals, endlessly adjustable`}
+            {active ? `${filteredDESIGNS.length} in ${active}` : `${DESIGNS.length} in the gallery`} ·{' '}
+            {NOTE_DESIGN_LIMIT} designs are included on the free plan
           </span>
         </div>
 
@@ -484,13 +497,22 @@ export default async function HomePage({
 
         <div className="gallery">
           {shown.map((design) => {
+            const designIndex = DESIGNS.indexOf(design);
+            const freeDesign = designAllowed(null, designIndex);
+            const canStart = designAllowed(user?.plan, designIndex);
+            const GalleryLink = canStart ? Link : 'a';
+            const availability = freeDesign ? 'Included in free plan' : 'Paid plan';
             const preview = buildInvitation(design.slug);
             return (
-              <Link
+              <GalleryLink
                 key={design.slug}
                 className="gallery-item"
-                href={`/create?design=${design.slug}`}
-                aria-label={`Start with ${design.name}`}
+                href={canStart ? `/create?design=${design.slug}` : '#pricing'}
+                aria-label={
+                  canStart
+                    ? `Start with ${design.name} (${availability})`
+                    : `${design.name} (${availability}): See plans`
+                }
               >
                 <div className="gallery-card">
                   <InvitationCard inv={preview} />
@@ -498,9 +520,9 @@ export default async function HomePage({
                 <div className="gallery-meta">
                   <span className="gallery-tag">{design.category}</span>
                   <strong>{design.name}</strong>
-                  <span className="muted small">{design.blurb}</span>
+                  <span className="muted small">{availability} · {design.blurb}</span>
                 </div>
-              </Link>
+              </GalleryLink>
             );
           })}
         </div>
@@ -544,7 +566,7 @@ export default async function HomePage({
             <h3>Add a co-host by email.</h3>
             <p>
               They open the same invitation from their own account: the guest list, the replies, the
-              seating plan and the door screen. Ownership stays with you, and only the owner can
+              seating plan and guest check-in. Ownership stays with you, and only the owner can
               delete the event.
             </p>
             <ul className="guide-list">
@@ -558,8 +580,8 @@ export default async function HomePage({
               </li>
               <li>
                 <span>
-                  <strong>The same door.</strong> Seating and check-in are shared on the plan that
-                  opens them, so whoever is at the venue can scan passes.
+                  <strong>Shared guest check-in.</strong> Either host can scan passes at the venue.
+                  If your plan includes seating, both hosts can manage it.
                 </span>
               </li>
               <li>
@@ -606,15 +628,15 @@ export default async function HomePage({
         </div>
       </section>
 
-      <section className="section pricing" id="pricing">
+      <section className="section pricing" id="pricing" tabIndex={-1} aria-labelledby="pricing-title">
         <div className="section-head">
-          <h2>What it costs</h2>
-          <span className="muted small">Paid once · no subscription</span>
+          <h2 id="pricing-title">What it costs</h2>
+          <span className="muted small">Free to start · No subscription</span>
         </div>
 
         <p className="pricing-lede muted small">
-          A plan caps how many invitations an account holds at a time and how many guests and
-          designs each invitation opens; the seating plan and text messages start on Letter.
+          Each plan caps how many invitations you can keep, how many guests you can invite and
+          which designs you can use. Seating plans and guest texts start on Letter.
         </p>
 
         <div className="pricing-grid">
@@ -642,27 +664,21 @@ export default async function HomePage({
                   </li>
                 ))}
               </ul>
-              <Link
-                className={`btn ${plan.featured ? 'btn-primary' : 'btn-ghost'} btn-small`}
-                href={
-                  plan.key === 'note'
-                    ? '/create'
-                    : user
-                      ? '/app/account'
-                      : '/signin?next=%2Fapp%2Faccount'
-                }
-              >
-                {plan.cta}
-              </Link>
+              {plan.key === 'note' || checkoutReady ? (
+                <Link
+                  className={`btn ${plan.featured ? 'btn-primary' : 'btn-ghost'} btn-small`}
+                  href={plan.key === 'note' ? '/create' : user ? '/app/account' : '/signin?next=%2Fapp%2Faccount'}
+                >
+                  {plan.cta}
+                </Link>
+              ) : (
+                <p className="price-unavailable muted small">Paid checkout is currently unavailable.</p>
+              )}
             </article>
           ))}
         </div>
-
         <p className="pricing-note muted small">
-          A plan is paid once through Stripe Checkout: no subscription, and nothing renews. Every
-          account starts on the free Note plan with one invitation, five guests and five designs.
-          Letter takes three invitations at a time with up to {LETTER_GUEST_LIMIT} guests each and
-          opens every design; Suite takes ten invitations with no guest limit.
+          When available, paid plans are paid once through Stripe Checkout. Nothing renews.
         </p>
       </section>
 
@@ -673,8 +689,7 @@ export default async function HomePage({
               <span>{notePlan.amount}</span> {notePlan.name} is free.
             </p>
             <p className="free-note">
-              No card at sign-up, and nothing to cancel. Paid plans are bought once, only when you
-              need more than the list beside this.
+              No credit card required. No subscription to cancel.
             </p>
           </div>
           <ul className="free-list">
@@ -687,10 +702,6 @@ export default async function HomePage({
             Start free
           </CreateCta>
         </div>
-        <p className="pricing-note muted small">
-          Letter {letterPlan.amount} and Suite {suitePlan.amount}, paid once.{' '}
-          <a href="#pricing">See what each plan opens</a>.
-        </p>
       </section>
 
       <HomeFaq />
@@ -710,6 +721,8 @@ export default async function HomePage({
           </a>
         </div>
       </section>
+
+      </main>
 
       <footer className="home-footer">
         <div className="footer-brand">

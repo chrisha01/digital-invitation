@@ -114,7 +114,7 @@ export default function GuideSteps() {
         title="One shared link, or a personal one for every guest."
         body="Send the same link to everyone, or copy a signed personal link per guest so their
           envelope arrives addressed to them and their reply is already theirs. Add guests by
-          name, email and household — the list, the reply table and the CSV read the same rows."
+          name, email and household. You can also download the guest list."
         note="A personal link is signed, so the address alone proves nothing."
         flipped
       >

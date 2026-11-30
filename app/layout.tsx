@@ -2,14 +2,21 @@ import type { Metadata, Viewport } from 'next';
 import { siteUrl } from '@/lib/share';
 import './globals.css';
 
+const SITE_TITLE = 'Online Invitations with RSVP Tracking | Gatherly';
 const SITE_DESCRIPTION =
-  'Design a card, line the envelope, set the type, and collect RSVPs with a guest page of your own.';
+  'Create and share online invitations for weddings, birthdays, and other events. Collect and track RSVPs in one place.';
+const SITE_IMAGE = {
+  url: '/share-image',
+  width: 1200,
+  height: 630,
+  alt: 'Gatherly — online invitations with RSVP tracking',
+};
 
 export const metadata: Metadata = {
   // Previews need absolute URLs; APP_URL is the origin the app is served from.
-  metadataBase: siteUrl(),
+  metadataBase: siteUrl() ?? new URL('https://withgatherly.com'),
   title: {
-    default: 'Gatherly — online invitations, properly dressed',
+    default: SITE_TITLE,
     // Child pages give a short title (e.g. "Sign in"); the brand is added once.
     template: '%s — Gatherly',
   },
@@ -46,13 +53,15 @@ export const metadata: Metadata = {
     type: 'website',
     siteName: 'Gatherly',
     locale: 'en_US',
-    title: 'Gatherly — online invitations, properly dressed',
+    title: SITE_TITLE,
     description: SITE_DESCRIPTION,
+    images: [SITE_IMAGE],
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'Gatherly — online invitations, properly dressed',
+    title: SITE_TITLE,
     description: SITE_DESCRIPTION,
+    images: [SITE_IMAGE],
   },
 };
 
