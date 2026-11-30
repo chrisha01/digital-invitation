@@ -928,27 +928,579 @@ input[type='range'] {
   color: var(--muted);
 }
 
-.how-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-  gap: 26px;
-}
-
-.how-grid h3 {
-  font-size: 21px;
-  margin: 6px 0 8px;
-}
-
-.how-grid p {
-  color: #53493d;
-  line-height: 1.6;
-}
-
 .step-no {
   font-family: 'Space Mono', monospace;
   font-size: 12px;
   color: var(--accent);
   letter-spacing: 0.1em;
+}
+
+/* ---------- home guide ---------- */
+
+/* The instruction the hero only promises. Every panel here is the product
+   rendered, so there is no screenshot to re-take when the app changes. */
+.hero-trust,
+.hero-path {
+  margin-top: 18px;
+  font-size: 13.5px;
+  color: var(--muted);
+  line-height: 1.6;
+}
+
+.hero-path {
+  margin-top: 8px;
+}
+
+.hero-trust a,
+.hero-path a {
+  color: var(--accent);
+  border-bottom: 1px solid rgba(176, 141, 87, 0.4);
+}
+
+.hero-trust a:hover,
+.hero-path a:hover {
+  color: var(--ink);
+  border-bottom-color: var(--ink);
+}
+
+/* "Works with what you already have": the same chip language as the design
+   filters, but static — nothing here is a control. */
+.works-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 4px;
+  padding: 0;
+  list-style: none;
+}
+
+.works-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 6px 14px;
+  font-size: 12.5px;
+  letter-spacing: 0.02em;
+  color: #53493d;
+  background: var(--surface);
+}
+
+.works-chip::before {
+  content: '';
+  flex: none;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.works-lede {
+  max-width: 60ch;
+  margin: 0 0 20px;
+  color: #53493d;
+  line-height: 1.65;
+}
+
+/* The five steps alternate side to side: one column of copy, one still of the
+   product. Copies stack first on a phone, stills underneath. */
+.guide {
+  display: grid;
+}
+
+.guide-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 400px);
+  gap: 46px;
+  align-items: center;
+  padding: 34px 0;
+  border-top: 1px solid var(--line);
+}
+
+.guide-row:first-child {
+  border-top: none;
+  padding-top: 4px;
+}
+
+.guide-row.is-flipped {
+  grid-template-columns: minmax(0, 400px) minmax(0, 1fr);
+}
+
+.guide-row.is-flipped .guide-copy {
+  order: 2;
+}
+
+.guide-copy h3 {
+  font-size: 26px;
+  line-height: 1.2;
+  margin: 8px 0 12px;
+  max-width: 22ch;
+}
+
+.guide-copy p {
+  color: #53493d;
+  line-height: 1.65;
+  max-width: 48ch;
+}
+
+.guide-note {
+  margin-top: 12px;
+  padding-left: 14px;
+  border-left: 1px solid var(--line-strong);
+  font-size: 12.5px;
+  color: var(--muted);
+  line-height: 1.55;
+}
+
+.guide-art {
+  display: flex;
+  justify-content: center;
+}
+
+/* The product still and the co-host panel are the same object: a card of white
+   paper on the tinted page. */
+.guide-frame,
+.cohost-panel {
+  width: 100%;
+  padding: 20px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: 0 26px 44px -40px rgba(48, 36, 18, 0.6);
+}
+
+.guide-frame {
+  max-width: 340px;
+}
+
+/* Paper-tinted, so the envelope still life reads as stationery rather than a
+   card photographed on a plain white page. */
+.guide-frame.is-paper {
+  background: #f7f1e6;
+  border-color: #e7dccb;
+}
+
+.guide-card {
+  width: min(250px, 100%);
+  margin: 0 auto;
+  border-radius: 3px;
+  overflow: hidden;
+  box-shadow: var(--shadow-card);
+}
+
+.guide-envelope {
+  width: min(288px, 100%);
+  margin: 0 auto;
+}
+
+.guide-caption {
+  margin: 12px 0 0;
+  font-family: 'Space Mono', monospace;
+  font-size: 10.5px;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+  text-align: center;
+}
+
+/* Inside the frames the type is our own mock-up, set in the page's serif. */
+.guide-panel {
+  display: grid;
+  gap: 6px;
+}
+
+.guide-panel-label {
+  margin: 0;
+  font-size: 10.5px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.guide-panel-title {
+  margin: 2px 0 4px;
+  font-family: var(--font-serif);
+  font-size: 24px;
+  line-height: 1.15;
+}
+
+.guide-panel-line {
+  margin: 0;
+  font-size: 13.5px;
+  color: #53493d;
+  line-height: 1.5;
+}
+
+.guide-panel-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-top: 8px;
+}
+
+.guide-chip {
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  padding: 5px 12px;
+  font-size: 11.5px;
+  color: var(--muted);
+  background: rgba(255, 255, 255, 0.7);
+}
+
+.guide-link {
+  margin: 0 0 8px;
+  font-family: 'Space Mono', monospace;
+  font-size: 12px;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+  background: #faf6ee;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 7px 10px;
+}
+
+.guide-panel-note {
+  margin: 4px 0 0;
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--muted);
+}
+
+/* Four counts, not the dashboard's seven, so they never wrap onto a second
+   line inside the frame. */
+.guide-stats {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+/* The co-host block: three promises and one example of the shared board. */
+.together {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 380px);
+  gap: 46px;
+  align-items: center;
+}
+
+.together h3 {
+  font-size: 20px;
+  margin: 0 0 8px;
+}
+
+.together p {
+  color: #53493d;
+  line-height: 1.65;
+  max-width: 52ch;
+}
+
+/* Gilt hairline bullets, shared by the co-host notes and the free-tier limits. */
+.guide-list,
+.free-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: #53493d;
+}
+
+.guide-list {
+  gap: 14px;
+  margin-top: 20px;
+  font-size: 14px;
+}
+
+.guide-list li,
+.free-list li {
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr);
+  gap: 9px;
+  align-items: start;
+}
+
+.guide-list li::before,
+.free-list li::before {
+  content: '';
+  width: 9px;
+  height: 1px;
+  margin-top: 9px;
+  background: var(--accent);
+}
+
+.guide-list strong {
+  color: var(--ink);
+  font-weight: 500;
+}
+
+.cohost-panel {
+  max-width: 380px;
+  justify-self: end;
+}
+
+.cohost-list {
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cohost-list li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 13.5px;
+}
+
+.cohost-list li:last-child {
+  border-bottom: none;
+}
+
+.cohost-role {
+  font-size: 10.5px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+/* The extras: six small notes about the parts of the day the card cannot show. */
+.more-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 18px;
+}
+
+.more-card {
+  display: grid;
+  gap: 6px;
+  padding: 20px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.more-card h3 {
+  font-size: 19px;
+  margin: 0;
+}
+
+.more-card p {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: #53493d;
+}
+
+/* "Note is free": the figure, the three limits, and one way to start. */
+.free-band {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) auto;
+  gap: 30px;
+  align-items: center;
+  padding: 30px;
+  background: #f7f1e6;
+  border: 1px solid #e7dccb;
+  border-radius: var(--radius);
+}
+
+.free-figure {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  margin: 0 0 6px;
+  font-family: var(--font-serif);
+  font-size: 30px;
+  line-height: 1.1;
+}
+
+.free-figure span {
+  font-family: var(--font-display);
+  font-size: 40px;
+  letter-spacing: -0.02em;
+}
+
+.free-copy .free-note {
+  margin: 0;
+  line-height: 1.6;
+  color: #53493d;
+}
+
+.free-band .btn {
+  justify-self: start;
+}
+
+/* Questions, opened one at a time. Native <details>, like the RSVP extras. */
+.faq {
+  max-width: 76ch;
+  border-top: 1px solid var(--line);
+}
+
+.faq-item {
+  border-bottom: 1px solid var(--line);
+}
+
+.faq-item summary {
+  list-style: none;
+  cursor: pointer;
+  padding: 16px 34px 16px 0;
+  position: relative;
+  font-family: var(--font-display);
+  font-size: 16.5px;
+  line-height: 1.45;
+  color: var(--ink);
+}
+
+.faq-item summary::-webkit-details-marker {
+  display: none;
+}
+
+/* A hairline plus that turns into a minus: the same gilt rule as the price
+   list, rather than a chevron bolted on from another design language. */
+.faq-item summary::before,
+.faq-item summary::after {
+  content: '';
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  width: 11px;
+  height: 1px;
+  background: var(--accent);
+}
+
+.faq-item summary::after {
+  transform: rotate(90deg);
+  transition: transform 160ms ease;
+}
+
+.faq-item[open] summary::after {
+  transform: rotate(0deg);
+}
+
+.faq-item p {
+  margin: 0;
+  padding: 0 34px 18px 0;
+  font-size: 14px;
+  line-height: 1.7;
+  color: #53493d;
+  max-width: 68ch;
+}
+
+/* The closing invitation, the same two ways in as the hero. */
+.cta-band {
+  padding: 54px 0 44px;
+  text-align: center;
+}
+
+.cta-band h2 {
+  font-size: clamp(28px, 4vw, 38px);
+  line-height: 1.15;
+  max-width: 20ch;
+  margin: 0 auto;
+}
+
+.cta-band p {
+  margin: 12px auto 0;
+  max-width: 52ch;
+  color: #53493d;
+  line-height: 1.65;
+}
+
+.cta-band .hero-actions {
+  justify-content: center;
+}
+
+.home-footer p {
+  margin: 10px 0 0;
+  max-width: 34ch;
+  line-height: 1.6;
+}
+
+.footer-col {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  font-size: 13.5px;
+}
+
+.footer-col h3 {
+  font-family: var(--font-ui);
+  font-size: 10.5px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin: 0 0 2px;
+}
+
+.footer-col a {
+  color: #53493d;
+  transition: color 140ms ease;
+}
+
+.footer-col a:hover {
+  color: var(--ink);
+}
+
+@media (max-width: 980px) {
+  .guide-row,
+  .guide-row.is-flipped,
+  .together {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 26px;
+  }
+
+  .guide-row.is-flipped .guide-copy {
+    order: 1;
+  }
+
+  /* The still keeps the full column and only its frame is narrowed: a
+     shrink-wrapped flex item would collapse the card to nothing. */
+  .guide-art {
+    justify-content: flex-start;
+  }
+
+  .guide-frame,
+  .cohost-panel {
+    justify-self: start;
+  }
+
+  .free-band {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .free-band .btn {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 720px) {
+  .guide-row {
+    padding: 28px 0;
+  }
+
+  .guide-copy h3 {
+    font-size: 22px;
+  }
+
+  .guide-frame {
+    max-width: 100%;
+  }
+
+  .cta-band {
+    padding: 40px 0 34px;
+  }
+}
+
+@media (max-width: 560px) {
+  .free-band {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 22px;
+  }
+
+  .free-band .btn {
+    grid-column: auto;
+    justify-self: stretch;
+  }
 }
 
 /* ---------- pricing ---------- */
@@ -1064,15 +1616,35 @@ input[type='range'] {
   line-height: 1.6;
 }
 
+/* Three columns of links instead of one line of them: the product's sections
+   and the ways in, under the mark. */
 .home-footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 20px;
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) repeat(2, minmax(0, 1fr));
+  gap: 28px;
+  align-items: start;
   border-top: 1px solid var(--line);
   padding-top: 26px;
   margin-top: 30px;
-  flex-wrap: wrap;
+}
+
+/* Below the three-column fit the mark takes the full row and the two link
+   columns sit under it; on a phone they stack. */
+@media (max-width: 720px) {
+  .home-footer {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .home-footer > div:first-child {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 560px) {
+  .home-footer {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
+  }
 }
 
 /* ---------- card ---------- */

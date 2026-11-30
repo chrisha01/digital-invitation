@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import type { ReactNode } from 'react';
 import BrandMark from '@/components/BrandMark';
 import CategoryNav from '@/components/CategoryNav';
 import DeleteInvitationButton from '@/components/DeleteInvitationButton';
@@ -8,10 +9,18 @@ import StartInvitation from '@/components/app/StartInvitation';
 import { currentUser } from '@/lib/auth';
 import DesignFonts from '@/components/DesignFonts';
 import EnvelopeCard from '@/components/EnvelopeCard';
+import GuideSteps from '@/components/home/GuideSteps';
+import HomeFaq, { HOME_FAQ } from '@/components/home/HomeFaq';
 import InvitationCard from '@/components/InvitationCard';
 import { buildInvitation } from '@/lib/defaults';
 import { DESIGNS } from '@/lib/designs';
-import { LETTER_GUEST_LIMIT, isPremiumFeature } from '@/lib/plan-caps';
+import {
+  LETTER_GUEST_LIMIT,
+  NOTE_DESIGN_LIMIT,
+  NOTE_GUEST_LIMIT,
+  PLAN_CAPS,
+  isPremiumFeature,
+} from '@/lib/plan-caps';
 import { PLANS } from '@/lib/plans';
 import { cachedMyInvitations } from '@/lib/my-invitations';
 
@@ -21,6 +30,78 @@ export const metadata: Metadata = {
   // The landing page is the canonical entry point for the site.
   alternates: { canonical: '/' },
 };
+
+/** The strip under the hero: what a host already has that the studio takes as-is. */
+const WORKS = [
+  'Your own photos',
+  'Your venue address',
+  'Your colours and fonts',
+  `${DESIGNS.length} designs`,
+  'Google Maps',
+  '.ics calendar',
+  'QR passes',
+  'CSV export',
+  'Email updates',
+  'Text updates on Letter',
+];
+
+/** The six extras under the tour: what happens before, during and after the day. */
+const EXTRAS: { title: string; body: string }[] = [
+  {
+    title: 'The door',
+    body: 'Scan a guest’s QR pass or type the code, undo a scan, and add a walk-in at the doorstep.',
+  },
+  {
+    title: 'Seating',
+    body: 'Round, long and square tables on a floor plan; place each party, then finalize so guests see their table.',
+  },
+  {
+    title: 'Reminders',
+    body: 'Schedule a nudge for pending, maybe or every guest. Nothing sends until you press the button.',
+  },
+  {
+    title: 'Link previews',
+    body: 'A pasted link unfurls with the title, host, date and place, plus a 1200×630 picture in the card’s palette.',
+  },
+  {
+    title: 'In your pocket',
+    body: 'The same designs, guests and replies in a phone-shaped shell at /app; the desktop routes stay put.',
+  },
+  {
+    title: 'The paper trail',
+    body: 'Print the check-in report for the door, and export the guest list as CSV when the caterer asks.',
+  },
+];
+
+/**
+ * The create button at the hero, the free band and the closing invitation.
+ *
+ * Signed in, the card is made on the spot and opens in the editor. Signed out
+ * there is nobody to own it yet, so the create page starts it after sign-in,
+ * as it always has.
+ */
+function CreateCta({
+  signedIn,
+  className,
+  children,
+}: {
+  signedIn: boolean;
+  className: string;
+  children: ReactNode;
+}) {
+  if (!signedIn) {
+    return (
+      <Link className={className} href="/create">
+        {children}
+      </Link>
+    );
+  }
+  return (
+    <StartInvitation className={className} hrefPrefix="/create?id=">
+      {children}
+    </StartInvitation>
+  );
+}
 
 export default async function HomePage({
   searchParams,
@@ -72,6 +153,12 @@ export default async function HomePage({
   // every feature already, so its price list reads clean.
   const showPremiumBadges = !user || user.plan === 'note';
 
+  // The free band and the closing note print the same numbers the price list
+  // and the create route read, so no tier can advertise another's limits.
+  const notePlan = PLANS.find((plan) => plan.key === 'note') ?? PLANS[0];
+  const letterPlan = PLANS.find((plan) => plan.key === 'letter') ?? PLANS[0];
+  const suitePlan = PLANS.find((plan) => plan.key === 'suite') ?? PLANS[0];
+
   const categories = [...new Set(DESIGNS.map((design) => design.category))];
   const active = category && categories.includes(category) ? category : null;
 
@@ -113,6 +200,15 @@ export default async function HomePage({
         description: siteDescription,
         publisher: { '@id': `${origin}/#organization` },
       },
+      {
+        '@type': 'FAQPage',
+        '@id': `${origin}/#faq`,
+        mainEntity: HOME_FAQ.map((item) => ({
+          '@type': 'Question',
+          name: item.q,
+          acceptedAnswer: { '@type': 'Answer', text: item.a },
+        })),
+      },
     ],
   };
 
@@ -133,6 +229,7 @@ export default async function HomePage({
           <a href="#designs">Designs</a>
           <a href="#how">How it works</a>
           <a href="#pricing">Pricing</a>
+          <a href="#faq">FAQ</a>
         </nav>
         <nav className="home-links">
           {saved.length ? <a href="#yours">Your invitations</a> : null}
@@ -164,22 +261,22 @@ export default async function HomePage({
             plus RSVPs you can actually read.
           </p>
           <div className="hero-actions">
-            {/* Signed in, the card is made on the spot and opens in the editor.
-                Signed out there is nobody to own it yet, so the create page
-                starts it after sign-in, as it always has. */}
-            {user ? (
-              <StartInvitation className="btn btn-primary btn-large" hrefPrefix="/create?id=">
-                Create an invitation
-              </StartInvitation>
-            ) : (
-              <Link className="btn btn-primary btn-large" href="/create">
-                Create an invitation
-              </Link>
-            )}
-            <a className="btn btn-ghost btn-large" href="#designs">
-              Browse the designs
+            <CreateCta signedIn={Boolean(user)} className="btn btn-primary btn-large">
+              Create an invitation
+            </CreateCta>
+            <a className="btn btn-ghost btn-large" href="#how">
+              See how it works ↓
             </a>
           </div>
+          {/* The two doubts a first-time host has before scrolling: cost, and
+              whether they have to do this alone. */}
+          <p className="hero-trust">
+            Free to start — one invitation, {NOTE_GUEST_LIMIT} guests, {NOTE_DESIGN_LIMIT} designs,
+            no card · <a href="#designs">Browse all {DESIGNS.length} designs</a>
+          </p>
+          <p className="hero-path">
+            Hosting with someone? <a href="#together">Add a co-host ↓</a>
+          </p>
           <Link className="hero-app" href="/app">
             <span className="hero-app-dot" aria-hidden />
             Open the app — invitations, guests and replies in your pocket
@@ -347,6 +444,32 @@ export default async function HomePage({
         </section>
       ) : null}
 
+      <section className="section" id="works">
+        <div className="section-head">
+          <h2>Works with what you already have</h2>
+          <span className="muted small">Nothing to import, nothing to fit into</span>
+        </div>
+        <p className="works-lede">
+          Your photographs, your venue, your wording and your colours — the event you have is the
+          event the card describes.
+        </p>
+        <ul className="works-strip">
+          {WORKS.map((item) => (
+            <li className="works-chip" key={item}>
+              {item}
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <section className="section" id="how">
+        <div className="section-head">
+          <h2>From a blank card to a full guest list.</h2>
+          <span className="muted small">Five steps, in the order you do them</span>
+        </div>
+        <GuideSteps />
+      </section>
+
       <section className="section" id="designs">
         <div className="section-head">
           <h2>Start from a design</h2>
@@ -411,33 +534,75 @@ export default async function HomePage({
         ) : null}
       </section>
 
-      <section className="section how" id="how">
-        <h2>Three minutes, start to send</h2>
-        <div className="how-grid">
+      <section className="section" id="together">
+        <div className="section-head">
+          <h2>Hosting isn’t always one person.</h2>
+          <span className="muted small">Co-hosts, without handing over the keys</span>
+        </div>
+        <div className="together">
           <div>
-            <span className="step-no">01</span>
-            <h3>Design the card</h3>
+            <h3>Add a co-host by email.</h3>
             <p>
-              Move the words anywhere, swap fonts, set your own hex colours, add a photo, artwork and
-              a border.
+              They open the same invitation from their own account: the guest list, the replies, the
+              seating plan and the door screen. Ownership stays with you, and only the owner can
+              delete the event.
             </p>
+            <ul className="guide-list">
+              {/* One span per line: a grid list item would otherwise put each
+                  text run either side of the <strong> in its own cell. */}
+              <li>
+                <span>
+                  <strong>The same guest list and replies.</strong> Either of you can add a guest,
+                  change a status and read a note.
+                </span>
+              </li>
+              <li>
+                <span>
+                  <strong>The same door.</strong> Seating and check-in are shared on the plan that
+                  opens them, so whoever is at the venue can scan passes.
+                </span>
+              </li>
+              <li>
+                <span>
+                  <strong>Your invitation, still yours.</strong> A co-host edits and manages; they
+                  cannot delete the event or take it over.
+                </span>
+              </li>
+            </ul>
           </div>
-          <div>
-            <span className="step-no">02</span>
-            <h3>Dress the envelope</h3>
-            <p>
-              Choose the paper, the liner pattern and the stamp. Each guest sees their own name on the
-              front.
-            </p>
+          <div className="cohost-panel">
+            <p className="guide-panel-label">Hosts on “Amelia &amp; Jonah”</p>
+            <ul className="cohost-list">
+              <li>
+                <span>Amelia Hart</span>
+                <span className="cohost-role">Owner</span>
+              </li>
+              <li>
+                <span>Jonah Reed</span>
+                <span className="cohost-role">Co-host</span>
+              </li>
+              <li>
+                <span>Theo Marsh</span>
+                <span className="cohost-role">Co-host</span>
+              </li>
+            </ul>
+            <p className="guide-panel-note">Theo added a walk-in at 7:41 pm · 2 replies pending</p>
           </div>
-          <div>
-            <span className="step-no">03</span>
-            <h3>Watch the replies</h3>
-            <p>
-              Share a link or a personal one per guest. Track attendance, plus-ones, dietary notes and
-              export the list.
-            </p>
-          </div>
+        </div>
+      </section>
+
+      <section className="section" id="more">
+        <div className="section-head">
+          <h2>And a few more things</h2>
+          <span className="muted small">The parts that show up on the day</span>
+        </div>
+        <div className="more-grid">
+          {EXTRAS.map((extra) => (
+            <article className="more-card" key={extra.title}>
+              <h3>{extra.title}</h3>
+              <p>{extra.body}</p>
+            </article>
+          ))}
         </div>
       </section>
 
@@ -501,13 +666,73 @@ export default async function HomePage({
         </p>
       </section>
 
+      <section className="section" id="free">
+        <div className="free-band">
+          <div className="free-copy">
+            <p className="free-figure">
+              <span>{notePlan.amount}</span> {notePlan.name} is free.
+            </p>
+            <p className="free-note">
+              No card at sign-up, and nothing to cancel. Paid plans are bought once, only when you
+              need more than the list beside this.
+            </p>
+          </div>
+          <ul className="free-list">
+            <li>{PLAN_CAPS.note} invitation at a time</li>
+            <li>Up to {NOTE_GUEST_LIMIT} guests</li>
+            <li>{NOTE_DESIGN_LIMIT} designs to choose from</li>
+            <li>Envelope, liner, stamp and the reply table</li>
+          </ul>
+          <CreateCta signedIn={Boolean(user)} className="btn btn-primary btn-small">
+            Start free
+          </CreateCta>
+        </div>
+        <p className="pricing-note muted small">
+          Letter {letterPlan.amount} and Suite {suitePlan.amount}, paid once.{' '}
+          <a href="#pricing">See what each plan opens</a>.
+        </p>
+      </section>
+
+      <HomeFaq />
+
+      <section className="section cta-band" id="start">
+        <h2>The reply list you can actually read.</h2>
+        <p>
+          Design the card, dress the envelope, send one link — then know who is coming before you
+          order the chairs.
+        </p>
+        <div className="hero-actions">
+          <CreateCta signedIn={Boolean(user)} className="btn btn-primary btn-large">
+            Create an invitation
+          </CreateCta>
+          <a className="btn btn-ghost btn-large" href="#designs">
+            Browse the designs
+          </a>
+        </div>
+      </section>
+
       <footer className="home-footer">
-        <span className="brand">
-          <BrandMark />
-        </span>
-        <span className="muted small">
-          Invitations, envelopes and replies for the events you host.
-        </span>
+        <div className="footer-brand">
+          <span className="brand">
+            <BrandMark />
+          </span>
+          <p className="muted small">
+            Invitations, envelopes and replies for the events you host.
+          </p>
+        </div>
+        <nav className="footer-col" aria-label="Product">
+          <h3>Product</h3>
+          <a href="#how">How it works</a>
+          <a href="#designs">Designs</a>
+          <a href="#pricing">Pricing</a>
+          <a href="#faq">FAQ</a>
+        </nav>
+        <nav className="footer-col" aria-label="Get started">
+          <h3>Get started</h3>
+          <Link href="/create">Create an invitation</Link>
+          <Link href="/app">Open the app</Link>
+          {user ? <SignOutButton /> : <Link href="/signin">Sign in</Link>}
+        </nav>
       </footer>
     </div>
   );
