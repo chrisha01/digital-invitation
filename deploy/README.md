@@ -176,7 +176,7 @@ The scheduler needs no restart unless its own code changed.
 | Symptom | Look at |
 | --- | --- |
 | 502 from nginx | `systemctl status gatherly-app`, `journalctl -u gatherly-app -n 50` |
-| `database:"down"` in health | `DATABASE_URL` — pooled Neon string, `?sslmode=require` |
+| `database:"down"` in health | `reason` in the 503 body: `unset` → `DATABASE_URL` missing or named wrong; `dns`/`refused`/`timeout` → egress to 5432 blocked on the host; `auth` → rotate the password; `ssl` → keep `?sslmode=require` |
 | Signed out on every request | `APP_URL` must be `https://withgatherly.com`; cookies are `secure` under `NODE_ENV=production` |
 | Guests share one rate-limit bucket | `TRUST_PROXY` unset, or nginx is not setting `X-Forwarded-For` |
 | Emails fail with 403 | Domain not verified in Resend, or `EMAIL_FROM` is not on it |

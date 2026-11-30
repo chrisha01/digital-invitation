@@ -292,9 +292,10 @@ Before the first start: `npm ci && npm run build && npm run db:migrate`, with `N
 so session cookies are marked `secure` (which means the app must be reached over HTTPS).
 
 Point the load balancer at `GET /api/health`: it answers `200 {"status":"ok","database":"up",…}`
-when the pool can run a query and `503 {"status":"degraded","database":"down"}` when it cannot. The
-response is `no-store`, the probe gives up after four seconds, and the underlying error goes to the
-server log rather than the response body.
+when the pool can run a query and `503 {"status":"degraded","database":"down","reason":…}` when it
+cannot. `reason` is one of `unset`, `timeout`, `dns`, `auth`, `refused`, `ssl` or `error`, so the
+browser alone tells you which layer failed. The response is `no-store`, the probe gives up after four
+seconds, and the full error goes to the server log rather than the response body.
 
 ## How the card scales
 
