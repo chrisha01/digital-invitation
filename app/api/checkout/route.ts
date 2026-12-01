@@ -1,20 +1,19 @@
 import { NextResponse } from 'next/server';
 import { currentUser } from '@/lib/auth';
-import { checkoutConfigured } from '@/lib/billing';
 import {
-  PLAN_CAPS,
-  PLAN_CURRENCY,
-  PLAN_LABELS,
-  PLAN_PRICES,
-  paidPlansAbove,
-  planKey,
-} from '@/lib/plan-caps';
+  POLAR_VERSION,
+  apiBase,
+  checkoutConfigured,
+  polarToken,
+  productIdForPlan,
+} from '@/lib/billing';
+import { PLAN_CURRENCY, PLAN_LABELS, paidPlansAbove, planKey } from '@/lib/plan-caps';
 import { rateGate } from '@/lib/rate-limit';
 
 export const dynamic = 'force-dynamic';
 
 /**
- * Where Stripe sends the buyer back to. APP_URL wins so a proxied deployment
+ * Where Polar sends the buyer back to. APP_URL wins so a proxied deployment
  * returns to its public origin; in development the request's own origin is used.
  */
 function appOrigin(request: Request): string {
@@ -22,6 +21,15 @@ function appOrigin(request: Request): string {
   if (configured) return configured;
   const url = new URL(request.url);
   return `${url.protocol}//${url.host}`;
+}
+
+/**
+ * The buyer's address, forwarded so Polar can price, tax and prefill the
+ * billing country from where they are rather than from this server.
+ */
+function clientIp(request: Request): string | null {
+  const forwarded = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim();
+  return forwarded || request.headers.get('x-real-ip')?.trim() || null;
 }
 
 export async function POST(request: Request) {
@@ -55,56 +63,56 @@ export async function POST(request: Request) {
     );
   }
 
-  const origin = appOrigin(request);
-  const price = PLAN_PRICES[plan];
+  // The plan picks a product; the amount is the product's own price in the
+  // dashboard, never a number from the request.
+  const productId = productIdForPlan(plan);
+  if (!productId) {
+    return NextResponse.json(
+      { error: 'That plan is not on sale yet. Your plan will be added by hand.' },
+      { status: 503 },
+    );
+  }
 
-  // The amount comes from PLAN_PRICES, never from the request: the browser picks
-  // a plan key, and the server decides what that costs.
-  const form = new URLSearchParams({
-    mode: 'payment',
-    // Stripe turns Managed Payments on by default for some accounts, and then
-    // refuses a session whose line items carry no product tax code. These are
-    // plain one-off plan purchases priced inline here, so the management layer
-    // is switched off for the session instead of inventing a tax classification.
-    'managed_payments[enabled]': 'false',
-    // Stripe fills in the session id, so the return page can confirm the payment
-    // itself instead of waiting for the webhook to raise the plan.
-    success_url: `${origin}/app/account?paid=1&session_id={CHECKOUT_SESSION_ID}`,
-    cancel_url: `${origin}/app/account?cancelled=1`,
-    client_reference_id: user.id,
-    customer_email: user.email,
-    'metadata[user_id]': user.id,
-    'metadata[plan]': plan,
-    'line_items[0][quantity]': '1',
-    'line_items[0][price_data][currency]': PLAN_CURRENCY,
-    'line_items[0][price_data][unit_amount]': String(price),
-    'line_items[0][price_data][product_data][name]': `Gatherly ${PLAN_LABELS[plan]} plan`,
-    'line_items[0][price_data][product_data][description]': `Holds ${PLAN_CAPS[plan]} invitations at a time. Paid once.`,
-  });
+  const origin = appOrigin(request);
+  const ip = clientIp(request);
 
   try {
-    const response = await fetch('https://api.stripe.com/v1/checkout/sessions', {
+    const response = await fetch(`${apiBase()}/checkouts/`, {
       method: 'POST',
       headers: {
-        authorization: `Bearer ${process.env.STRIPE_SECRET_KEY?.trim()}`,
-        'content-type': 'application/x-www-form-urlencoded',
-        // Two taps from one buyer in the same ten minutes reuse one session
-        // rather than piling up open checkouts for the same plan.
-        'idempotency-key': `${user.id}:${plan}:${Math.floor(Date.now() / 600_000)}`,
+        authorization: `Bearer ${polarToken()}`,
+        'content-type': 'application/json',
+        accept: 'application/json',
+        'Polar-Version': POLAR_VERSION,
       },
-      // The placeholder must reach Stripe literally; form encoding would turn
-      // its braces into %7B/%7D and nothing would be substituted.
-      body: form.toString().replace('%7BCHECKOUT_SESSION_ID%7D', '{CHECKOUT_SESSION_ID}'),
+      body: JSON.stringify({
+        products: [productId],
+        // The account id, not a Polar customer id: Polar finds or creates the
+        // customer by this id and hands the same one back on the order.
+        external_customer_id: user.id,
+        customer_email: user.email,
+        currency: PLAN_CURRENCY,
+        ...(ip ? { customer_ip_address: ip } : {}),
+        // Polar substitutes the session id, so the return page can confirm the
+        // payment itself instead of waiting for the webhook.
+        success_url: `${origin}/app/account?paid=1&checkout_id={CHECKOUT_ID}`,
+        // Copied onto the order, so the webhook names the account and the plan.
+        metadata: { user_id: user.id, plan },
+      }),
       signal: AbortSignal.timeout(10_000),
     });
 
     const created = (await response.json().catch(() => null)) as {
       url?: string;
-      error?: { message?: string };
+      detail?: unknown;
     } | null;
 
     if (!response.ok || !created?.url) {
-      console.error('stripe checkout failed:', response.status, created?.error?.message ?? 'no url');
+      console.error(
+        'polar checkout failed:',
+        response.status,
+        typeof created?.detail === 'string' ? created.detail : JSON.stringify(created?.detail ?? 'no url'),
+      );
       return NextResponse.json(
         { error: 'Checkout could not start. Try again in a moment.' },
         { status: 502 },
@@ -113,7 +121,7 @@ export async function POST(request: Request) {
 
     return NextResponse.json({ url: created.url });
   } catch (error) {
-    console.error('stripe checkout failed:', error instanceof Error ? error.message : error);
+    console.error('polar checkout failed:', error instanceof Error ? error.message : error);
     return NextResponse.json(
       { error: 'Checkout could not start. Try again in a moment.' },
       { status: 502 },

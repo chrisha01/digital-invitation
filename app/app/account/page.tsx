@@ -19,7 +19,7 @@ export const dynamic = 'force-dynamic';
 export default async function AppAccountPage({
   searchParams,
 }: {
-  searchParams: Promise<{ paid?: string; cancelled?: string; session_id?: string }>;
+  searchParams: Promise<{ paid?: string; cancelled?: string; checkout_id?: string }>;
 }) {
   let user = await requireUser('/app/account');
   // The plan counts only what this account owns: co-hosting somebody else's
@@ -27,14 +27,14 @@ export default async function AppAccountPage({
   const saved = (await cachedMyInvitations(user.id, user.email)).filter(
     (invitation) => invitation.role === 'owner',
   );
-  const { paid, cancelled, session_id: sessionId } = await searchParams;
+  const { paid, cancelled, checkout_id: checkoutId } = await searchParams;
 
   // Back from Checkout: record the payment now through the same idempotent path
   // the webhook uses, then read the plan again past the short-lived user cache,
   // so this page cannot keep showing the plan and the offer that were just paid
   // for while the webhook is still on its way.
   if (paid) {
-    await confirmCheckoutReturn(sessionId, user.id);
+    await confirmCheckoutReturn(checkoutId, user.id);
     forgetUser(user.id);
     user = (await getUserById(user.id)) ?? user;
   }
@@ -58,7 +58,7 @@ export default async function AppAccountPage({
           <h2>Payment received</h2>
           {plan === 'note' ? (
             <p>
-              Stripe has the payment. Your plan shows up here as soon as the confirmation lands,
+              The payment is in. Your plan shows up here as soon as the confirmation lands,
               usually within a few seconds — reload to see it.
             </p>
           ) : (

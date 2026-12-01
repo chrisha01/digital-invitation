@@ -136,11 +136,11 @@ export function planCap(value: string | null | undefined): number {
  */
 export const PLAN_PRICES: Record<PlanKey, number> = {
   note: 0,
-  letter: 2400,
-  suite: 7900,
+  letter: 2365,
+  suite: 7869,
 };
 
-/** The currency Stripe is asked for; also the one a paid session must be in. */
+/** The currency Polar is asked for; also the one a paid order must be in. */
 export const PLAN_CURRENCY = 'usd';
 
 /** Position in the plan list. A purchase may only move an account up it. */

@@ -6,7 +6,7 @@
 # the CMD reads the variable.
 #
 # Configuration belongs in Hyperlift → Environment variables (DATABASE_URL,
-# APP_URL, TRUST_PROXY, CRON_SECRET, RESEND_API_KEY, EMAIL_FROM, S3_*, STRIPE_*).
+# APP_URL, TRUST_PROXY, CRON_SECRET, RESEND_API_KEY, EMAIL_FROM, S3_*, POLAR_*).
 # No .env is baked into the image — .dockerignore keeps it out.
 #
 # Migrations are not run here: the final image only holds the built server. Run

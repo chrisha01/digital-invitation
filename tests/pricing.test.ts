@@ -74,7 +74,7 @@ describe('the published price list', () => {
   it('publishes three tiers, in dollars, two of them per account', () => {
     expect(PLANS).toHaveLength(3);
     expect(new Set(PLANS.map((plan) => plan.name)).size).toBe(3);
-    expect(PLANS.map((plan) => plan.amount)).toEqual(['$0', '$24', '$79']);
+    expect(PLANS.map((plan) => plan.amount)).toEqual(['$0', '$23.65', '$78.69']);
     expect(PLANS.filter((plan) => plan.cadence === 'per account')).toHaveLength(2);
     for (const plan of PLANS) {
       expect(plan.blurb).not.toBe('');
@@ -174,7 +174,7 @@ describe('the published price list', () => {
 
   it('says what is charged, how often, and that nothing renews', () => {
     expect(section).toMatch(/caps how many invitations/i);
-    expect(section).toMatch(/Stripe Checkout/);
+    expect(section).toMatch(/Polar Checkout/);
     expect(section).toMatch(/paid once/i);
     expect(section).toMatch(/no subscription/i);
     expect(section).toMatch(/nothing renews/i);
@@ -247,10 +247,15 @@ describe('the plan gate', () => {
   });
 
   it('keeps an idempotent receipt for every payment', () => {
-    const migration = read('/db/migrations/0005_purchases.sql');
-    expect(migration).toMatch(/session_id\s+text not null unique/i);
-    expect(migration).toMatch(/user_id\s+text not null references users\(id\)/i);
-    expect(migration).toMatch(/amount\s+integer not null check \(amount > 0\)/i);
+    const created = read('/db/migrations/0005_purchases.sql');
+    expect(created).toMatch(/session_id\s+text not null unique/i);
+    expect(created).toMatch(/user_id\s+text not null references users\(id\)/i);
+    expect(created).toMatch(/amount\s+integer not null check \(amount > 0\)/i);
+
+    // The key is now named for the provider's transaction id, not for Stripe.
+    const renamed = read('/db/migrations/0006_purchases_external_id.sql');
+    expect(renamed).toMatch(/rename column session_id to external_id/i);
+    expect(renamed).toMatch(/set default 'polar'/i);
   });
 
   it('shows the plan and the count on the account page', () => {
@@ -266,36 +271,38 @@ describe('the plan gate', () => {
     expect(account).toMatch(/forgetUser\(/);
   });
 
-  it('charges its own price and only sells a higher plan', () => {
+  it('sells a configured product and only a higher plan', () => {
     const checkout = read('/app/api/checkout/route.ts');
-    // The amount comes from the price table, never from the request body.
-    expect(checkout).toMatch(/PLAN_PRICES\[plan\]/);
+    // The plan picks a product; the amount is the product's own price at Polar,
+    // never a number from the request body.
+    expect(checkout).toMatch(/productIdForPlan\(plan\)/);
     expect(checkout).toMatch(/paidPlansAbove\(user\.plan\)/);
     expect(checkout).not.toMatch(/body\?\.(amount|price)/);
   });
 
-  it('sends the buyer back with the session id to confirm', () => {
+  it('sends the buyer back with the checkout id to confirm', () => {
     const checkout = read('/app/api/checkout/route.ts');
-    expect(checkout).toMatch(/session_id=\{CHECKOUT_SESSION_ID\}/);
-    // Form encoding would ship %7B/%7D and Stripe substitutes nothing.
-    expect(checkout).toMatch(/replace\('%7BCHECKOUT_SESSION_ID%7D', '\{CHECKOUT_SESSION_ID\}'\)/);
+    expect(checkout).toMatch(/checkout_id=\{CHECKOUT_ID\}/);
+    // The body is JSON, so the placeholder reaches Polar literally, and the
+    // order carries the account and the plan the webhook needs.
+    expect(checkout).toMatch(/metadata: \{ user_id: user\.id, plan \}/);
   });
 
-  it('verifies the stripe signature before it parses a webhook', () => {
-    const webhook = read('/app/api/stripe/webhook/route.ts');
-    const verifyAt = webhook.indexOf('verifyStripeSignature');
+  it('verifies the polar signature before it parses a webhook', () => {
+    const webhook = read('/app/api/polar/webhook/route.ts');
+    const verifyAt = webhook.indexOf('verifyPolarSignature');
     const parseAt = webhook.indexOf('JSON.parse');
     expect(verifyAt, 'the webhook never verifies its signature').toBeGreaterThan(-1);
     expect(verifyAt).toBeLessThan(parseAt);
-    expect(webhook).toMatch(/STRIPE_WEBHOOK_SECRET/);
+    expect(webhook).toMatch(/polarWebhookSecret/);
   });
 
-  it('lets only a verified stripe payment raise a plan', () => {
-    // Both paths record a session Stripe confirms: the webhook verifies its
-    // signature, the return page fetches the session with the secret key.
+  it('lets only a verified polar payment raise a plan', () => {
+    // Both paths record an order Polar confirms: the webhook verifies its
+    // signature, the return page fetches the checkout with the access token.
     const recorders = serverFiles().filter((path) => /await recordPurchase\(/.test(read(path)));
     expect(recorders, 'a plan may only change on a recorded payment').toEqual([
-      '/app/api/stripe/webhook/route.ts',
+      '/app/api/polar/webhook/route.ts',
       '/lib/checkout-return.ts',
     ]);
 

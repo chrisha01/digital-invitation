@@ -678,7 +678,7 @@ export default async function HomePage({
           ))}
         </div>
         <p className="pricing-note muted small">
-          When available, paid plans are paid once through Stripe Checkout. Nothing renews.
+          When available, paid plans are paid once through Polar Checkout. Nothing renews.
         </p>
       </section>
 

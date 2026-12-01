@@ -22,16 +22,19 @@
     "db:import-users": "node --env-file-if-exists=.env scripts/db-import-users.mjs",
     "db:sweep-images": "node --env-file-if-exists=.env scripts/db-sweep-images.mjs",
     "db:shrink-images": "node --env-file-if-exists=.env scripts/db-shrink-images.mjs",
-    "scheduler": "node --env-file-if-exists=.env scripts/scheduler.mjs"
+    "scheduler": "node --env-file-if-exists=.env scripts/scheduler.mjs",
+    "deploy": "node scripts/deploy.cjs"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1168.0",
+    "@neondatabase/serverless": "^1.2.2",
     "jsqr": "^1.4.0",
     "next": "^15.0.0",
     "pg": "^8.23.1",
     "qrcode": "^1.5.4",
     "react": "^19.0.0",
-    "react-dom": "^19.0.0"
+    "react-dom": "^19.0.0",
+    "ws": "^8.23.1"
   },
   "devDependencies": {
     "@eslint/eslintrc": "^3.3.7",
@@ -40,6 +43,7 @@
     "@types/qrcode": "^1.5.6",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
+    "@types/ws": "^8.18.2",
     "eslint": "^9.39.5",
     "eslint-config-next": "^15.5.29",
     "typescript": "^5.6.0",

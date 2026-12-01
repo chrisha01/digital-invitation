@@ -36,7 +36,7 @@ build context, so no secret is ever baked into a layer.
 
 - `withgatherly.com` is on Spaceship's nameservers, and you can edit DNS.
 - A Neon connection string (`DATABASE_URL`). Use the **pooled** one.
-- A verified Resend domain and key, an S3/R2 bucket, and Stripe keys if you sell plans.
+- A verified Resend domain and key, an S3/R2 bucket, and Polar keys if you sell plans.
 - Nothing is listening on 80/443 on the VM.
 
 ## 1. Point DNS at the VM
@@ -94,8 +94,9 @@ EMAIL_FROM=Gatherly <hello@withgatherly.com>
 ```
 
 Add when you use them: `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`,
-`S3_PUBLIC_BASE_URL`, `S3_ENDPOINT`, `S3_REGION`; `STRIPE_SECRET_KEY`,
-`STRIPE_WEBHOOK_SECRET`; `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`,
+`S3_PUBLIC_BASE_URL`, `S3_ENDPOINT`, `S3_REGION`; `POLAR_ACCESS_TOKEN`,
+`POLAR_WEBHOOK_SECRET`, `POLAR_PRODUCT_LETTER`, `POLAR_PRODUCT_SUITE`;
+`TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`,
 `TWILIO_FROM_NUMBER`. Do not set `NODE_ENV` here — the units do.
 
 `TRUST_PROXY=1` is not optional: nginx is one hop, and without it rate limiting
@@ -159,8 +160,9 @@ Then in a browser: sign in, create an invitation, open its guest page, and send
 one email to your own address — that last one exercises `EMAIL_FROM` and the
 verified sender. Watch `journalctl -u gatherly-app -f` while you do it.
 
-Stripe: point the dashboard endpoint at `https://withgatherly.com/api/stripe/webhook`
-(`checkout.session.completed`) and put the signing secret in `.env`.
+Polar: add a webhook endpoint pointing at `https://withgatherly.com/api/polar/webhook`
+(`order.paid`) in Settings → Webhooks, and put the endpoint's signing secret in
+`.env` as `POLAR_WEBHOOK_SECRET`.
 
 ## Updating
 

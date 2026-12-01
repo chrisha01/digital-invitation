@@ -18,7 +18,7 @@ User=gatherly
 Group=gatherly
 WorkingDirectory=/srv/gatherly
 
-# DATABASE_URL, APP_URL, RESEND_API_KEY, S3_*, STRIPE_* and CRON_SECRET come
+# DATABASE_URL, APP_URL, RESEND_API_KEY, S3_*, POLAR_* and CRON_SECRET come
 # from here. The scheduler reads the same file. Keep it mode 0600 and owned by
 # the service user.
 EnvironmentFile=/srv/gatherly/.env

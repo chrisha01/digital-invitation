@@ -1,7 +1,7 @@
 import { createHmac } from 'node:crypto';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 
-import { POST as webhook } from '@/app/api/stripe/webhook/route';
+import { POST as webhook } from '@/app/api/polar/webhook/route';
 import { getPool } from '@/lib/db';
 import { PLAN_PRICES, type PlanKey } from '@/lib/plan-caps';
 import { recordPurchase } from '@/lib/purchases';
@@ -9,7 +9,7 @@ import { recordPurchase } from '@/lib/purchases';
 /**
  * The checkout's money path, against a real Postgres: a payment is recorded
  * once, the plan only ever rises, and the public webhook changes nothing
- * without Stripe's signature.
+ * without Polar's signature.
  */
 
 const connection = process.env.DATABASE_URL?.trim() ?? '';
@@ -27,6 +27,10 @@ if (!database.endsWith('_test')) {
       'Set DATABASE_URL to a database whose name ends in _test, apply db/migrations, and run again.',
   );
 }
+
+// The webhook reads which plan a product sells from the environment.
+process.env.POLAR_PRODUCT_LETTER = 'prod_letter_db_test';
+process.env.POLAR_PRODUCT_SUITE = 'prod_suite_db_test';
 
 let counter = 0;
 
@@ -57,8 +61,8 @@ async function receipts(userId: string): Promise<number> {
   return rows[0].total;
 }
 
-const purchase = (userId: string, sessionId: string, plan: PlanKey) => ({
-  sessionId,
+const purchase = (userId: string, transactionId: string, plan: PlanKey) => ({
+  transactionId,
   userId,
   plan,
   amount: PLAN_PRICES[plan],
@@ -79,13 +83,13 @@ describe('recording a payment', () => {
   it('raises the plan and keeps a receipt', async () => {
     const userId = await makeUser('note');
 
-    expect(await recordPurchase(purchase(userId, 'cs_buy_1', 'letter'))).toBe('upgraded');
+    expect(await recordPurchase(purchase(userId, 'ord_buy_1', 'letter'))).toBe('upgraded');
     expect(await planOf(userId)).toBe('letter');
     expect(await receipts(userId)).toBe(1);
 
     // A store write drops the cached per-owner lists; the account page reads the
     // plan from the users row, so the next request already sees it.
-    const again = await recordPurchase(purchase(userId, 'cs_buy_1', 'letter'));
+    const again = await recordPurchase(purchase(userId, 'ord_buy_1', 'letter'));
     expect(again).toBe('duplicate');
     expect(await receipts(userId)).toBe(1);
     expect(await planOf(userId)).toBe('letter');
@@ -94,7 +98,7 @@ describe('recording a payment', () => {
   it('never lowers a plan that is already larger', async () => {
     const userId = await makeUser('suite');
 
-    expect(await recordPurchase(purchase(userId, 'cs_buy_2', 'letter'))).toBe('recorded');
+    expect(await recordPurchase(purchase(userId, 'ord_buy_2', 'letter'))).toBe('recorded');
     expect(await planOf(userId)).toBe('suite');
     // The payment still has a receipt, even though it changed nothing.
     expect(await receipts(userId)).toBe(1);
@@ -103,97 +107,107 @@ describe('recording a payment', () => {
   it('keeps no receipt for an account that does not exist', async () => {
     const userId = 'user_buytest_missing';
 
-    expect(await recordPurchase(purchase(userId, 'cs_buy_3', 'letter'))).toBe('unknown-user');
+    expect(await recordPurchase(purchase(userId, 'ord_buy_3', 'letter'))).toBe('unknown-user');
     expect(await receipts(userId)).toBe(0);
   });
 });
 
-describe("stripe's webhook", () => {
-  const secret = 'whsec_db_test';
+describe("polar's webhook", () => {
+  const secret = `polar_whs_${Buffer.from('db-test-signing-key').toString('base64')}`;
+  const key = Buffer.from('db-test-signing-key');
 
-  function body(userId: string, sessionId: string, overrides: Record<string, unknown> = {}) {
+  function body(userId: string, orderId: string, overrides: Record<string, unknown> = {}) {
     return JSON.stringify({
-      type: 'checkout.session.completed',
+      type: 'order.paid',
       data: {
-        object: {
-          id: sessionId,
-          payment_status: 'paid',
-          amount_total: PLAN_PRICES.suite,
-          currency: 'usd',
-          client_reference_id: userId,
-          metadata: { user_id: userId, plan: 'suite' },
-          ...overrides,
-        },
+        id: orderId,
+        status: 'paid',
+        paid: true,
+        amount: PLAN_PRICES.suite,
+        currency: 'usd',
+        product_id: process.env.POLAR_PRODUCT_SUITE,
+        external_customer_id: userId,
+        metadata: { user_id: userId, plan: 'suite' },
+        customer: { external_id: userId, email: 'buyer@example.invalid' },
+        ...overrides,
       },
     });
   }
 
-  function signed(payload: string, at = Math.floor(Date.now() / 1000)) {
-    const signature = createHmac('sha256', secret).update(`${at}.${payload}`).digest('hex');
-    return `t=${at},v1=${signature}`;
+  function signature(payload: string, at = Math.floor(Date.now() / 1000), id = 'msg_1') {
+    const hmac = createHmac('sha256', key).update(`${id}.${at}.${payload}`).digest('base64');
+    return `v1,${hmac}`;
   }
 
-  function call(payload: string, signature?: string) {
+  function signedHeaders(payload: string, overrides: Record<string, string> = {}) {
+    const at = Math.floor(Date.now() / 1000);
+    return {
+      'content-type': 'application/json',
+      'webhook-id': 'msg_1',
+      'webhook-timestamp': String(at),
+      'webhook-signature': signature(payload, at),
+      ...overrides,
+    };
+  }
+
+  function call(payload: string, headers: Record<string, string>) {
     return webhook(
-      new Request('http://localhost/api/stripe/webhook', {
+      new Request('http://localhost/api/polar/webhook', {
         method: 'POST',
-        headers: {
-          'content-type': 'application/json',
-          ...(signature ? { 'stripe-signature': signature } : {}),
-        },
+        headers,
         body: payload,
       }),
     );
   }
 
-  it('upgrades on a signed, paid session and nothing else', async () => {
-    process.env.STRIPE_WEBHOOK_SECRET = secret;
+  it('upgrades on a signed, paid order and nothing else', async () => {
+    process.env.POLAR_WEBHOOK_SECRET = secret;
     const userId = await makeUser('note');
-    const payload = body(userId, 'cs_buy_hook_1');
+    const payload = body(userId, 'ord_hook_1');
 
-    const unsigned = await call(payload);
+    const unsigned = await call(payload, { 'content-type': 'application/json' });
     expect(unsigned.status).toBe(400);
     expect(await planOf(userId)).toBe('note');
 
-    const signature = signed(payload);
+    const headers = signedHeaders(payload);
     // An edited body no longer matches the signature it arrived with.
-    const tampered = await call(payload.replace('"paid"', '"unpaid"'), signature);
+    const tampered = await call(payload.replace('"paid":true', '"paid":false'), headers);
     expect(tampered.status).toBe(400);
     expect(await planOf(userId)).toBe('note');
 
     // Correctly signed but unpaid: acknowledged, and nothing is applied.
-    const unpaid = body(userId, 'cs_buy_hook_unpaid', { payment_status: 'unpaid' });
-    const unpaidResponse = await call(unpaid, signed(unpaid));
+    const unpaid = body(userId, 'ord_hook_unpaid', { status: 'pending', paid: false });
+    const unpaidResponse = await call(unpaid, signedHeaders(unpaid));
     expect(unpaidResponse.status).toBe(200);
     expect((await unpaidResponse.json()).applied).toBe(false);
     expect(await planOf(userId)).toBe('note');
 
-    const accepted = await call(payload, signature);
+    const accepted = await call(payload, headers);
     expect(accepted.status).toBe(200);
     expect((await accepted.json()).outcome).toBe('upgraded');
     expect(await planOf(userId)).toBe('suite');
   });
 
   it('acknowledges a delivery for another event without touching a plan', async () => {
-    process.env.STRIPE_WEBHOOK_SECRET = secret;
+    process.env.POLAR_WEBHOOK_SECRET = secret;
     const userId = await makeUser('note');
     const payload = JSON.stringify({
-      type: 'customer.created',
-      data: { object: { id: 'cus_1' } },
+      type: 'order.created',
+      data: { id: 'ord_pending_1', status: 'pending', paid: false },
     });
 
-    const response = await call(payload, signed(payload));
+    const response = await call(payload, signedHeaders(payload));
     expect(response.status).toBe(200);
     expect((await response.json()).applied).toBe(false);
     expect(await planOf(userId)).toBe('note');
   });
 
   it('refuses every delivery when the endpoint has no secret', async () => {
-    delete process.env.STRIPE_WEBHOOK_SECRET;
+    delete process.env.POLAR_WEBHOOK_SECRET;
     const userId = await makeUser('note');
-    const payload = body(userId, 'cs_buy_hook_2');
+    const payload = body(userId, 'ord_hook_2');
 
-    const response = await call(payload, signed(payload));
+    const response = await call(payload, signedHeaders(payload));
     expect(response.status).toBe(503);
     expect(await planOf(userId)).toBe('note');
   });

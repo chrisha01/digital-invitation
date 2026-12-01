@@ -200,22 +200,27 @@ Note is free with one invitation, up to 5 guests and 5 designs. Letter ($24) hol
 with up to 80 guests each, and Suite ($79) holds 10 with no guest limit; both open the full design
 catalogue and the seating plan. Texting also starts on Letter: Note has none, and the paid plans carry a
 monthly allowance of successful guest texts (100 on Letter, 500 on Suite) that the texts route and the
-due-reminder sender both enforce. Letter and Suite are bought once from `/app/account` through Stripe Checkout: the server
-prices the session from `lib/plan-caps.ts`, so the browser only names a plan and cannot set an
-amount. The plan rises when Stripe calls the webhook, not when the
-buyer returns, so a closed tab after paying still upgrades the account.
+due-reminder sender both enforce. Letter and Suite are bought once from `/app/account` through Polar Checkout: the browser only
+names a plan, the server maps it to the Polar product that sells it (`POLAR_PRODUCT_LETTER`,
+`POLAR_PRODUCT_SUITE`), and the amount is checked against `PLAN_PRICES` on the way back, so a
+repriced product cannot quietly change what a plan costs. The plan rises when Polar calls the
+webhook, not when the buyer returns, so a closed tab after paying still upgrades the account.
 
 ```bash
-STRIPE_SECRET_KEY=sk_…            # Dashboard → Developers → API keys
-STRIPE_WEBHOOK_SECRET=whsec_…     # the endpoint below, or `stripe listen`
+POLAR_ACCESS_TOKEN=polar_oat_…    # Settings → General → Organization access tokens
+POLAR_WEBHOOK_SECRET=…            # the endpoint below, in Settings → Webhooks
+POLAR_PRODUCT_LETTER=…            # the product that sells the Letter plan
+POLAR_PRODUCT_SUITE=…             # the product that sells the Suite plan
+POLAR_SERVER=sandbox              # optional: use sandbox-api.polar.sh instead
 APP_URL=https://gatherly.example  # return URLs; falls back to the request's origin
 ```
 
-Point a Stripe endpoint at `POST /api/stripe/webhook` and subscribe it to `checkout.session.completed`.
-Locally, `stripe listen --forward-to localhost:3210/api/stripe/webhook` prints the `whsec_…` to put in
-`.env`. Only a signature-checked delivery can raise a plan, the amount must equal `PLAN_PRICES`, and
-each session is recorded once in `purchases` (created by `npm run db:migrate`), so a retried delivery
-cannot upgrade twice and a late one cannot undo a larger plan. With the two variables unset,
+Add a webhook endpoint in Settings → Webhooks pointing at `POST /api/polar/webhook`, subscribed to
+`order.paid` (plus `order.refunded` if you ever want refunds to reach the app). Each product is a
+one-time purchase whose amount must equal `PLAN_PRICES`, and every order is recorded once in
+`purchases` by its Polar order id (created by `npm run db:migrate`), so a retried delivery cannot
+upgrade twice and a late one cannot undo a larger plan. A delivery is only acted on when its
+Standard Webhooks signature checks out against `POLAR_WEBHOOK_SECRET`. With those variables unset,
 `/app/account` says checkout is not switched on and `POST /api/checkout` answers 503;
 `npm run db:plan -- <email> <plan>` still grants a plan by hand.
 

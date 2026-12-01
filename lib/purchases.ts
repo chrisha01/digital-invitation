@@ -8,7 +8,7 @@ import { planRank } from './plan-caps';
  *
  * - `upgraded`  — first delivery of a payment that raised the plan
  * - `recorded`  — first delivery of a payment the account already covers
- * - `duplicate` — Stripe retried a session that is already in `purchases`
+ * - `duplicate` — Polar retried an order that is already in `purchases`
  * - `unknown-user` — the account is gone, so no receipt is kept
  */
 export type PurchaseOutcome = 'upgraded' | 'recorded' | 'duplicate' | 'unknown-user';
@@ -17,8 +17,8 @@ export type PurchaseOutcome = 'upgraded' | 'recorded' | 'duplicate' | 'unknown-u
  * Writes the payment and raises the account's plan in one transaction.
  *
  * The account is read and locked first: a delivery for an account that no
- * longer exists must not leave a receipt pointing at nothing. The session id is
- * unique, so a retried delivery is answered with `duplicate` instead of
+ * longer exists must not leave a receipt pointing at nothing. The transaction
+ * id is unique, so a retried delivery is answered with `duplicate` instead of
  * upgrading twice, and the plan only moves up, so a late delivery can never
  * undo a larger plan bought since.
  */
@@ -37,17 +37,17 @@ export async function recordPurchase(purchase: PaidCheckout): Promise<PurchaseOu
     }
 
     const inserted = await client.query(
-      `insert into purchases (id, user_id, plan, amount, currency, provider, session_id)
-       values ($1, $2, $3, $4, $5, 'stripe', $6)
-       on conflict (session_id) do nothing
+      `insert into purchases (id, user_id, plan, amount, currency, provider, external_id)
+       values ($1, $2, $3, $4, $5, 'polar', $6)
+       on conflict (external_id) do nothing
        returning id`,
       [
-        `pur_${purchase.sessionId}`,
+        `pur_${purchase.transactionId}`,
         purchase.userId,
         purchase.plan,
         purchase.amount,
         purchase.currency,
-        purchase.sessionId,
+        purchase.transactionId,
       ],
     );
     if (!inserted.rowCount) {

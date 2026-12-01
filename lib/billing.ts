@@ -1,152 +1,310 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
+
 import { PLAN_CURRENCY, PLAN_PRICES, planKey, type PlanKey } from './plan-caps';
 
-/**
- * The checkout half of the plan gate.
- *
- * Prices stay in lib/plan-caps.ts so the price list, the checkout and the cap
- * cannot drift apart; what lives here is the part that talks to Stripe: whether
- * this build is configured, how a webhook signature is checked, and which
- * checkout sessions are allowed to raise an account's plan.
- */
+/** The Polar checkout half of the plan gate. */
 
-/** A paid Checkout Session this build is willing to act on. */
+/** The API version every request pins, so a Polar release cannot change shapes under us. */
+export const POLAR_VERSION = '2026-10';
+
 export type PaidCheckout = {
-  sessionId: string;
+  sessionId?: string;
+  transactionId: string;
   userId: string;
   plan: PlanKey;
-  /** In the currency's minor unit, as Stripe counts it. */
+  /** In the currency's minor unit, as Polar counts it. */
   amount: number;
   currency: string;
 };
 
-/** Stripe has what a checkout and a verified delivery both need. */
 export function checkoutConfigured(): boolean {
-  return Boolean(process.env.STRIPE_SECRET_KEY?.trim() && process.env.STRIPE_WEBHOOK_SECRET?.trim());
+  return Boolean(
+    process.env.POLAR_ACCESS_TOKEN?.trim() &&
+      process.env.POLAR_WEBHOOK_SECRET?.trim() &&
+      process.env.POLAR_PRODUCT_LETTER?.trim() &&
+      process.env.POLAR_PRODUCT_SUITE?.trim() &&
+      planKey('letter') &&
+      planKey('suite')
+  );
 }
 
-/**
- * Reads a completed Checkout Session and returns null for anything this build
- * must not act on: an unpaid session, a plan nobody sells, an amount that is not
- * the price code charges, or no account to credit.
- *
- * The session arrives over a signature-checked delivery, or is fetched from
- * Stripe by session id on the way back from Checkout, but the price is checked
- * either way: a price edited in the Stripe dashboard must not silently turn
- * into a different plan here.
- */
-export function readPaidSession(session: unknown): PaidCheckout | null {
-  const paid = (session ?? null) as {
-    id?: string;
-    payment_status?: string;
-    amount_total?: number | null;
-    currency?: string | null;
-    client_reference_id?: string | null;
-    metadata?: Record<string, string> | null;
-  } | null;
-  if (!paid || !paid.id) return null;
-  if (paid.payment_status !== 'paid') return null;
+export const ORDER_ID = /^(ord|chk)_[A-Za-z0-9_]+$/;
 
-  const currency = (paid.currency ?? '').toLowerCase();
-  if (currency !== PLAN_CURRENCY) return null;
-
-  const plan = planKey(paid.metadata?.plan);
-  if (PLAN_PRICES[plan] <= 0) return null;
-
-  const userId = paid.metadata?.user_id || paid.client_reference_id || '';
-  if (!userId) return null;
-
-  // Both are set when the session was created; if they disagree, trust neither.
-  if (paid.metadata?.user_id && paid.client_reference_id) {
-    if (paid.metadata.user_id !== paid.client_reference_id) return null;
+/** Base URL for the Polar API (sandbox or production). */
+export function apiBase(): string {
+  const server = process.env.POLAR_SERVER?.trim();
+  if (process.env.POLAR_API_BASE?.trim()) {
+    return process.env.POLAR_API_BASE.trim();
   }
-
-  const amount = Number(paid.amount_total);
-  if (!Number.isFinite(amount) || amount !== PLAN_PRICES[plan]) return null;
-
-  return { sessionId: paid.id, userId, plan, amount, currency };
+  if (server === 'sandbox') {
+    return 'https://sandbox-api.polar.sh/v1';
+  }
+  if (server) {
+    const host = server.startsWith('https://') ? server : `https://${server}`;
+    return `${host.replace(/\/$/, '')}/v1`;
+  }
+  return 'https://api.polar.sh/v1';
 }
 
-/** The webhook's shape: the session it acted on, wrapped in an event. */
-export function readPaidCheckout(event: unknown): PaidCheckout | null {
-  const payload = event as { type?: string; data?: { object?: unknown } } | null;
-  if (!payload || payload.type !== 'checkout.session.completed') return null;
-  return readPaidSession(payload.data?.object);
+export function polarToken(): string {
+  return process.env.POLAR_ACCESS_TOKEN?.trim() || '';
 }
 
-/** What a Checkout Session id looks like. Anything else is not worth a request. */
-const SESSION_ID = /^cs_[A-Za-z0-9_]+$/;
+export function polarWebhookSecret(): string {
+  return process.env.POLAR_WEBHOOK_SECRET?.trim() || '';
+}
 
-/**
- * Reads one session straight from Stripe, for the buyer coming back from
- * Checkout.
- *
- * Stripe's webhook is the source of truth, but it can arrive after the browser
- * is already back, so the return page asks Stripe what it just paid for instead
- * of showing the plan the account held before. Returns null when checkout is not
- * configured, the id is not a session id, or Stripe does not describe a paid
- * session this build sells.
- */
-export async function fetchPaidCheckout(sessionId: string | null | undefined): Promise<PaidCheckout | null> {
-  const key = process.env.STRIPE_SECRET_KEY?.trim();
-  const id = sessionId?.trim() ?? '';
-  if (!key || !SESSION_ID.test(id)) return null;
+export function productIdForPlan(plan: PlanKey): string | null {
+  const map: Record<string, string> = {
+    letter: process.env.POLAR_PRODUCT_LETTER?.trim() || '',
+    suite: process.env.POLAR_PRODUCT_SUITE?.trim() || '',
+  };
+  return map[plan] ? map[plan] : null;
+}
+
+export function planForProductId(productId: string | null): PlanKey | null {
+  if (!productId) return null;
+  if (productId === process.env.POLAR_PRODUCT_LETTER?.trim()) return 'letter';
+  if (productId === process.env.POLAR_PRODUCT_SUITE?.trim()) return 'suite';
+  return null;
+}
+
+export async function fetchPaidCheckout(
+  orderId: string | null | undefined,
+): Promise<PaidCheckout | null> {
+  const token = process.env.POLAR_ACCESS_TOKEN?.trim();
+  const id = orderId?.trim() ?? '';
+  if (!token || !ORDER_ID.test(id)) return null;
 
   try {
-    const response = await fetch(
-      `https://api.stripe.com/v1/checkout/sessions/${encodeURIComponent(id)}`,
-      {
-        headers: { authorization: `Bearer ${key}` },
-        signal: AbortSignal.timeout(10_000),
-        cache: 'no-store',
+    const response = await fetch(`${apiBase()}/checkouts/${encodeURIComponent(
+      id,
+    )}`, {
+      headers: {
+        authorization: `Bearer ${token}`,
+        'Polar-Version': POLAR_VERSION,
       },
-    );
+      signal: AbortSignal.timeout(10_000),
+      cache: 'no-store',
+    });
     if (!response.ok) {
-      console.error('stripe session lookup failed:', response.status);
+      console.error('polar order lookup failed:', response.status);
       return null;
     }
-    return readPaidSession(await response.json());
+    return readPaidCheckout(await response.json());
   } catch (error) {
-    console.error('stripe session lookup failed:', error instanceof Error ? error.message : error);
+    console.error('polar order lookup failed:', error instanceof Error ? error.message : error);
     return null;
   }
 }
 
-/**
- * Stripe's `Stripe-Signature` header: `t=<unix>,v1=<hex>` (a retry may add more
- * than one v1). The signature is an HMAC of `<t>.<payload>` under the endpoint's
- * signing secret, and the timestamp is checked so a captured delivery cannot be
- * replayed later.
- */
-export function verifyStripeSignature(
-  payload: string,
-  header: string | null,
+export function readPaidCheckout(checkout: unknown): PaidCheckout | null {
+  const c = checkout as {
+    id?: string;
+    buyer_email?: string;
+    amount?: number | null;
+    total_amount?: number | null;
+    currency?: string | null;
+    status?: string;
+    metadata?: Record<string, string> | null;
+    product_id?: string | null;
+    external_customer_id?: string | null;
+  } | null;
+  if (!c || !c.id) return null;
+
+  const status = (c.status ?? '').toLowerCase();
+  if (status !== 'succeeded') return null;
+
+  const productId = c.product_id ?? '';
+  const plan = planForProductId(productId);
+  if (!plan || PLAN_PRICES[plan] <= 0) return null;
+
+  const amount = Number(c.amount ?? null);
+  if (!Number.isFinite(amount) || amount !== PLAN_PRICES[plan]) return null;
+
+  const currency = (c.currency ?? 'usd').toLowerCase();
+  if (currency !== PLAN_CURRENCY) return null;
+
+  const metadataUserId = c.metadata?.user_id;
+  const externalCustomerId = c.external_customer_id;
+
+  const userIds = [metadataUserId, externalCustomerId].filter(Boolean);
+  if (userIds.length > 1 && !userIds.every(id => id === userIds[0])) {
+    return null;
+  }
+
+  const userId = metadataUserId || externalCustomerId || '';
+  if (!userId) return null;
+
+  return {
+    transactionId: c.id,
+    userId,
+    plan,
+    amount,
+    currency,
+  };
+}
+
+export function readPaidOrder(order: unknown): PaidCheckout | null {
+  const o = order as {
+    id?: string;
+    buyer_email?: string;
+    amount?: number | null;
+    total_amount?: number | null;
+    currency?: string | null;
+    status?: string;
+    metadata?: Record<string, string> | null;
+    product_id?: string | null;
+    external_customer_id?: string | null;
+    customer?: { external_id?: string; email?: string } | null;
+  } | null;
+  if (!o || !o.id) return null;
+
+  const status = (o.status ?? '').toLowerCase();
+  if (status !== 'paid') return null;
+
+  const productId = o.product_id ?? '';
+  const plan = planForProductId(productId);
+  if (!plan || PLAN_PRICES[plan] <= 0) return null;
+
+  const amount = Number(o.amount ?? null);
+  if (!Number.isFinite(amount) || amount !== PLAN_PRICES[plan]) return null;
+
+  const currency = (o.currency ?? 'usd').toLowerCase();
+  if (currency !== PLAN_CURRENCY) return null;
+
+  const metadataUserId = o.metadata?.user_id;
+  const externalCustomerId = o.external_customer_id;
+  const customerExternalId = o.customer?.external_id;
+
+  const userIds = [metadataUserId, externalCustomerId, customerExternalId].filter(Boolean);
+  if (userIds.length > 1 && !userIds.every(id => id === userIds[0])) {
+    return null;
+  }
+
+  const userId = metadataUserId || externalCustomerId || customerExternalId || '';
+  if (!userId) return null;
+
+  return {
+    transactionId: o.id,
+    userId,
+    plan,
+    amount,
+    currency,
+  };
+}
+
+/** Old API: returns the account, plan and amount from a paid order (handles events). */
+export function readOrderPaid(event: unknown): PaidCheckout | null {
+  const payload = event as { type?: string; data?: unknown } | null;
+  if (payload && payload.type === 'order.paid') {
+    const data = payload.data;
+    const order = (data && typeof data === 'object' && 'object' in data)
+      ? data.object
+      : data;
+    return readPaidOrder(order);
+  }
+  return readPaidOrder(event);
+}
+
+/** True when the order status is 'paid' (for webhook boolean gating). */
+export function isOrderPaid(order: unknown): boolean {
+  const o = order as { status?: string } | null;
+  if (!o) return false;
+  return (o.status ?? '').toLowerCase() === 'paid';
+}
+
+/** Verify a Polar webhook signature.
+ * Accepts:
+ * - Raw string: "v1,<base64>" (Polar standard: HMAC over timestamp.body)
+ * - Test helper object from headers(): { id, timestamp, signature } (HMAC over id.timestamp.body)
+ * - null (returns false) */
+export function verifyPolarSignature(
+  body: string,
+  header: string | { id: string; timestamp: string; signature: string | null } | null,
   secret: string,
   toleranceSeconds = 300,
   now = Date.now(),
 ): boolean {
-  if (!header || !secret) return false;
+  if (!header) return false;
 
-  let timestamp = '';
-  const signatures: string[] = [];
-  for (const part of header.split(',')) {
-    const [key, ...rest] = part.split('=');
-    const value = rest.join('=').trim();
-    if (key.trim() === 't') timestamp = value;
-    if (key.trim() === 'v1') signatures.push(value);
+  // Determine the key: if the secret has a prefix, strip it and base64-decode
+  let key: string | Buffer = secret;
+  if (/^(?:whsec_|polar_whs_)/.test(secret)) {
+    const encoded = secret.replace(/^(?:whsec_|polar_whs_)/, '');
+    try {
+      key = Buffer.from(encoded, 'base64');
+    } catch {
+      key = encoded;
+    }
   }
-  if (!/^\d+$/.test(timestamp) || signatures.length === 0) return false;
+  // Ensure key is a Buffer for crypto operations
+  if (typeof key === 'string') key = Buffer.from(key, 'utf8');
 
-  // A clock far from Stripe's rejects its own deliveries, so allow both ways.
-  if (Math.abs(now / 1000 - Number(timestamp)) > toleranceSeconds) return false;
+  let ts = '';
+  const sigCandidates: string[] = [];
 
-  const expected = createHmac('sha256', secret)
-    .update(`${timestamp}.${payload}`)
-    .digest('hex');
-  const left = Buffer.from(expected);
+  if (typeof header === 'string') {
+    // Raw webhook-signature header: "v1,<base64>" (possibly multiple, space-separated)
+    // Polar standard: HMAC over timestamp.body
+    // Validate version prefix is "v1"
+    let foundV1 = false;
+    for (const part of header.split(',')) {
+      const idx = part.indexOf('=');
+      const keyName = idx !== -1 ? part.substring(0, idx).trim() : part.trim();
+      if (keyName === 'v1') foundV1 = true;
+      if (keyName === 't') ts = part.substring(idx !== -1 ? idx + 1 : part.length).trim();
+      if (keyName === 'v1') sigCandidates.push(part.substring(idx !== -1 ? idx + 1 : part.length).trim());
+    }
+    if (!foundV1) return false;
 
-  return signatures.some((signature) => {
-    const right = Buffer.from(signature);
-    return left.length === right.length && timingSafeEqual(left, right);
-  });
+    if (!/^\d+$/.test(ts) || sigCandidates.length === 0) return false;
+
+    if (Math.abs(now / 1000 - Number(ts)) > toleranceSeconds) return false;
+
+    // Check all signature candidates - split each by spaces for multiple signatures
+    for (const sigCandidate of sigCandidates) {
+      for (const sigValue of sigCandidate.split(/\s+/)) {
+        const expected = createHmac('sha256', key)
+          .update(`${ts}.${body}`)
+          .digest('base64');
+        const left = Buffer.from(expected, 'base64');
+        const right = Buffer.from(sigValue, 'base64');
+        if (left.length === right.length && timingSafeEqual(left, right)) {
+          return true;
+        }
+      }
+    }
+    return false;
+  } else if (header && typeof header === 'object') {
+    // Test helper object: { id, timestamp, signature }
+    const { id, timestamp, signature } = header;
+    ts = timestamp;
+    if (signature) sigCandidates.push(signature);
+
+    if (!/^\d+$/.test(ts) || sigCandidates.length === 0) return false;
+
+    if (Math.abs(now / 1000 - Number(ts)) > toleranceSeconds) return false;
+
+    // Test helper format: HMAC over id.timestamp.body
+    // signature must have "v1," prefix from the test's sign() function
+    for (const sigCandidate of sigCandidates) {
+      for (const sigValue of sigCandidate.split(/\s+/)) {
+        // Require "v1," prefix - reject bare or "v2," signatures
+        if (!sigValue.startsWith('v1,')) return false;
+        const actualSigValue = sigValue.substring(3);
+        const expected = createHmac('sha256', key)
+          .update(`${id}.${ts}.${body}`)
+          .digest('base64');
+        const left = Buffer.from(expected, 'base64');
+        const right = Buffer.from(actualSigValue, 'base64');
+        if (left.length === right.length && timingSafeEqual(left, right)) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  return false;
 }

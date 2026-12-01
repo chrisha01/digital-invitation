@@ -320,10 +320,10 @@ and closed replies.
 account may hold (1, 3, 10) and how many guests each invitation may hold (5 on Note, 80 on Letter,
 no ceiling on Suite); the create and guest routes enforce both, and `/app/account` shows the plan
 and the count. The seating plan is also gated: Note has no seating route, link or save, which the
-seating pages, the host and app links, and `PUT /api/invitations/:id/seating` all check. Texting is gated the same way: Note has no texts, Letter carries 100 successful texts a calendar month, Suite 500, and the texts route and the due-reminder sender both read `smsAllowed()` and `textAllowance()` before calling the provider, so no second path can bypass the ceiling. Letter and Suite are bought once through Stripe Checkout from `/app/account`: the server
-prices the session from `lib/plan-caps.ts`, and only a signature-checked
-`checkout.session.completed` webhook (`/api/stripe/webhook`) raises a plan, writing a `purchases`
-row keyed by the session so a retried delivery cannot upgrade twice. With Stripe unconfigured the
+seating pages, the host and app links, and `PUT /api/invitations/:id/seating` all check. Texting is gated the same way: Note has no texts, Letter carries 100 successful texts a calendar month, Suite 500, and the texts route and the due-reminder sender both read `smsAllowed()` and `textAllowance()` before calling the provider, so no second path can bypass the ceiling. Letter and Suite are bought once through Polar Checkout from `/app/account`: the plan names the Polar
+product that sells it, the returned order's amount is checked against `lib/plan-caps.ts`, and only a
+signature-checked `order.paid` webhook (`/api/polar/webhook`) raises a plan, writing a `purchases`
+row keyed by the order so a retried delivery cannot upgrade twice. With Polar unconfigured the
 account page says so and `npm run db:plan -- <email> <plan>` grants a plan by hand.
 
 **[spec]** Paid print; audit log of answer changes; editor undo/redo; localisation; a cross-browser
@@ -340,7 +340,7 @@ infrastructure or commercial agreements rather than design work:
 - Bounce, open and delivery-event tracking. Sends go out through a provider (Twilio or a JSON SMS
   gateway; Resend or a JSON email gateway) and the app only records the counts each API call
   returns; invitations still work as plain shared links when no provider is connected.
-- A coin economy and paid print fulfilment. Plans themselves are sold (§7) through Stripe
+- A coin economy and paid print fulfilment. Plans themselves are sold (§7) through Polar
   Checkout; print stays out.
 - AI "magic" artwork and sticker generation, comment walls, and a public event-discovery feed.
 - Real-time collaboration in the editor.
