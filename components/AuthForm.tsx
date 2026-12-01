@@ -2,6 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
+import { authPageHref } from '@/lib/auth-destination';
 
 type Mode = 'signin' | 'signup';
 
@@ -14,7 +15,7 @@ function introCopy(next: string, mode: Mode): { title: string; sub: string } {
     return next.startsWith('/create')
       ? {
           title: 'Start your invitation',
-          sub: 'Make an account and the editor opens on your new card. Nothing is sent until you share it.',
+          sub: 'Make an account to continue with your invitation. Nothing is sent until you share it.',
         }
       : {
           title: 'Make an account',
@@ -66,7 +67,7 @@ export default function AuthForm({ next }: { next: string }) {
       if (!res.ok) {
         setError(data?.error ?? 'That did not work. Please try again.');
       } else {
-        router.replace(next || '/');
+        router.replace(next);
         router.refresh();
       }
     } catch {
@@ -154,7 +155,7 @@ export default function AuthForm({ next }: { next: string }) {
       ) : null}
 
       {mode === 'signin' ? (
-        <a className="muted small auth-forgot" href="/reset">
+        <a className="muted small auth-forgot" href={authPageHref('/reset', next)}>
           Forgot your password?
         </a>
       ) : null}

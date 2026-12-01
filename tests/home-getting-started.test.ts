@@ -2,10 +2,11 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import HomePage from '@/app/page';
 import { currentUser } from '@/lib/auth';
+import { cachedMyInvitations } from '@/lib/my-invitations';
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({}) }));
 vi.mock('@/lib/auth', () => ({ currentUser: vi.fn(async () => null) }));
-vi.mock('@/lib/my-invitations', () => ({ cachedMyInvitations: async () => [] }));
+vi.mock('@/lib/my-invitations', () => ({ cachedMyInvitations: vi.fn(async () => []) }));
 
 const renderHome = async () => renderToStaticMarkup(await HomePage({ searchParams: Promise.resolve({}) }));
 
@@ -15,16 +16,19 @@ describe('getting started from the homepage', () => {
     expect(html).toMatch(/<a[^>]*btn-primary[^>]*href="\/create">Create an invitation<\/a><a[^>]*href="\/sample">Try a sample invitation<\/a>/);
     expect(html).toContain('href="#how">How it works');
     expect(html).not.toContain('Open the app');
-    expect(html).toContain('href="/signin?next=%2Fapp">Sign in');
+    expect(html).toContain('href="/signin">Sign in');
   });
 
-  it('preserves the invitations dashboard for returning hosts', async () => {
+  it('links returning hosts to their dashboard without reading or rendering their invitations', async () => {
     vi.mocked(currentUser).mockResolvedValueOnce({
       id: 'host', email: 'host@example.invalid', name: 'Sample Host', plan: 'note',
       createdAt: '2026-01-01T00:00:00.000Z', sessionVersion: '1',
     });
     const html = await renderHome();
     expect(html).toContain('href="/app">Your invitations');
+    expect(cachedMyInvitations).not.toHaveBeenCalled();
+    expect(html).not.toContain('Your events');
+    expect(html).not.toContain('Shared with you');
     expect(html).toMatch(/<button[^>]*btn-primary[^>]*>Create an invitation<\/button>/);
   });
 

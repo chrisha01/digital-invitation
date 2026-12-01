@@ -3,7 +3,6 @@ import Link from 'next/link';
 import BrandMark from '@/components/BrandMark';
 import Loading from '@/components/Loading';
 import DeleteInvitationButton from '@/components/DeleteInvitationButton';
-import StartInvitation from '@/components/app/StartInvitation';
 import { requireUser } from '@/lib/auth';
 import { cachedMyInvitations } from '@/lib/my-invitations';
 import { formatWhen } from '@/lib/dates';
@@ -35,7 +34,7 @@ async function InvitationList({ userId, email }: { userId: string; email: string
   // and this is where they look for it.
   const saved = await cachedMyInvitations(userId, email);
   const now = Date.now();
-  // Nearest first, then the archive newest-first — same order as the web home.
+  // Nearest first, then the archive newest-first.
   const invitations = [...saved].sort((a, b) => {
     const at = new Date(a.startsAt).getTime() || 0;
     const bt = new Date(b.startsAt).getTime() || 0;
@@ -49,8 +48,8 @@ async function InvitationList({ userId, email }: { userId: string; email: string
     return (
       <div className="m-empty">
         <h2>No invitations yet</h2>
-        <p>Start one from a design and it will appear here, ready to send.</p>
-        <StartInvitation>Start an invitation</StartInvitation>
+        <p>Pick a design or start with a blank card.</p>
+        <Link className="btn btn-primary" href="/app/create">Create your first invitation</Link>
       </div>
     );
   }

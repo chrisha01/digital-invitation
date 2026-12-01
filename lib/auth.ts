@@ -2,6 +2,7 @@ import { createHash, createHmac, randomBytes, scryptSync, timingSafeEqual } from
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { getPool } from './db';
+import { DEFAULT_AUTH_DESTINATION, authPageHref, safeAuthDestination } from './auth-destination';
 import { planKey, type PlanKey } from './plan-caps';
 
 export const SESSION_COOKIE = 'envelope_session';
@@ -279,14 +280,12 @@ export async function currentUser(): Promise<SessionUser | null> {
 
 /**
  * Server pages: anyone signed out is sent to the sign-in page. An optional
- * `next` keeps them on the page they asked for instead of the web home, so the
- * app returns to the app after signing in.
+ * `next` keeps them on the task they asked for instead of the dashboard.
  */
 export async function requireUser(next?: string): Promise<SessionUser> {
   const user = await currentUser();
   if (!user) {
-    const target = next && next.startsWith('/') && !next.startsWith('//') ? next : undefined;
-    redirect(target ? `/signin?next=${encodeURIComponent(target)}` : '/signin');
+    redirect(authPageHref('/signin', safeAuthDestination(next) ?? DEFAULT_AUTH_DESTINATION));
   }
   return user;
 }

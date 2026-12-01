@@ -4,6 +4,7 @@ import { redirect } from 'next/navigation';
 import AuthForm from '@/components/AuthForm';
 import BrandMark from '@/components/BrandMark';
 import { currentUser } from '@/lib/auth';
+import { DEFAULT_AUTH_DESTINATION, safeAuthDestination } from '@/lib/auth-destination';
 
 export const dynamic = 'force-dynamic';
 
@@ -15,11 +16,10 @@ export const metadata: Metadata = {
 export default async function SignInPage({
   searchParams,
 }: {
-  searchParams: Promise<{ next?: string }>;
+  searchParams: Promise<{ next?: string | string[] }>;
 }) {
   const { next } = await searchParams;
-  // Only same-site paths, so a link cannot bounce someone to another host.
-  const target = next && next.startsWith('/') && !next.startsWith('//') ? next : '/';
+  const target = safeAuthDestination(next) ?? DEFAULT_AUTH_DESTINATION;
 
   const user = await currentUser();
   if (user) redirect(target);

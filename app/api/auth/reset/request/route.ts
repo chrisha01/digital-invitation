@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createResetToken } from '@/lib/auth';
+import { DEFAULT_AUTH_DESTINATION, safeAuthDestination } from '@/lib/auth-destination';
 import { emailSetup, sendEmail } from '@/lib/email';
 import { rateGate } from '@/lib/rate-limit';
 
@@ -15,7 +16,7 @@ export async function POST(request: Request) {
   const gate = await rateGate(request, 'reset', 5, 15 * 60 * 1000);
   if (!gate.ok) return gate.response;
 
-  const body = (await request.json().catch(() => null)) as { email?: string } | null;
+  const body = (await request.json().catch(() => null)) as { email?: string; next?: unknown } | null;
   const email = (body?.email ?? '').trim();
 
   if (!email) {
@@ -25,11 +26,20 @@ export async function POST(request: Request) {
   const token = await createResetToken(email);
   if (!token) return gate.applyCookie(NextResponse.json({ ok: true }));
 
+  const params = new URLSearchParams({ token });
+  const next = safeAuthDestination(body?.next);
+  if (next && next !== DEFAULT_AUTH_DESTINATION) params.set('next', next);
+  const resetPath = `/reset?${params}`;
+
   const setup = emailSetup();
   if (setup.provider) {
-    const origin = request.headers.get('origin') ?? new URL(request.url).origin;
-    const link = `${origin}/reset?token=${encodeURIComponent(token)}`;
     try {
+      // Never send a one-time token to a host taken from the incoming request.
+      const base = new URL(process.env.APP_URL?.trim() || 'https://withgatherly.com');
+      if (!['https:', 'http:'].includes(base.protocol) || base.username || base.password) {
+        throw new Error('APP_URL must be an HTTP(S) origin without credentials.');
+      }
+      const link = new URL(resetPath, base.origin).href;
       await sendEmail(setup, {
         to: email.toLowerCase(),
         subject: 'Reset your Gatherly password',
@@ -53,7 +63,7 @@ export async function POST(request: Request) {
     return gate.applyCookie(
       NextResponse.json({
         ok: true,
-        url: `/reset?token=${encodeURIComponent(token)}`,
+        url: resetPath,
       }),
     );
   }

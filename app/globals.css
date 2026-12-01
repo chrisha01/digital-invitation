@@ -766,23 +766,6 @@ input[type='range'] {
   line-height: 1.15;
 }
 
-.saved-grid {
-  display: grid;
-  gap: 12px;
-}
-
-.saved-card {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 20px;
-  padding: 16px 18px;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  flex-wrap: wrap;
-}
-
 .gallery {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
@@ -3510,7 +3493,11 @@ input[type='range'] {
     padding: 0 18px 30px;
   }
 
-  .home-links a:not(.btn) {
+  .home-links {
+    gap: 8px;
+  }
+
+  .home-account-name {
     display: none;
   }
 
@@ -4499,105 +4486,6 @@ input[type='range'] {
   display: block;
   width: 100%;
   height: auto;
-}
-
-.event-filters {
-  margin: 0 0 14px;
-}
-
-.event-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(330px, 1fr));
-  gap: 14px;
-}
-
-.event-card {
-  display: flex;
-  gap: 14px;
-  padding: 16px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--surface);
-}
-
-.event-date {
-  flex: 0 0 52px;
-  height: 60px;
-  border-radius: 10px;
-  background: var(--paper-2);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-}
-
-.event-day {
-  font-family: var(--font-display);
-  font-size: 24px;
-  line-height: 1;
-}
-
-.event-month {
-  font-size: 10px;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--muted);
-}
-
-.event-body {
-  flex: 1 1 auto;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-}
-
-.event-title-row {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 10px;
-}
-
-.event-pill {
-  padding: 3px 8px;
-  border-radius: 999px;
-  font-size: 9.5px;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  white-space: nowrap;
-}
-
-.event-pill.is-upcoming {
-  background: color-mix(in srgb, #2f7d57 14%, transparent);
-  color: #20583d;
-}
-
-.event-pill.is-past {
-  background: var(--paper-2);
-  color: var(--muted);
-}
-
-.event-counts {
-  margin: 0;
-}
-
-.event-meter {
-  height: 6px;
-  border-radius: 999px;
-  background: var(--paper-2);
-  overflow: hidden;
-}
-
-.event-meter span {
-  display: block;
-  height: 100%;
-  background: var(--accent);
-}
-
-.event-body .row-actions {
-  margin-top: 6px;
-  flex-wrap: wrap;
 }
 
 /* Clicking a preview part opens the panel that styles it. */

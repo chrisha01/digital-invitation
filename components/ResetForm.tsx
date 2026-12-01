@@ -2,10 +2,11 @@
 
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
+import { authPageHref } from '@/lib/auth-destination';
 import { useCopy } from './useCopy';
 import CopyFallback from './CopyFallback';
 
-export default function ResetForm({ token, canEmail }: { token?: string; canEmail: boolean }) {
+export default function ResetForm({ token, next, canEmail }: { token?: string; next: string; canEmail: boolean }) {
   const router = useRouter();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -23,7 +24,7 @@ export default function ResetForm({ token, canEmail }: { token?: string; canEmai
       const res = await fetch('/api/auth/reset/request', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ email }),
+        body: JSON.stringify({ email, next }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -50,7 +51,7 @@ export default function ResetForm({ token, canEmail }: { token?: string; canEmai
       if (!res.ok) {
         setError(data?.error ?? 'That link did not work.');
       } else {
-        router.replace('/');
+        router.replace(next);
         router.refresh();
       }
     } catch {
@@ -161,7 +162,7 @@ export default function ResetForm({ token, canEmail }: { token?: string; canEmai
       ) : null}
 
       <button className="btn btn-primary btn-wide">Make reset link</button>
-      <a className="muted small" href="/signin">
+      <a className="muted small" href={authPageHref('/signin', next)}>
         Back to sign in
       </a>
     </form>

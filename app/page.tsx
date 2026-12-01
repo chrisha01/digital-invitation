@@ -3,7 +3,6 @@ import Link from 'next/link';
 import type { ReactNode } from 'react';
 import BrandMark from '@/components/BrandMark';
 import CategoryNav from '@/components/CategoryNav';
-import DeleteInvitationButton from '@/components/DeleteInvitationButton';
 import SignOutButton from '@/components/SignOutButton';
 import StartInvitation from '@/components/app/StartInvitation';
 import { currentUser } from '@/lib/auth';
@@ -24,7 +23,6 @@ import {
   isPremiumFeature,
 } from '@/lib/plan-caps';
 import { PLANS } from '@/lib/plans';
-import { cachedMyInvitations } from '@/lib/my-invitations';
 
 export const dynamic = 'force-dynamic';
 
@@ -126,48 +124,14 @@ function CreateCta({
 export default async function HomePage({
   searchParams,
 }: {
-  searchParams: Promise<{ category?: string; page?: string; events?: string }>;
+  searchParams: Promise<{ category?: string; page?: string }>;
 }) {
-  const { category, page: pageParam, events } = await searchParams;
+  const { category, page: pageParam } = await searchParams;
   const user = await currentUser();
-  // One read answers both sections below; the role says which one a row belongs
-  // to, so this page and the app can never disagree about who may manage what.
-  const mine = user ? await cachedMyInvitations(user.id, user.email) : [];
-  const saved = mine.filter((invitation) => invitation.role === 'owner');
-  const shared = mine.filter((invitation) => invitation.role === 'co-host');
   // The hero still life is the product's own artwork, so it can never go stale.
   // Held still: drifting confetti behind the headline reads as noise.
   const hero = buildInvitation('gilded-arch');
   const heroCard = { ...hero, card: { ...hero.card, drift: null } };
-
-  const now = Date.now();
-  const eventFilter = events === 'upcoming' || events === 'past' ? events : 'all';
-  const eventTime = (value: string) => {
-    const parsed = new Date(value).getTime();
-    return Number.isNaN(parsed) ? 0 : parsed;
-  };
-  // Nearest event first, then the archive newest-first.
-  const orderedSaved = [...saved].sort((a, b) => {
-    const aUp = eventTime(a.startsAt) >= now;
-    const bUp = eventTime(b.startsAt) >= now;
-    if (aUp !== bUp) return aUp ? -1 : 1;
-    return aUp
-      ? eventTime(a.startsAt) - eventTime(b.startsAt)
-      : eventTime(b.startsAt) - eventTime(a.startsAt);
-  });
-  const shownSaved = orderedSaved.filter((item) =>
-    eventFilter === 'all'
-      ? true
-      : eventFilter === 'upcoming'
-        ? eventTime(item.startsAt) >= now
-        : eventTime(item.startsAt) < now,
-  );
-  const editionTotals = {
-    events: saved.length,
-    guests: saved.reduce((sum, item) => sum + item.headcount, 0),
-    replies: saved.reduce((sum, item) => sum + item.yesCount + item.maybeCount, 0),
-    here: saved.reduce((sum, item) => sum + item.checkedIn, 0),
-  };
 
   // Premium badges are for someone who could still buy them: a paid account has
   // every feature already, so its price list reads clean.
@@ -256,12 +220,12 @@ export default async function HomePage({
         <nav className="home-links" aria-label="Account navigation">
           {user ? (
             <>
-              <Link href="/app">Your invitations</Link>
-              <span className="muted small">{user.name}</span>
+              <Link className="btn btn-ghost btn-small" href="/app">Your invitations</Link>
+              <span className="muted small home-account-name">{user.name}</span>
               <SignOutButton />
             </>
           ) : (
-            <Link className="btn btn-ghost btn-small" href="/signin?next=%2Fapp">
+            <Link className="btn btn-ghost btn-small" href="/signin">
               Sign in
             </Link>
           )}
@@ -306,153 +270,6 @@ export default async function HomePage({
           </div>
         </div>
       </section>
-
-      {saved.length > 0 ? (
-        <section className="section" id="yours">
-          <div className="section-head">
-            <h2>Your events</h2>
-            <span className="muted small">
-              {editionTotals.events} invitation{editionTotals.events === 1 ? '' : 's'} ·{' '}
-              {editionTotals.guests} heads expected · {editionTotals.replies} replies ·{' '}
-              {editionTotals.here} checked in
-            </span>
-          </div>
-
-          <nav className="cat-nav event-filters" aria-label="Event filters">
-            <Link
-              className={eventFilter === 'all' ? 'cat-chip is-on' : 'cat-chip'}
-              href="/#yours"
-              scroll={false}
-            >
-              All
-            </Link>
-            <Link
-              className={eventFilter === 'upcoming' ? 'cat-chip is-on' : 'cat-chip'}
-              href="/?events=upcoming#yours"
-              scroll={false}
-            >
-              Upcoming
-            </Link>
-            <Link
-              className={eventFilter === 'past' ? 'cat-chip is-on' : 'cat-chip'}
-              href="/?events=past#yours"
-              scroll={false}
-            >
-              Past
-            </Link>
-          </nav>
-
-          <div className="event-grid">
-            {shownSaved.map((item) => {
-              const start = new Date(item.startsAt);
-              const valid = !Number.isNaN(start.getTime());
-              const upcoming = eventTime(item.startsAt) >= now;
-              const replied = item.yesCount + item.maybeCount;
-              const replyPct = item.guestCount
-                ? Math.round((replied / item.guestCount) * 100)
-                : 0;
-              return (
-                <article className="event-card" key={item.id}>
-                  <div className="event-date">
-                    <span className="event-day">{valid ? start.getDate() : '—'}</span>
-                    <span className="event-month">
-                      {valid ? start.toLocaleDateString(undefined, { month: 'short' }) : 'No date'}
-                    </span>
-                  </div>
-                  <div className="event-body">
-                    <div className="event-title-row">
-                      <strong>{item.title}</strong>
-                      <span className={`event-pill ${upcoming ? 'is-upcoming' : 'is-past'}`}>
-                        {upcoming ? 'Upcoming' : 'Past'}
-                      </span>
-                    </div>
-                    <p className="muted small">
-                      {valid
-                        ? start.toLocaleDateString(undefined, {
-                            weekday: 'long',
-                            month: 'long',
-                            day: 'numeric',
-                            year: 'numeric',
-                          })
-                        : 'No date set'}
-                      {item.location ? ` · ${item.location}` : ''}
-                    </p>
-                    <p className="muted small event-counts">
-                      {item.yesCount} attending · {item.headcount} heads · {item.checkedIn} checked in
-                      · {item.guestCount} invited
-                    </p>
-                    <div
-                      className="event-meter"
-                      aria-label={`${replyPct}% of guests replied`}
-                      title={`${replyPct}% of guests replied`}
-                    >
-                      <span style={{ width: `${replyPct}%` }} />
-                    </div>
-                    <p className="muted small">{replyPct}% replied</p>
-                    <div className="row-actions">
-                      <Link className="btn btn-ghost btn-small" href={`/host/${item.id}`}>
-                        Dashboard
-                      </Link>
-                      <Link className="btn btn-ghost btn-small" href={`/host/${item.id}/checkin`}>
-                        Guest check-in
-                      </Link>
-                      <Link className="btn btn-ghost btn-small" href={`/create?id=${item.id}`}>
-                        Edit
-                      </Link>
-                      <Link
-                        className="btn btn-ghost btn-small"
-                        href={`/i/${item.id}`}
-                        target="_blank"
-                        rel="noreferrer"
-                      >
-                        View
-                      </Link>
-                      <DeleteInvitationButton id={item.id} title={item.title} />
-                    </div>
-                  </div>
-                </article>
-              );
-            })}
-            {!shownSaved.length ? (
-              <p className="muted">No {eventFilter} events yet.</p>
-            ) : null}
-          </div>
-        </section>
-      ) : null}
-
-      {shared.length > 0 ? (
-        <section className="section" id="shared">
-          <div className="section-head">
-            <h2>Shared with you</h2>
-            <span className="muted small">Invitations where you are a co-host</span>
-          </div>
-          <div className="saved-grid">
-            {shared.map((item) => (
-              <div className="saved-card" key={item.id}>
-                <div>
-                  <strong>{item.title}</strong>
-                  <p className="muted small">
-                    {item.preview || 'Untitled'} · {item.guestCount} guests · {item.yesCount} attending
-                  </p>
-                </div>
-                <div className="row-actions">
-                  <Link className="btn btn-ghost btn-small" href={`/host/${item.id}`}>
-                    Open
-                  </Link>
-                  <Link
-                    className="btn btn-ghost btn-small"
-                    href={`/i/${item.id}`}
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    View
-                  </Link>
-                </div>
-              </div>
-            ))}
-          </div>
-        </section>
-      ) : null}
 
       <section className="section" id="works">
         <div className="section-head">
@@ -751,7 +568,7 @@ export default async function HomePage({
           <h3>Get started</h3>
           <Link href="/create">Create an invitation</Link>
           {user ? <Link href="/app">Your invitations</Link> : <Link href="/sample">Try a sample invitation</Link>}
-          {user ? <SignOutButton /> : <Link href="/signin?next=%2Fapp">Sign in</Link>}
+          {user ? <SignOutButton /> : <Link href="/signin">Sign in</Link>}
         </nav>
       </footer>
     </div>

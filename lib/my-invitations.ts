@@ -11,10 +11,8 @@ const CACHE_SECONDS = 300;
 /**
  * Every invitation one person can manage, each saying whether they own it.
  *
- * This is the only place that answers "which invitations are mine". The app
- * home, the web home, the account page and the invitations API all read it, so
- * a co-host cannot be visible on one surface and missing on another — which is
- * exactly what happened while each page ran its own query.
+ * The invitations dashboard, account page and invitations API share this list
+ * so they agree on which invitations each person can manage.
  *
  * An invitation someone both owns and co-hosts is theirs as the owner: the
  * role decides what the page offers, and only an owner may delete.
