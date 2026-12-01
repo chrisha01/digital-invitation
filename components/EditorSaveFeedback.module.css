@@ -1,0 +1,41 @@
+.feedback,
+.appActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+
+.appActions {
+  justify-content: space-between;
+}
+
+.appActions > button {
+  flex: none;
+  min-height: 36px;
+  padding: 4px 12px;
+}
+
+.retry {
+  min-height: 32px;
+  padding: 4px 8px;
+  border: 1px solid currentColor;
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--danger);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.legacyActions > button.preview {
+  display: inline-flex;
+}
+
+@media (max-width: 600px) {
+  .legacyActions {
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: 4px 8px;
+  }
+}

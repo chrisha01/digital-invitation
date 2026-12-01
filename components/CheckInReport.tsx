@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import BrandMark from './BrandMark';
+import styles from './CheckIn.module.css';
 import { checkInCounts, guestHeads } from '@/lib/checkin';
 import type { Guest, Invitation } from '@/lib/types';
 
@@ -71,28 +71,25 @@ export default function CheckInReport({ inv }: { inv: Invitation }) {
 
   return (
     <div className="host-shell">
-      <header className="topbar">
-        <div className="topbar-left">
-          <Link href="/" className="brand">
-            <BrandMark />
-          </Link>
-          <span className="crumb">/</span>
-          <span className="host-title">{inv.title} · Attendance report</span>
-        </div>
-        <div className="topbar-right">
-          <button className="btn btn-ghost" onClick={() => window.print()}>
-            Print
-          </button>
-          <button className="btn btn-ghost" onClick={exportReport}>
-            Export CSV
-          </button>
-          <Link className="btn btn-primary" href={`/host/${inv.id}/checkin`}>
-            Check-in
-          </Link>
-        </div>
-      </header>
-
       <main className="host-main">
+        <header className={styles.heading}>
+          <nav className={`${styles.actions} no-print`} aria-label="Check-in navigation">
+            <Link className="btn btn-ghost" href={`/host/${inv.id}/checkin`}>
+              Back to Check-in
+            </Link>
+            <button className="btn btn-ghost" onClick={() => window.print()}>
+              Print
+            </button>
+            <button className="btn btn-ghost" onClick={exportReport}>
+              Export CSV
+            </button>
+          </nav>
+          <div>
+            <h1 className="host-heading">Attendance report</h1>
+            <p className="muted">{inv.title}</p>
+          </div>
+        </header>
+
         <section className="stat-row">
           <div className="stat">
             <span className="stat-value">{confirmedHeads}</span>

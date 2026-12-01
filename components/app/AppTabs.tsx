@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import BrandMark from '@/components/BrandMark';
 
 const TABS = [
   {
@@ -46,28 +47,35 @@ const TABS = [
   },
 ];
 
-export default function AppTabs({ always = false }: { always?: boolean }) {
+export default function AppTabs({ always = false, desktop = false }: { always?: boolean; desktop?: boolean }) {
   const pathname = usePathname();
-  // Invitation pages hide the bar to keep the detail view focused, but a page
-  // that is not there has nowhere to go, so it asks for the bar regardless.
+  // Invitation tasks keep their own navigation. Missing pages can opt back in.
   if (!always && pathname.startsWith('/app/i/')) return null;
 
-  return (
-    <nav className="m-tabs" aria-label="App sections">
-      {TABS.map((tab) => {
-        const active = tab.href === '/app' ? pathname === '/app' : pathname.startsWith(tab.href);
-        return (
-          <Link
-            key={tab.href}
-            href={tab.href}
-            className={`m-tab${active ? ' is-active' : ''}`}
-            aria-current={active ? 'page' : undefined}
-          >
-            {tab.icon}
-            <span>{tab.label}</span>
-          </Link>
-        );
-      })}
-    </nav>
+  const links = TABS.map((tab) => {
+    const active = pathname === tab.href || (tab.href !== '/app' && pathname.startsWith(`${tab.href}/`));
+    return (
+      <Link
+        key={tab.href}
+        href={tab.href}
+        className={`m-tab${active ? ' is-active' : ''}`}
+        aria-current={active ? 'page' : undefined}
+      >
+        {tab.icon}
+        <span>{tab.label}</span>
+      </Link>
+    );
+  });
+
+  // Keep the rail before the workspace and the bottom bar after it in keyboard
+  // order. CSS exposes only the one that fits the viewport.
+  return desktop ? (
+    <div className="m-sidebar">
+      <span className="brand"><BrandMark /></span>
+      <span className="m-sidebar-caption">Workspace</span>
+      <nav className="m-sidebar-nav" aria-label="App sections">{links}</nav>
+    </div>
+  ) : (
+    <nav className={always ? 'm-tabs m-tabs-recovery' : 'm-tabs'} aria-label="App sections">{links}</nav>
   );
 }

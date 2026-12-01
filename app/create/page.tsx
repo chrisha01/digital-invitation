@@ -39,7 +39,7 @@ export default async function CreatePage({
     return (
       <>
         <DesignFonts />
-        <Editor initial={existing} plan={await ownerPlan(existing.ownerId)} />
+        <Editor key={id} initial={existing} plan={await ownerPlan(existing.ownerId)} explicitFullEditor />
       </>
     );
   }
@@ -60,7 +60,7 @@ export default async function CreatePage({
       <div className="m-panel">
         <h2>{design ? 'Your chosen design' : 'A new card'}</h2>
         <p>Nothing is sent until you share it, so start whenever you are ready.</p>
-        <StartInvitation design={design} hrefPrefix="/create?id=">
+        <StartInvitation design={design}>
           Start the card
         </StartInvitation>
       </div>

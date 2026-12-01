@@ -1,8 +1,11 @@
 'use client';
 
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import BrandMark from './BrandMark';
+import EditorSaveFeedback from './EditorSaveFeedback';
+import saveStyles from './EditorSaveFeedback.module.css';
+import { useInvitationEditor } from './useInvitationEditor';
 import InvitationCard from './InvitationCard';
 import EnvelopeCard from './EnvelopeCard';
 import PlanBadge from './PlanBadge';
@@ -270,12 +273,19 @@ function BlocksPreview({ inv }: { inv: Invitation }) {
 export default function Editor({
   initial,
   plan,
+  explicitFullEditor = false,
 }: {
   initial: Invitation;
+  explicitFullEditor?: boolean;
   /** The account's plan. Only the free Note tier limits which designs can be picked. */
   plan: PlanKey;
 }) {
-  const [inv, setInv] = useState<Invitation>(initial);
+  const { inv, update: set, status, retry, leaving, afterSave } = useInvitationEditor(initial, 650);
+  const router = useRouter();
+  const invitationHref = `/app/i/${inv.id}`;
+  const guestsHref = `/host/${inv.id}`;
+  const previewHref = `${invitationHref}/guest?from=${explicitFullEditor ? 'full-editor' : 'editor'}`;
+  const leaveFor = (href: string) => void afterSave(() => router.push(href));
   const envelopeLook = resolveEnvelope(inv.envelope, inv.designSlug);
   const [section, setSection] = useState<Section>('design');
   const [selectedId, setSelectedId] = useState<string | null>(
@@ -283,8 +293,6 @@ export default function Editor({
   );
   const [view, setView] = useState<'card' | 'envelope'>('card');
   const [guides, setGuides] = useState(true);
-  const [status, setStatus] = useState<'saved' | 'saving' | 'error'>('saved');
-  const mounted = useRef(false);
   const portraitAnchor = useRef<HTMLDivElement>(null);
   const textAnchor = useRef<HTMLDivElement>(null);
   const photoAnchor = useRef<HTMLDivElement>(null);
@@ -296,35 +304,6 @@ export default function Editor({
     setView(section === 'envelope' ? 'envelope' : 'card');
   }, [section]);
 
-
-  const set = useCallback((mutate: (draft: Invitation) => void) => {
-    setInv((prev) => {
-      const next = structuredClone(prev);
-      mutate(next);
-      return next;
-    });
-  }, []);
-
-  useEffect(() => {
-    if (!mounted.current) {
-      mounted.current = true;
-      return;
-    }
-    setStatus('saving');
-    const timer = setTimeout(async () => {
-      try {
-        const res = await fetch(`/api/invitations/${inv.id}`, {
-          method: 'PUT',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify(inv),
-        });
-        setStatus(res.ok ? 'saved' : 'error');
-      } catch {
-        setStatus('error');
-      }
-    }, 650);
-    return () => clearTimeout(timer);
-  }, [inv]);
 
   const selected = inv.card.layers.find((l) => l.id === selectedId) ?? null;
 
@@ -489,8 +468,13 @@ export default function Editor({
     <div className="editor-shell">
       <header className="topbar">
         <div className="topbar-left">
-          <Link href="/" className="brand">
-            <BrandMark />
+          <Link
+            href={invitationHref}
+            prefetch={false}
+            className="m-back"
+            onNavigate={(event) => { event.preventDefault(); leaveFor(invitationHref); }}
+          >
+            ‹ Invitation
           </Link>
           <span className="crumb">/</span>
           <input
@@ -504,16 +488,32 @@ export default function Editor({
             aria-label="Invitation title"
           />
         </div>
-        <div className="topbar-right">
-          <span className={`save-state is-${status}`}>
-            {status === 'saved' ? 'Saved' : status === 'saving' ? 'Saving…' : 'Not saved'}
-          </span>
-          <Link className="btn btn-ghost" href={`/host/${inv.id}`}>
+        <div className={`topbar-right ${saveStyles.legacyActions}`}>
+          <EditorSaveFeedback status={status} retry={retry} className="save-state" />
+          <Link
+            className="btn btn-ghost"
+            href={guestsHref}
+            prefetch={false}
+            onNavigate={(event) => { event.preventDefault(); leaveFor(guestsHref); }}
+          >
             Guests
           </Link>
-          <Link className="btn btn-primary" href={`/i/${inv.id}`} target="_blank" rel="noreferrer">
+          <button
+            type="button"
+            className={`btn btn-ghost ${saveStyles.preview}`}
+            onClick={() => leaveFor(previewHref)}
+            disabled={leaving}
+          >
             Preview
-          </Link>
+          </button>
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={() => leaveFor(invitationHref)}
+            disabled={leaving}
+          >
+            Done
+          </button>
         </div>
       </header>
 

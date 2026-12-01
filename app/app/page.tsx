@@ -13,7 +13,7 @@ export default async function AppHomePage() {
   const user = await requireUser('/app');
 
   return (
-    <main className="m-page">
+    <main className="m-page m-page-invitations">
       <header className="m-head">
         <span className="brand m-brand">
           <BrandMark />

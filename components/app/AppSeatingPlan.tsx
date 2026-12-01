@@ -222,7 +222,7 @@ export default function AppSeatingPlan({ initial }: { initial: Invitation }) {
   }
 
   return (
-    <main className="m-page">
+    <main className="m-page m-page-seating">
       <Link href={`/app/i/${initial.id}`} className="m-back">
         ‹ Invitation
       </Link>

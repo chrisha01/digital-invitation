@@ -52,11 +52,17 @@ export default function GuestView({
   inv,
   viewer,
   sampleReply,
+  readOnly = false,
+  embeddedSample = false,
 }: {
   inv: GuestFacingInvitation;
   viewer: GuestPageViewer;
   /** A public sample substitutes its own local reply UI for the real RSVP form. */
   sampleReply?: ReactNode;
+  /** An editor preview must never collect a real response. */
+  readOnly?: boolean;
+  /** The landing-page preview is compact and stays silent without storing a preference. */
+  embeddedSample?: boolean;
 }) {
   const [stage, setStage] = useState<Stage>(inv.envelope.enabled ? 'closed' : 'card');
   const [guest, setGuest] = useState<Guest | null>(viewer.guest);
@@ -66,7 +72,9 @@ export default function GuestView({
   const [justSaved, setJustSaved] = useState(false);
   const [settling, setSettling] = useState(false);
   const [leavingEnvelope, setLeavingEnvelope] = useState(false);
-  const [soundOn, setSoundOn] = useState(true);
+  const [soundOn, setSoundOn] = useState(!embeddedSample);
+  const stageTarget = useRef<HTMLElement | null>(null);
+  const moveFocus = useRef(false);
   const timers = useRef<number[]>([]);
   const opening = envelopeAnimation(
     resolveEnvelope(inv.envelope, inv.designSlug).openAnimation,
@@ -75,12 +83,19 @@ export default function GuestView({
   useEffect(() => () => timers.current.forEach((id) => window.clearTimeout(id)), []);
 
   useEffect(() => {
+    if (embeddedSample) return;
     try {
       if (window.localStorage.getItem('envelope:sound') === 'off') setSoundOn(false);
     } catch {
       // Private mode: keep the default.
     }
-  }, []);
+  }, [embeddedSample]);
+
+  useEffect(() => {
+    if (!embeddedSample || !moveFocus.current || !['closed', 'card', 'page'].includes(stage)) return;
+    moveFocus.current = false;
+    stageTarget.current?.focus();
+  }, [embeddedSample, stage]);
 
   function toggleSound() {
     const next = !soundOn;
@@ -96,6 +111,7 @@ export default function GuestView({
   function openEnvelope() {
     if (stage !== 'closed') return;
     if (soundOn) playPaperOpen();
+    moveFocus.current = true;
     const still =
       typeof window !== 'undefined' &&
       window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
@@ -128,7 +144,7 @@ export default function GuestView({
 
   return (
     <div
-      className="guest-stage"
+      className={`guest-stage${embeddedSample ? ' is-embedded-sample' : ''}`}
       style={{
         ...backdropStyle(inv.backdrop),
         ['--hint-ink' as string]: withAlpha(readableOn(inv.backdrop.color1), 0.62),
@@ -139,6 +155,7 @@ export default function GuestView({
           <button
             type="button"
             className="envelope-open"
+            ref={stage === 'closed' ? (node) => { stageTarget.current = node; } : undefined}
             onClick={openEnvelope}
             disabled={stage !== 'closed'}
             aria-label={`Open the invitation to ${inv.event.title}`}
@@ -167,7 +184,7 @@ export default function GuestView({
           </p>
           {/* Kept mounted once the envelope is open so the stage keeps its height
               and the envelope never shifts under the tap. */}
-          <button
+          {!embeddedSample ? <button
             type="button"
             className={`sound-toggle${stage === 'closed' ? '' : ' is-hidden'}`}
             onClick={toggleSound}
@@ -194,7 +211,7 @@ export default function GuestView({
               )}
             </svg>
             {soundOn ? 'Sound on' : 'Sound off'}
-          </button>
+          </button> : null}
         </div>
       ) : null}
 
@@ -202,11 +219,20 @@ export default function GuestView({
         <div className={`card-stage${settling ? ' is-settling' : ''}`}>
           <InvitationCard inv={inv} />
           <div className="card-stage-actions">
-            <button className="btn btn-primary" onClick={() => setStage('page')}>
+            <button
+              type="button"
+              className="btn btn-primary"
+              ref={(node) => { stageTarget.current = node; }}
+              onClick={() => { moveFocus.current = true; setStage('page'); }}
+            >
               Open the invitation
             </button>
             {inv.envelope.enabled ? (
-              <button className="btn btn-ghost" onClick={() => setStage('closed')}>
+              <button
+                type="button"
+                className="btn btn-ghost"
+                onClick={() => { moveFocus.current = true; setStage('closed'); }}
+              >
                 Back to envelope
               </button>
             ) : null}
@@ -227,7 +253,10 @@ export default function GuestView({
             <p className="guest-eyebrow" style={{ color: inv.page.accent }}>
               {inv.event.host}
             </p>
-            <h1 style={{ fontFamily: inv.page.fontHeading }}>{inv.event.title}</h1>
+            {embeddedSample ? (
+              <h4 className="guest-title" tabIndex={-1} ref={(node) => { stageTarget.current = node; }}
+                style={{ fontFamily: inv.page.fontHeading }}>{inv.event.title}</h4>
+            ) : <h1 style={{ fontFamily: inv.page.fontHeading }}>{inv.event.title}</h1>}
             <p className="guest-when">{formatWhen(inv)}</p>
             <p className="guest-where">
               {inv.event.location}
@@ -248,8 +277,8 @@ export default function GuestView({
               </p>
             ) : null}
 
-            {inv.event.description ? <p className="guest-desc">{inv.event.description}</p> : null}
-            {inv.event.dressCode ? (
+            {!embeddedSample && inv.event.description ? <p className="guest-desc">{inv.event.description}</p> : null}
+            {!embeddedSample && inv.event.dressCode ? (
               <p className="guest-dress">
                 <span style={{ color: inv.page.accent }}>Dress</span> {inv.event.dressCode}
               </p>
@@ -294,7 +323,7 @@ export default function GuestView({
               </details>
             ) : null}
 
-            {inv.blocks.map((block) => (
+            {!embeddedSample && inv.blocks.map((block) => (
               <section className="guest-block" key={block.id}>
                 <h2 style={{ fontFamily: inv.page.fontHeading }}>{block.title}</h2>
                 {block.body ? (
@@ -313,7 +342,9 @@ export default function GuestView({
             ))}
 
             {sampleReply ?? (inv.settings.collectRsvp ? (
-              justSaved ? (
+              readOnly ? (
+                <p className="guest-link-note">Replies are disabled in this preview.</p>
+              ) : justSaved ? (
                 <div className="rsvp-thanks">
                   {/* Only the confirmation is announced; the button stays a plain control. */}
                   <div role="status">

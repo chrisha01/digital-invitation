@@ -1,0 +1,92 @@
+.tileButton {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  text-align: start;
+  font-family: inherit;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+/* Keep the whole tile tappable without nesting the artwork in a button. */
+.tileButton::after {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  border-radius: inherit;
+  content: '';
+}
+
+.tileButton:focus-visible {
+  outline: none;
+}
+
+.tileButton:focus-visible::after {
+  border-radius: 14px;
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.tileStatus {
+  font-size: 0.8125rem;
+  line-height: 1.25;
+}
+
+.dialog {
+  width: min(31rem, calc(100% - 1.5rem));
+  max-height: calc(100dvh - 1.5rem);
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
+  color: var(--ink);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.dialog::backdrop {
+  background: rgb(37 29 21 / 60%);
+}
+
+.panel {
+  display: grid;
+  gap: 0.875rem;
+  padding: clamp(0.75rem, 3vw, 1.25rem);
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.header h2 {
+  min-width: 0;
+  margin: 0;
+  font-size: clamp(1.25rem, 3vw, 1.65rem);
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+
+.artwork {
+  width: min(100%, clamp(14rem, 42dvh, 24rem));
+  margin-inline: auto;
+}
+
+.footer {
+  display: grid;
+  justify-items: center;
+  gap: 0.625rem;
+  text-align: center;
+}
+
+.footer p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.action {
+  min-height: 44px;
+}

@@ -7,14 +7,11 @@ export default function StartInvitation({
   design,
   className = 'btn btn-primary',
   busyLabel = 'Starting…',
-  hrefPrefix = '/app/i/',
   children,
 }: {
   design?: string;
   className?: string;
   busyLabel?: string;
-  /** Prefix for the new invitation's id; the web editor opens /create?id=. */
-  hrefPrefix?: string;
   children: ReactNode;
 }) {
   const router = useRouter();
@@ -37,7 +34,8 @@ export default function StartInvitation({
       if (!response.ok || !body?.invitation) {
         throw new Error(body?.error ?? 'Could not start that invitation.');
       }
-      router.push(`${hrefPrefix}${body.invitation.id}`);
+      const id = body.invitation.id;
+      router.push(`/app/i/${id}/edit`);
     } catch (problem) {
       setError(problem instanceof Error ? problem.message : 'Could not start that invitation.');
       setBusy(false);

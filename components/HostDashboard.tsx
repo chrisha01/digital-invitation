@@ -566,7 +566,7 @@ export default function HostDashboard({
                     }
                   />
                 )}
-          <Link className="btn btn-ghost" href={`/create?id=${inv.id}`}>
+          <Link className="btn btn-ghost" href={`/app/i/${inv.id}/edit`}>
             Edit design
           </Link>
           <Link className="btn btn-primary" href={sharePath} target="_blank" rel="noreferrer">

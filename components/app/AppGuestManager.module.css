@@ -1,0 +1,71 @@
+.form > label {
+  margin-bottom: 0;
+}
+
+.actions {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.actions .submit {
+  flex-shrink: 0;
+}
+
+.submit[aria-disabled='true'] {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.feedback {
+  min-width: 0;
+}
+
+.feedback[data-confirmed] {
+  padding: 4px 8px;
+  border-inline-start: 3px solid #416d49;
+  border-radius: 6px;
+  background: #eef5ea;
+}
+
+.feedback .message {
+  color: #294b31;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.feedback .addError {
+  color: var(--danger);
+  overflow-wrap: anywhere;
+}
+
+.viewGuest {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  color: #294b31;
+  font-size: 13.5px;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.recentRow {
+  box-shadow: inset 0 0 0 2px #416d49;
+  scroll-margin-block: 12px;
+}
+
+.recentRow:focus {
+  outline: 2px solid #294b31;
+  outline-offset: 2px;
+}
+
+.badge {
+  align-self: flex-start;
+  margin-top: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #eef5ea;
+  color: #294b31;
+  font-size: 12px;
+  font-weight: 600;
+}

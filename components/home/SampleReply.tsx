@@ -8,8 +8,14 @@ const replies = [
   ['maybe', 'Maybe'],
 ] as const;
 
-export default function SampleReply() {
-  const [choice, setChoice] = useState<(typeof replies)[number][0]>('yes');
+export type SampleReplyChoice = (typeof replies)[number][0];
+
+export default function SampleReply({
+  onReply,
+}: {
+  onReply?: (choice: SampleReplyChoice) => void;
+}) {
+  const [choice, setChoice] = useState<SampleReplyChoice>('yes');
   const [confirmed, setConfirmed] = useState(false);
 
   if (confirmed) {
@@ -45,7 +51,14 @@ export default function SampleReply() {
           </button>
         ))}
       </div>
-      <button type="button" className="btn btn-primary btn-wide" onClick={() => setConfirmed(true)}>
+      <button
+        type="button"
+        className="btn btn-primary btn-wide"
+        onClick={() => {
+          onReply?.(choice);
+          setConfirmed(true);
+        }}
+      >
         Try this reply
       </button>
     </section>

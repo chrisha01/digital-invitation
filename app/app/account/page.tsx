@@ -48,7 +48,7 @@ export default async function AppAccountPage({
   const checkoutReady = checkoutConfigured();
 
   return (
-    <main className="m-page">
+    <main className="m-page m-page-account">
       <header className="m-head">
         <h1 className="m-title">Account</h1>
       </header>

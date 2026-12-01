@@ -3,17 +3,13 @@ import Link from 'next/link';
 import DesignFonts from '@/components/DesignFonts';
 import GuestView from '@/components/GuestView';
 import SampleReply from '@/components/home/SampleReply';
-import { buildInvitation } from '@/lib/defaults';
-import { guestFacing } from '@/lib/guest-view';
+import { sampleInvitation, sampleViewer } from '@/lib/sample-invitation';
 
 export const metadata: Metadata = {
   title: 'Sample invitation',
   description: 'Open a sample Gatherly invitation and try an RSVP without sending anything.',
   robots: { index: false, follow: true },
 };
-
-const invitation = buildInvitation('gilded-arch');
-const sample = guestFacing({ ...invitation, id: 'sample' }, null);
 
 export default function SampleInvitationPage() {
   return (
@@ -30,8 +26,8 @@ export default function SampleInvitationPage() {
         </nav>
       </header>
       <GuestView
-        inv={sample}
-        viewer={{ guest: null, name: 'Sample Guest', token: null, passSvg: null, linkExpired: false }}
+        inv={sampleInvitation}
+        viewer={sampleViewer}
         sampleReply={<SampleReply />}
       />
     </main>

@@ -11,12 +11,33 @@ vi.mock('@/lib/my-invitations', () => ({ cachedMyInvitations: vi.fn(async () => 
 const renderHome = async () => renderToStaticMarkup(await HomePage({ searchParams: Promise.resolve({}) }));
 
 describe('getting started from the homepage', () => {
-  it('offers creation first and a guest sample second, without advertising a separate app', async () => {
+  it('keeps the hero focused on creating an invitation', async () => {
     const html = await renderHome();
-    expect(html).toMatch(/<a[^>]*btn-primary[^>]*href="\/create">Create an invitation<\/a><a[^>]*href="\/sample">Try a sample invitation<\/a>/);
+    const hero = html.match(/<section class="hero">[^]*?<\/section>/)?.[0] ?? '';
+    expect(hero).toMatch(/<a[^>]*btn-primary[^>]*href="\/create">Create an invitation<\/a>/);
+    expect(hero).not.toContain('href="/sample"');
+    expect(hero).not.toContain('No sign-in needed');
+    expect(hero).not.toContain('Open the app');
     expect(html).toContain('href="#how">How it works');
-    expect(html).not.toContain('Open the app');
     expect(html).toContain('href="/signin">Sign in');
+  });
+
+  it('puts the interactive tour directly after the hero and keeps the public design gallery', async () => {
+    const html = await renderHome();
+    expect(html).toMatch(/<section class="hero">[^]*?<\/section>\s*<section[^>]*id="how"/);
+    expect(html).not.toContain('An invitation for your kind of gathering');
+    expect(html).toMatch(/id="designs"[^]*?aria-label="Design categories"[^]*?href="\/\?page=2#designs"/);
+  });
+
+  it('ends its three-step tour with an example guest list before introducing co-hosts', async () => {
+    const html = await renderHome();
+    const tour = html.match(/id="how"[^]*?<\/section>/)?.[0] ?? '';
+    expect([...tour.matchAll(/<h3>([^<]+)<\/h3>/g)].map(([, title]) => title)).toEqual([
+      'Design it', 'Share the link', 'See who’s coming',
+    ]);
+    expect(tour).toMatch(/See who’s coming[^]*?Example guest list[^]*?Attending[^]*?Awaiting reply[^]*?Declined/);
+    expect(html.indexOf('id="how"')).toBeLessThan(html.indexOf('id="together"'));
+    expect(html.indexOf('id="how"')).toBeLessThan(html.indexOf('id="works"'));
   });
 
   it('links returning hosts to their dashboard without reading or rendering their invitations', async () => {
@@ -45,6 +66,7 @@ describe('comparing plans on the homepage', () => {
     const plans = await renderPlans();
     expect((await renderHome()).includes('href="#pricing">Plans')).toBe(true);
     expect(plans.includes('Start free with Note')).toBe(true);
+    expect((await renderHome()).includes('id="free"')).toBe(false);
     expect(plans.includes('Recommended')).toBe(false);
     for (const use of ['Small gathering', 'Larger event', 'Frequent hosts']) {
       expect(plans.includes(use), use).toBe(true);

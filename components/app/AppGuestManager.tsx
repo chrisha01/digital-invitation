@@ -7,6 +7,9 @@ import CopyFallback from '@/components/CopyFallback';
 import { useCopy } from '@/components/useCopy';
 import { guestsOnPlan, PLAN_LABELS, type PlanKey } from '@/lib/plan-caps';
 import type { Guest, Invitation, RsvpStatus } from '@/lib/types';
+import styles from './AppGuestManager.module.css';
+
+const guestRowId = (id: string) => `guest-row-${id}`;
 
 const STATUS_LABEL: Record<RsvpStatus, string> = {
   yes: 'Attending',
@@ -45,8 +48,10 @@ export default function AppGuestManager({
   const [email, setEmail] = useState('');
   const [household, setHousehold] = useState('');
   const [adding, setAdding] = useState(false);
+  const [addedGuest, setAddedGuest] = useState<Guest | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [addError, setAddError] = useState<string | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
   const [numbersCopied, setNumbersCopied] = useState(false);
   const { copy: clipboardCopy, outcome: copyOutcome, clear: clearCopy } = useCopy();
@@ -67,7 +72,9 @@ export default function AppGuestManager({
     e.preventDefault();
     if (adding || full) return;
     setAdding(true);
+    setAddedGuest(null);
     setError(null);
+    setAddError(null);
     try {
       const next = await readGuests(
         await fetch(`/api/invitations/${initial.id}/guests`, {
@@ -77,6 +84,9 @@ export default function AppGuestManager({
         }),
       );
       setGuests(next);
+      // The single-guest POST appends this guest in the locked update. Use
+      // that response row, not a name match or a diff against stale state.
+      setAddedGuest(next.at(-1) ?? null);
       setName('');
       setEmail('');
       setHousehold('');
@@ -84,7 +94,7 @@ export default function AppGuestManager({
       // receive its token.
       router.refresh();
     } catch (problem) {
-      setError(problem instanceof Error ? problem.message : 'Could not add that guest.');
+      setAddError(problem instanceof Error ? problem.message : 'Could not add that guest.');
     } finally {
       setAdding(false);
     }
@@ -168,6 +178,11 @@ export default function AppGuestManager({
         <p className="m-eyebrow">{initial.title || initial.event.title}</p>
         <h1 className="m-title">Guests</h1>
         <p className="m-sub">Replies and the door, in one place.</p>
+        <div>
+          <Link href={`/host/${initial.id}/checkin`} className="btn btn-ghost">
+            Scan guest pass
+          </Link>
+        </div>
       </header>
 
       <div className="m-stats">
@@ -223,7 +238,7 @@ export default function AppGuestManager({
               : `${guests.length} of ${room} guests · the ${PLAN_LABELS[plan]} plan's limit on this invitation.`}
           </p>
         ) : null}
-        <form onSubmit={(e) => void addGuest(e)} className="m-form">
+        <form onSubmit={(e) => void addGuest(e)} className={`m-form ${styles.form}`}>
           <label className="field">
             <span className="field-label">Name</span>
             <input
@@ -235,7 +250,9 @@ export default function AppGuestManager({
             />
           </label>
           <label className="field">
-            <span className="field-label">Email</span>
+            <span className="field-label">
+              Email <span className="muted">(optional)</span>
+            </span>
             <input
               className="input"
               type="email"
@@ -256,13 +273,26 @@ export default function AppGuestManager({
               disabled={full}
             />
           </label>
-          <button className="btn btn-primary" disabled={adding || full}>
-            {full ? 'Guest limit reached' : adding ? 'Adding…' : 'Add guest'}
-          </button>
+          <div className={styles.actions}>
+            <button className={`btn btn-primary ${styles.submit}`} aria-disabled={adding || full}>
+              {full ? 'Guest limit reached' : adding ? 'Adding…' : 'Add guest'}
+            </button>
+            <div className={styles.feedback} data-confirmed={addedGuest ? '' : undefined}>
+              <p className={styles.message} role="status" aria-atomic="true">
+                {addedGuest ? <>Guest added: {addedGuest.name}.</> : null}
+              </p>
+              <p className={styles.addError} role="alert">{addError}</p>
+              {addedGuest && guests.some((guest) => guest.id === addedGuest.id) ? (
+                <a className={styles.viewGuest} href={`#${guestRowId(addedGuest.id)}`}>
+                  View guest
+                </a>
+              ) : null}
+            </div>
+          </div>
         </form>
       </section>
 
-      {error ? <p className="m-error">{error}</p> : null}
+      {error ? <p className="m-error" role="alert">{error}</p> : null}
 
       <section className="m-group">
         <div className="m-panel-head">
@@ -300,10 +330,16 @@ export default function AppGuestManager({
         ) : (
           <ul className="m-guests">
             {guests.map((guest) => (
-              <li key={guest.id} className="m-guest-row">
+              <li
+                key={guest.id}
+                id={guestRowId(guest.id)}
+                tabIndex={-1}
+                className={`m-guest-row ${guest.id === addedGuest?.id ? styles.recentRow : ''}`}
+              >
                 <span className="m-guest-name">
                   {guest.name}
                   {guest.household ? <small>{guest.household}</small> : null}
+                  {guest.id === addedGuest?.id ? <span className={styles.badge}>Just added</span> : null}
                 </span>
                 <span className="m-guest-controls">
                   <select

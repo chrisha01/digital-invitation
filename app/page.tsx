@@ -23,6 +23,7 @@ import {
   isPremiumFeature,
 } from '@/lib/plan-caps';
 import { PLANS } from '@/lib/plans';
+import { sampleInvitation, sampleViewer } from '@/lib/sample-invitation';
 
 export const dynamic = 'force-dynamic';
 
@@ -92,7 +93,7 @@ const EXTRAS: { title: string; body: string }[] = [
 ];
 
 /**
- * The create button at the hero, the free band and the closing invitation.
+ * The create button in the hero and the free band.
  *
  * Signed in, the card is made on the spot and opens in the editor. Signed out
  * there is nobody to own it yet, so the create page starts it after sign-in,
@@ -115,7 +116,7 @@ function CreateCta({
     );
   }
   return (
-    <StartInvitation className={className} hrefPrefix="/create?id=">
+    <StartInvitation className={className}>
       {children}
     </StartInvitation>
   );
@@ -132,6 +133,7 @@ export default async function HomePage({
   // Held still: drifting confetti behind the headline reads as noise.
   const hero = buildInvitation('gilded-arch');
   const heroCard = { ...hero, card: { ...hero.card, drift: null } };
+  const alternate = buildInvitation('ivory-vow');
 
   // Premium badges are for someone who could still buy them: a paid account has
   // every feature already, so its price list reads clean.
@@ -139,7 +141,6 @@ export default async function HomePage({
 
   // The free band and the closing note print the same numbers the price list
   // and the create route read, so no tier can advertise another's limits.
-  const notePlan = PLANS.find((plan) => plan.key === 'note') ?? PLANS[0];
   const checkoutReady = checkoutConfigured();
 
   const categories = [...new Set(DESIGNS.map((design) => design.category))];
@@ -235,25 +236,21 @@ export default async function HomePage({
       <main id="main-content" tabIndex={-1}>
       <section className="hero">
         <div className="hero-copy">
-          <h1>Create online invitations and track RSVPs</h1>
-          <p className="hero-eyebrow">Invitations that arrive like post.</p>
-          <p className="hero-sub">
-            Send a personalized invitation by link and see who’s coming in one guest list.
-          </p>
-          <div className="hero-actions">
-            <CreateCta signedIn={Boolean(user)} className="btn btn-primary btn-large">
-              Create an invitation
-            </CreateCta>
-            <Link className="btn btn-ghost btn-large" href="/sample">
-              Try a sample invitation
-            </Link>
+          <div className="hero-intro">
+            <h1>Create online invitations and track RSVPs</h1>
+            <p className="hero-eyebrow">Invitations that arrive like post.</p>
+            <p className="hero-sub">
+              Send a personalized invitation by link and see who’s coming in one guest list.
+            </p>
+            <div className="hero-actions">
+              <CreateCta signedIn={Boolean(user)} className="btn btn-primary btn-large">
+                Create an invitation
+              </CreateCta>
+            </div>
           </div>
           <p className="hero-trust">
             Free: {PLAN_CAPS.note} invitation, up to {NOTE_GUEST_LIMIT} guests, {NOTE_DESIGN_LIMIT}{' '}
             designs. No credit card required.
-          </p>
-          <p className="hero-path">
-            Hosting with someone? <a href="#together">Add a co-host</a>.
           </p>
         </div>
 
@@ -262,7 +259,7 @@ export default async function HomePage({
             <EnvelopeCard
               envelope={hero.envelope}
               designSlug={hero.designSlug}
-              guestName="Amelia & Jonah"
+              guestName="Sample Guest"
             />
           </div>
           <div className="hero-art-card">
@@ -271,37 +268,27 @@ export default async function HomePage({
         </div>
       </section>
 
-      <section className="section" id="works">
+      <section className="section" id="how" aria-labelledby="tour-title">
         <div className="section-head">
-          <h2>Works with what you already have</h2>
-          <span className="muted small">Nothing to import, nothing to fit into</span>
+          <h2 id="tour-title">How it works</h2>
+          <span className="muted small">Try it with a sample invitation</span>
         </div>
-        <p className="works-lede">
-          Your photographs, your venue, your wording and your colours — the event you have is the
-          event the card describes.
-        </p>
-        <ul className="works-strip">
-          {WORKS.map((item) => (
-            <li className="works-chip" key={item}>
-              {item}
-            </li>
-          ))}
-        </ul>
+        <GuideSteps
+          sample={sampleInvitation}
+          viewer={sampleViewer}
+          alternate={{ designSlug: alternate.designSlug, card: alternate.card }}
+        />
       </section>
 
-      <section className="section" id="how">
+      <section className="section" aria-labelledby="designs">
         <div className="section-head">
-          <h2>From a blank card to a full guest list.</h2>
-          <span className="muted small">Five steps, in the order you do them</span>
-        </div>
-        <GuideSteps />
-      </section>
-
-      <section className="section" id="designs">
-        <div className="section-head">
-          <h2>Start from a design</h2>
+          <h2 id="designs" tabIndex={-1}>Start from a design</h2>
           <span className="muted small">
-            {active ? `${filteredDESIGNS.length} in ${active}` : `${DESIGNS.length} in the gallery`} ·{' '}
+            <span id="designs-status" role="status">
+              {active
+                ? `${filteredDESIGNS.length} ${filteredDESIGNS.length === 1 ? 'design' : 'designs'} in ${active}`
+                : `${DESIGNS.length} designs in the gallery`}
+            </span>{' · '}
             {NOTE_DESIGN_LIMIT} designs are included on the free plan
           </span>
         </div>
@@ -328,7 +315,7 @@ export default async function HomePage({
                 }
               >
                 <div className="gallery-card">
-                  <InvitationCard inv={preview} />
+                  <InvitationCard inv={{ ...preview, card: { ...preview.card, drift: null } }} />
                 </div>
                 <div className="gallery-meta">
                   <span className="gallery-tag">{design.category}</span>
@@ -348,7 +335,6 @@ export default async function HomePage({
               <Link
                 className="pagination-btn"
                 href={`/?${active ? `category=${encodeURIComponent(active)}&` : ''}page=${activePage - 1}#designs`}
-                scroll={false}
               >
                 ← Previous designs
               </Link>
@@ -357,7 +343,6 @@ export default async function HomePage({
               <Link
                 className="pagination-btn"
                 href={`/?${active ? `category=${encodeURIComponent(active)}&` : ''}page=${activePage + 1}#designs`}
-                scroll={false}
               >
                 More designs →
               </Link>
@@ -424,6 +409,24 @@ export default async function HomePage({
             <p className="guide-panel-note">Theo added a walk-in at 7:41 pm · 2 replies pending</p>
           </div>
         </div>
+      </section>
+
+      <section className="section" id="works">
+        <div className="section-head">
+          <h2>Works with what you already have</h2>
+          <span className="muted small">Nothing to import, nothing to fit into</span>
+        </div>
+        <p className="works-lede">
+          Your photographs, your venue, your wording and your colours — the event you have is the
+          event the card describes.
+        </p>
+        <ul className="works-strip">
+          {WORKS.map((item) => (
+            <li className="works-chip" key={item}>
+              {item}
+            </li>
+          ))}
+        </ul>
       </section>
 
       <section className="section" id="more">
@@ -506,45 +509,7 @@ export default async function HomePage({
         </p>
       </section>
 
-      <section className="section" id="free">
-        <div className="free-band">
-          <div className="free-copy">
-            <p className="free-figure">
-              <span>{notePlan.amount}</span> {notePlan.name} is free.
-            </p>
-            <p className="free-note">
-              No credit card required. No subscription to cancel.
-            </p>
-          </div>
-          <ul className="free-list">
-            <li>{PLAN_CAPS.note} invitation at a time</li>
-            <li>Up to {NOTE_GUEST_LIMIT} guests</li>
-            <li>{NOTE_DESIGN_LIMIT} designs to choose from</li>
-            <li>Envelope, liner, stamp and the reply table</li>
-          </ul>
-          <CreateCta signedIn={Boolean(user)} className="btn btn-primary btn-small">
-            Start free
-          </CreateCta>
-        </div>
-      </section>
-
       <HomeFaq />
-
-      <section className="section cta-band" id="start">
-        <h2>The reply list you can actually read.</h2>
-        <p>
-          Design the card, dress the envelope, send one link — then know who is coming before you
-          order the chairs.
-        </p>
-        <div className="hero-actions">
-          <CreateCta signedIn={Boolean(user)} className="btn btn-primary btn-large">
-            Create an invitation
-          </CreateCta>
-          <a className="btn btn-ghost btn-large" href="#designs">
-            Browse the designs
-          </a>
-        </div>
-      </section>
 
       </main>
 
@@ -567,7 +532,7 @@ export default async function HomePage({
         <nav className="footer-col" aria-label="Get started">
           <h3>Get started</h3>
           <Link href="/create">Create an invitation</Link>
-          {user ? <Link href="/app">Your invitations</Link> : <Link href="/sample">Try a sample invitation</Link>}
+          {user ? <Link href="/app">Your invitations</Link> : <Link href="/sample">Sample invitation</Link>}
           {user ? <SignOutButton /> : <Link href="/signin">Sign in</Link>}
         </nav>
       </footer>

@@ -1,6 +1,6 @@
 import { notFound } from 'next/navigation';
 import DesignFonts from '@/components/DesignFonts';
-import AppCardEditor from '@/components/app/AppCardEditor';
+import ResponsiveInvitationEditor from '@/components/app/ResponsiveInvitationEditor';
 import { canManage } from '@/lib/access';
 import { requireUser } from '@/lib/auth';
 import { getInvitation, ownerPlan } from '@/lib/store';
@@ -17,7 +17,7 @@ export default async function AppEditPage({ params }: { params: Promise<{ id: st
   return (
     <>
       <DesignFonts />
-      <AppCardEditor initial={inv} plan={await ownerPlan(inv.ownerId)} />
+      <ResponsiveInvitationEditor key={id} initial={inv} plan={await ownerPlan(inv.ownerId)} />
     </>
   );
 }

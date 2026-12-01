@@ -39,13 +39,19 @@ export default function CategoryNav({
 
   return (
     <nav className="cat-nav" aria-label="Design categories" ref={navRef}>
-      <Link className={active ? 'cat-chip' : 'cat-chip is-on'} href="/#designs" scroll={false}>
+      <Link
+        className={active ? 'cat-chip' : 'cat-chip is-on'}
+        aria-current={active === null ? 'true' : undefined}
+        href="/#designs"
+        scroll={false}
+      >
         All
       </Link>
       {categories.map((name) => (
         <Link
           key={name}
           className={active === name ? 'cat-chip is-on' : 'cat-chip'}
+          aria-current={active === name ? 'true' : undefined}
           href={`/?category=${encodeURIComponent(name)}#designs`}
           scroll={false}
         >

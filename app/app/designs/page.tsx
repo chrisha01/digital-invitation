@@ -1,95 +1,86 @@
+import Link from 'next/link';
 import DesignFonts from '@/components/DesignFonts';
-import InvitationCard from '@/components/InvitationCard';
+import DesignGallery from '@/components/app/DesignGallery';
 import PlanUpgrade from '@/components/app/PlanUpgrade';
-import PlanBadge from '@/components/PlanBadge';
-import StartInvitation from '@/components/app/StartInvitation';
 import { requireUser } from '@/lib/auth';
 import { checkoutConfigured } from '@/lib/billing';
-import { buildInvitation } from '@/lib/defaults';
-import { DESIGNS } from '@/lib/designs';
-import { designAllowed, designsOnPlan, paidPlansAbove, PLAN_LABELS, planKey } from '@/lib/plan-caps';
+import { sampleLayers } from '@/lib/defaults';
+import { defaultCard, DESIGNS } from '@/lib/designs';
+import { designAllowed, paidPlansAbove, PLAN_LABELS, planKey } from '@/lib/plan-caps';
 
 export const dynamic = 'force-dynamic';
 
-/** Where each design sits in the catalogue; the plan gate counts positions. */
-const DESIGN_INDEX = new Map(DESIGNS.map((design, index) => [design.slug, index]));
+const AVAILABLE_DESIGNS = '/app/designs';
+const ALL_DESIGNS = '/app/designs?view=all';
 
-export default async function AppDesignsPage() {
-  const user = await requireUser('/app/designs');
+export default async function AppDesignsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ view?: string | string[] }>;
+}) {
+  const showAll = (await searchParams).view === 'all';
+  const user = await requireUser(showAll ? ALL_DESIGNS : AVAILABLE_DESIGNS);
   const plan = planKey(user.plan);
-  const categories = [...new Set(DESIGNS.map((design) => design.category))];
+  // The create API gates by the original catalogue position, before grouping or filtering.
+  const catalogue = DESIGNS.map((design, index) => ({ design, allowed: designAllowed(plan, index) }));
+  const available = catalogue.filter(({ allowed }) => allowed);
+  const hasLocked = available.length < catalogue.length;
+  const groupByCategory = showAll || !hasLocked;
+  const groups = new Map<string, typeof catalogue>();
+  for (const item of showAll ? catalogue : available) {
+    const category = groupByCategory ? item.design.category : 'Available designs';
+    const group = groups.get(category);
+    if (group) group.push(item);
+    else groups.set(category, [item]);
+  }
   const upgrades = paidPlansAbove(plan);
-  /** Position in the catalogue, which is what the plan gate counts. */
-  const indexOf = (slug: string) => DESIGN_INDEX.get(slug) ?? -1;
-  const locked = DESIGNS.filter((design) => !designAllowed(plan, indexOf(design.slug)));
 
   return (
-    <main className="m-page">
+    <main className="m-page m-page-designs">
       <DesignFonts />
       <header className="m-head">
         <h1 className="m-title">Designs</h1>
-        <p className="m-sub">Pick a starting point. Words stay yours; the rest is restyled.</p>
+        <p className="m-sub">Preview designs before creating a draft. Choose Use design when you’re ready to open the editor.</p>
       </header>
 
-      {locked.length > 0 && checkoutConfigured() && upgrades.length ? (
-        <p className="m-sub">
-          The {PLAN_LABELS[plan]} plan opens {designsOnPlan(plan)} of these designs.{' '}
-          <PlanUpgrade plans={upgrades} reason="designs" />
+      <div className="m-design-tools">
+        <p className="m-meta">
+          {`${available.length} of ${catalogue.length} designs available on your ${PLAN_LABELS[plan]} plan.`}
+          {hasLocked && checkoutConfigured() && upgrades.length > 0 ? (
+            <>{' '}<PlanUpgrade plans={upgrades} reason="designs" /></>
+          ) : null}
         </p>
-      ) : null}
+        {hasLocked ? (
+          <nav className="m-design-filter" aria-label="Filter designs">
+            <Link className={`btn ${showAll ? 'btn-ghost' : 'btn-primary'}`} href={AVAILABLE_DESIGNS} aria-current={showAll ? undefined : 'page'}>
+              Available ({available.length})
+            </Link>
+            <Link className={`btn ${showAll ? 'btn-primary' : 'btn-ghost'}`} href={ALL_DESIGNS} aria-current={showAll ? 'page' : undefined}>
+              All designs ({catalogue.length})
+            </Link>
+          </nav>
+        ) : null}
+      </div>
 
-      {/* The badge keeps the plan's name for a screen reader and a hover, but a
-          phone shows neither, so the mark is spelled out once above the grid. */}
-      {locked.length ? (
-        <p className="m-meta">◆ marks a design that opens on a larger plan.</p>
-      ) : null}
-
-      {categories.length === 0 ? (
+      {groups.size === 0 ? (
         <p className="filter-empty">No designs are available right now. Try again shortly.</p>
       ) : null}
 
-      {categories.map((category) => (
-        <section key={category} className="m-group">
-          <h2 className="m-group-title">{category}</h2>
-          <div className="m-designs">
-            {DESIGNS.filter((design) => design.category === category).map((design) => {
-              const allowed = designAllowed(plan, indexOf(design.slug));
-              const card = (
-                <>
-                  <span className="m-design-card" aria-hidden>
-                    <InvitationCard inv={buildInvitation(design.slug)} />
-                  </span>
-                  <span className="m-design-name">{design.name}</span>
-                  {/* A corner tag, so the plan badge cannot wrap the caption
-                      and leave one card's row taller than its neighbour's. */}
-                  {allowed ? null : <PlanBadge />}
-                </>
-              );
-
-              // The same rule the create route applies, so a locked card is one
-              // the server would refuse rather than a label on a working button.
-              if (!allowed) {
-                return (
-                  <div key={design.slug} className="m-design is-locked" aria-disabled="true">
-                    {card}
-                  </div>
-                );
-              }
-
-              return (
-                <StartInvitation
-                  key={design.slug}
-                  design={design.slug}
-                  className="m-design"
-                  busyLabel="Starting…"
-                >
-                  {card}
-                </StartInvitation>
-              );
-            })}
-          </div>
-        </section>
-      ))}
+      <DesignGallery
+        showCategory={groupByCategory}
+        requiredPlan={PLAN_LABELS.letter}
+        groups={[...groups].map(([category, designs]) => ({
+          category,
+          designs: designs.map(({ design, allowed }) => ({
+            name: design.name,
+            allowed,
+            artwork: {
+              designSlug: design.slug,
+              card: { ...defaultCard(design), layers: sampleLayers(design) },
+            },
+          })),
+        }))}
+      />
     </main>
   );
 }

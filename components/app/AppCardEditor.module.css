@@ -1,0 +1,194 @@
+/* One persistent set of controls: toolbar on phones, live preview rail on desktop. */
+.workspace,
+.fields {
+  display: grid;
+  align-content: start;
+  gap: 16px;
+  min-width: 0;
+}
+
+.rail {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  align-self: start;
+  min-width: 0;
+  display: grid;
+  gap: 6px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+  background: var(--paper);
+}
+
+.actions,
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.actions > button,
+.toolbar > button,
+.jump {
+  min-height: 44px;
+}
+
+.actions > button,
+.toolbar > button {
+  min-width: 44px;
+  padding: 6px 11px;
+}
+
+.jump {
+  flex: 1 1 96px;
+  min-width: 0;
+  width: 0;
+  padding-inline: 8px 4px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 16px;
+}
+
+.save {
+  flex: 1 1 128px;
+  min-width: 0;
+}
+
+.save :global(.m-edit-live) {
+  font-size: 12px;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.save button {
+  min-width: 44px;
+  min-height: 44px;
+}
+
+.preview {
+  display: none;
+}
+
+.fields > section {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.fields :global(.m-panel) .fieldHelp {
+  margin: -5px 0 4px;
+}
+
+.fields :global(.m-layer-name) {
+  font-size: 12px;
+}
+
+.fields :global(.m-inline-range) input {
+  min-width: 0;
+  min-height: 44px;
+  margin: 0;
+}
+
+.fields :global(.seg) button {
+  min-width: 44px;
+  min-height: 44px;
+  padding-inline: 8px;
+}
+
+.fields :global(.m-layer-tools) > button {
+  min-width: 44px;
+  min-height: 44px;
+  margin-top: 0;
+  padding-inline: 8px;
+}
+
+.fields :global(.m-colour) input {
+  height: 44px;
+}
+
+.page :is(button, input, select, textarea, a):focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.fields :global(.seg) button:focus-visible {
+  outline-color: currentColor;
+  outline-offset: -4px;
+}
+
+.closePreview:global(.btn) {
+  min-height: 44px;
+  background: var(--surface);
+}
+
+.page .closePreview:focus-visible {
+  outline-color: var(--surface);
+}
+
+.dialogBody:global(.m-edit-overlay-inner) {
+  width: min(400px, 100%, max(120px, calc((100dvh - 145px) / 1.4)));
+}
+
+@media (max-width: 1023px) {
+  .fields :global(.input) {
+    min-height: 44px;
+    font-size: 16px;
+  }
+
+  /* Keep keyboard-focused fields from landing behind the pinned toolbar. */
+  .fields :is(button, input, select, textarea, a) {
+    scroll-margin-block-start: 122px;
+  }
+}
+
+@media (min-width: 1024px) {
+  :global(.m-app) .page:global(.m-page-editor) {
+    max-width: 1180px;
+  }
+
+  .workspace {
+    grid-template-columns: minmax(0, 1fr) minmax(300px, 400px);
+    align-items: start;
+    gap: clamp(20px, 3vw, 42px);
+  }
+
+  .rail {
+    grid-column: 2;
+    grid-row: 1;
+    top: 16px;
+    padding: 16px;
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    background: var(--surface);
+  }
+
+  .fields {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .preview {
+    display: grid;
+    justify-items: center;
+    gap: 8px;
+    margin-top: 8px;
+    padding: 14px 8px;
+    background: var(--paper);
+    border-radius: 10px;
+  }
+
+  .preview h2 {
+    margin: 0;
+    font: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--muted);
+  }
+
+  .preview :global(.inv-card) {
+    width: min(100%, 350px, max(120px, calc((100svh - 235px) / 1.4)));
+  }
+}
