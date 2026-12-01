@@ -19,7 +19,7 @@ export type Plan = {
   blurb: string;
   features: string[];
   cta: string;
-  featured?: boolean;
+  audience: string;
 };
 
 /**
@@ -33,7 +33,8 @@ export const PLANS: Plan[] = [
     name: PLAN_LABELS.note,
     cap: PLAN_CAPS.note,
     amount: money(PLAN_PRICES.note),
-    cadence: 'to try it',
+    cadence: 'Free',
+    audience: 'Small gathering',
     blurb: 'One invitation, from design to replies.',
     features: [
       '1 invitation at a time',
@@ -53,6 +54,7 @@ export const PLANS: Plan[] = [
     cap: PLAN_CAPS.letter,
     amount: money(PLAN_PRICES.letter),
     cadence: 'per account',
+    audience: 'Larger event',
     blurb: 'For a wedding, or a party with a list.',
     features: [
       '3 invitations at a time',
@@ -63,7 +65,6 @@ export const PLANS: Plan[] = [
       'Room for the next event before the last is over',
     ],
     cta: 'Choose Letter',
-    featured: true,
   },
   {
     key: 'suite',
@@ -71,6 +72,7 @@ export const PLANS: Plan[] = [
     cap: PLAN_CAPS.suite,
     amount: money(PLAN_PRICES.suite),
     cadence: 'per account',
+    audience: 'Frequent hosts',
     blurb: 'For someone who hosts all year.',
     features: [
       '10 invitations at a time',

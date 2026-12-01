@@ -173,7 +173,8 @@ describe('the published price list', () => {
   });
 
   it('says what is charged, how often, and that nothing renews', () => {
-    expect(section).toMatch(/caps how many invitations/i);
+    expect(section).toMatch(/Start free with Note/i);
+    expect(section).toMatch(/One-time payment/i);
     expect(section).toMatch(/Polar Checkout/);
     expect(section).toMatch(/paid once/i);
     expect(section).toMatch(/no subscription/i);

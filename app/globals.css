@@ -547,7 +547,7 @@ input[type='range'] {
 
 /* Use the light gilt for decoration only. */
 .home :is(.hero-eyebrow, .hero-path a, .gallery-tag, .step-no, .guide-panel-label,
-  .cohost-role, .price-flag, .m-premium-badge) {
+  .cohost-role, .price-audience, .m-premium-badge) {
   color: var(--home-gold-text);
 }
 
@@ -747,38 +747,6 @@ input[type='range'] {
     padding: 54px 0 64px;
   }
 }
-
-/* A shortcut from the marketing page into the phone-sized app. */
-.hero-app {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  margin-top: 20px;
-  padding: 10px 16px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: var(--surface);
-  font-size: 13.5px;
-  line-height: 1.4;
-  max-width: 100%;
-  color: var(--muted);
-  transition: color 140ms ease, border-color 140ms ease;
-}
-
-.hero-app:hover {
-  color: var(--ink);
-  border-color: var(--line-strong);
-}
-
-.hero-app-dot {
-  flex: none;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--accent);
-  box-shadow: 0 0 0 3px rgba(176, 141, 87, 0.18);
-}
-
 
 .section {
   padding: 46px 0;
@@ -1538,45 +1506,43 @@ input[type='range'] {
   border-radius: var(--radius);
 }
 
-/* The middle plan is the one to look at first: darker rule, a little lift. */
-.price-card.is-featured {
-  border-color: var(--line-strong);
-  box-shadow: 0 26px 44px -38px rgba(48, 36, 18, 0.6);
-}
-
-.price-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 10px;
-}
-
 .price-head h3 {
   font-size: 19px;
   margin: 0;
   letter-spacing: 0.01em;
 }
 
-.price-flag {
+.price-audience {
+  margin: 4px 0 0;
   font-family: 'Space Mono', monospace;
-  font-size: 10.5px;
-  letter-spacing: 0.12em;
+  font-size: 11px;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: var(--accent);
+  color: var(--muted);
 }
 
 .price-figure {
   display: flex;
   align-items: baseline;
-  gap: 7px;
+  flex-wrap: wrap;
+  gap: 4px 9px;
   margin: 0;
 }
 
 .price-amount {
   font-family: var(--font-display);
-  font-size: 34px;
+  flex: none;
+  font-size: 2.5rem;
   line-height: 1;
   letter-spacing: -0.02em;
+  white-space: nowrap;
+}
+
+.price-cents {
+  display: inline-block;
+  margin-top: 0.12em;
+  font-size: 0.5em;
+  vertical-align: top;
 }
 
 .price-cadence {
@@ -1624,10 +1590,6 @@ input[type='range'] {
 .price-card .btn {
   margin-top: auto;
   align-self: flex-start;
-}
-
-.price-card.is-featured .btn {
-  align-self: stretch;
 }
 
 .pricing-note {
@@ -6403,4 +6365,28 @@ input[type='range'] {
     text-transform: uppercase;
     color: #444;
   }
+}
+
+/* A slim label keeps the fictional guest experience distinct from a real event. */
+.sample-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 24px;
+  padding: 14px clamp(16px, 4vw, 48px);
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+}
+
+.sample-banner p {
+  margin: 3px 0 0;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.sample-banner nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }

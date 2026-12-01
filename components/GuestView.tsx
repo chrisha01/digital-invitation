@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import EnvelopeCard from './EnvelopeCard';
 import InvitationCard from './InvitationCard';
 import RsvpForm from './RsvpForm';
@@ -51,9 +51,12 @@ function icsHref(inv: GuestFacingInvitation): string {
 export default function GuestView({
   inv,
   viewer,
+  sampleReply,
 }: {
   inv: GuestFacingInvitation;
   viewer: GuestPageViewer;
+  /** A public sample substitutes its own local reply UI for the real RSVP form. */
+  sampleReply?: ReactNode;
 }) {
   const [stage, setStage] = useState<Stage>(inv.envelope.enabled ? 'closed' : 'card');
   const [guest, setGuest] = useState<Guest | null>(viewer.guest);
@@ -259,21 +262,23 @@ export default function GuestView({
               </p>
             ) : null}
 
-            <div className="guest-actions">
-              <a className="btn btn-primary" href={icsHref(inv)} download={`${inv.title}.ics`}>
-                Add to calendar
-              </a>
-              {inv.event.address ? (
-                <a
-                  className="btn btn-ghost"
-                  target="_blank"
-                  rel="noreferrer"
-                  href={`https://maps.google.com/?q=${encodeURIComponent(`${inv.event.location} ${inv.event.address}`)}`}
-                >
-                  Directions
+            {!sampleReply ? (
+              <div className="guest-actions">
+                <a className="btn btn-primary" href={icsHref(inv)} download={`${inv.title}.ics`}>
+                  Add to calendar
                 </a>
-              ) : null}
-            </div>
+                {inv.event.address ? (
+                  <a
+                    className="btn btn-ghost"
+                    target="_blank"
+                    rel="noreferrer"
+                    href={`https://maps.google.com/?q=${encodeURIComponent(`${inv.event.location} ${inv.event.address}`)}`}
+                  >
+                    Directions
+                  </a>
+                ) : null}
+              </div>
+            ) : null}
 
             {guest && viewer.passSvg ? (
               <details className="guest-pass">
@@ -307,7 +312,7 @@ export default function GuestView({
               </section>
             ))}
 
-            {inv.settings.collectRsvp ? (
+            {sampleReply ?? (inv.settings.collectRsvp ? (
               justSaved ? (
                 <div className="rsvp-thanks">
                   {/* Only the confirmation is announced; the button stays a plain control. */}
@@ -338,7 +343,7 @@ export default function GuestView({
                   }}
                 />
               )
-            ) : null}
+            ) : null)}
 
             {inv.guestNames.length > 0 ? (
               <section className="guest-block">

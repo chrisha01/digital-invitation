@@ -19,6 +19,7 @@ import {
   NOTE_DESIGN_LIMIT,
   NOTE_GUEST_LIMIT,
   PLAN_CAPS,
+  PLAN_CURRENCY,
   designAllowed,
   isPremiumFeature,
 } from '@/lib/plan-caps';
@@ -84,7 +85,7 @@ const EXTRAS: { title: string; body: string }[] = [
   },
   {
     title: 'In your pocket',
-    body: 'The same designs, guests and replies in a phone-shaped shell at /app; the desktop routes stay put.',
+    body: 'Manage your invitations, guest list and replies from your phone’s browser.',
   },
   {
     title: 'Export guest list',
@@ -244,24 +245,23 @@ export default async function HomePage({
         <span className="brand">
           <BrandMark />
         </span>
-        {/* Kept apart from the account links so a phone can give these three
+        {/* Kept apart from the account links so a phone can give these links
             their own row instead of dropping them. */}
         <nav className="home-jumps" aria-label="Sections">
           <a href="#designs">Designs</a>
           <a href="#how">How it works</a>
-          <a href="#pricing">Pricing</a>
+          <a href="#pricing">Plans</a>
           <a href="#faq">FAQ</a>
         </nav>
         <nav className="home-links" aria-label="Account navigation">
-          {saved.length ? <a href="#yours">Your invitations</a> : null}
-          <Link href="/app">Open the app</Link>
           {user ? (
             <>
+              <Link href="/app">Your invitations</Link>
               <span className="muted small">{user.name}</span>
               <SignOutButton />
             </>
           ) : (
-            <Link className="btn btn-ghost btn-small" href="/signin">
+            <Link className="btn btn-ghost btn-small" href="/signin?next=%2Fapp">
               Sign in
             </Link>
           )}
@@ -280,9 +280,9 @@ export default async function HomePage({
             <CreateCta signedIn={Boolean(user)} className="btn btn-primary btn-large">
               Create an invitation
             </CreateCta>
-            <a className="btn btn-ghost btn-large" href="#how">
-              See how it works ↓
-            </a>
+            <Link className="btn btn-ghost btn-large" href="/sample">
+              Try a sample invitation
+            </Link>
           </div>
           <p className="hero-trust">
             Free: {PLAN_CAPS.note} invitation, up to {NOTE_GUEST_LIMIT} guests, {NOTE_DESIGN_LIMIT}{' '}
@@ -291,10 +291,6 @@ export default async function HomePage({
           <p className="hero-path">
             Hosting with someone? <a href="#together">Add a co-host</a>.
           </p>
-          <Link className="hero-app" href="/app">
-            <span className="hero-app-dot" aria-hidden />
-            Open the app
-          </Link>
         </div>
 
         <div className="hero-art" aria-hidden="true">
@@ -630,55 +626,66 @@ export default async function HomePage({
 
       <section className="section pricing" id="pricing" tabIndex={-1} aria-labelledby="pricing-title">
         <div className="section-head">
-          <h2 id="pricing-title">What it costs</h2>
-          <span className="muted small">Free to start · No subscription</span>
+          <h2 id="pricing-title">Plans</h2>
+          <span className="muted small">No subscription</span>
         </div>
 
         <p className="pricing-lede muted small">
-          Each plan caps how many invitations you can keep, how many guests you can invite and
-          which designs you can use. Seating plans and guest texts start on Letter.
+          <strong>Start free with Note.</strong> Create {PLAN_CAPS.note} invitation, invite up to {NOTE_GUEST_LIMIT}{' '}
+          guests and track replies. No credit card required.
         </p>
 
         <div className="pricing-grid">
-          {PLANS.map((plan) => (
-            <article
-              key={plan.name}
-              className={`price-card${plan.featured ? ' is-featured' : ''}`}
-            >
-              <div className="price-head">
-                <h3>{plan.name}</h3>
-                {plan.featured ? <span className="price-flag">Recommended</span> : null}
-              </div>
-              <p className="price-figure">
-                <span className="price-amount">{plan.amount}</span>
-                <span className="price-cadence">{plan.cadence}</span>
-              </p>
-              <p className="price-blurb">{plan.blurb}</p>
-              <ul className="price-features">
-                {plan.features.map((feature) => (
-                  <li key={feature}>
-                    {feature}
-                    {showPremiumBadges && isPremiumFeature(feature) ? (
-                      <span className="m-premium-badge">Premium</span>
-                    ) : null}
-                  </li>
-                ))}
-              </ul>
-              {plan.key === 'note' || checkoutReady ? (
-                <Link
-                  className={`btn ${plan.featured ? 'btn-primary' : 'btn-ghost'} btn-small`}
-                  href={plan.key === 'note' ? '/create' : user ? '/app/account' : '/signin?next=%2Fapp%2Faccount'}
-                >
-                  {plan.cta}
-                </Link>
-              ) : (
-                <p className="price-unavailable muted small">Paid checkout is currently unavailable.</p>
-              )}
-            </article>
-          ))}
+          {PLANS.map((plan) => {
+            const [dollars, cents] = plan.amount.split('.');
+            return (
+              <article key={plan.key} className="price-card">
+                <div className="price-head">
+                  <h3>{plan.name}</h3>
+                  <p className="price-audience">{plan.audience}</p>
+                </div>
+                <p className="price-figure">
+                  {cents ? (
+                    <>
+                      <span className="sr-only">{plan.amount}</span>
+                      <span className="price-amount" aria-hidden="true">
+                        {dollars}<span className="price-cents">.{cents}</span>
+                      </span>
+                    </>
+                  ) : (
+                    <span className="price-amount">{plan.amount}</span>
+                  )}
+                  <span className="price-cadence">
+                    {plan.key === 'note' ? plan.cadence : `${PLAN_CURRENCY.toUpperCase()} · One-time payment`}
+                  </span>
+                </p>
+                <p className="price-blurb">{plan.blurb}</p>
+                <ul className="price-features">
+                  {plan.features.map((feature) => (
+                    <li key={feature}>
+                      {feature}
+                      {showPremiumBadges && isPremiumFeature(feature) ? (
+                        <span className="m-premium-badge">Premium</span>
+                      ) : null}
+                    </li>
+                  ))}
+                </ul>
+                {plan.key === 'note' || checkoutReady ? (
+                  <Link
+                    className={`btn ${plan.key === 'note' ? 'btn-primary' : 'btn-ghost'} btn-small`}
+                    href={plan.key === 'note' ? '/create' : user ? '/app/account' : '/signin?next=%2Fapp%2Faccount'}
+                  >
+                    {plan.cta}
+                  </Link>
+                ) : (
+                  <p className="price-unavailable muted small">Paid checkout is currently unavailable.</p>
+                )}
+              </article>
+            );
+          })}
         </div>
         <p className="pricing-note muted small">
-          When available, paid plans are paid once through Polar Checkout. Nothing renews.
+          When available, paid plans are paid once per account through Polar Checkout. Nothing renews.
         </p>
       </section>
 
@@ -737,14 +744,14 @@ export default async function HomePage({
           <h3>Product</h3>
           <a href="#how">How it works</a>
           <a href="#designs">Designs</a>
-          <a href="#pricing">Pricing</a>
+          <a href="#pricing">Plans</a>
           <a href="#faq">FAQ</a>
         </nav>
         <nav className="footer-col" aria-label="Get started">
           <h3>Get started</h3>
           <Link href="/create">Create an invitation</Link>
-          <Link href="/app">Open the app</Link>
-          {user ? <SignOutButton /> : <Link href="/signin">Sign in</Link>}
+          {user ? <Link href="/app">Your invitations</Link> : <Link href="/sample">Try a sample invitation</Link>}
+          {user ? <SignOutButton /> : <Link href="/signin?next=%2Fapp">Sign in</Link>}
         </nav>
       </footer>
     </div>

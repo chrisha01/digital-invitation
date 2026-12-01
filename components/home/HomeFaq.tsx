@@ -15,6 +15,10 @@ export const HOME_FAQ: FaqItem[] = [
     a: `Yes. The free Note plan includes ${PLAN_CAPS.note} invitation at a time, up to ${NOTE_GUEST_LIMIT} guests and a choice of ${NOTE_DESIGN_LIMIT} designs. You can send an invitation link and track RSVPs. No credit card required.`,
   },
   {
+    q: 'Do I need to download an app?',
+    a: 'No. Gatherly works in your browser on a phone, tablet or computer. There’s nothing to download to create an invitation or RSVP.',
+  },
+  {
     q: 'Do guests need an account to reply?',
     a: 'No. Guests open the link and RSVP without signing in or installing anything. A personal link puts their name on the envelope and fills it in on the RSVP form.',
   },
