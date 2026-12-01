@@ -30,3 +30,9 @@ Thumbs.db
 # design-review screenshots
 shots/
 gatherly-deploy/
+
+# Deploy bundles
+gatherly-app.tar.gz
+gatherly-app-deploy.tar.gz
+gatherly-app-deploy-slim.tar.gz
+db.zip
