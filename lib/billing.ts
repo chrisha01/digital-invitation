@@ -84,7 +84,7 @@ function fixedPrice(value: unknown, productId: string, amount: number): string |
   const price = fields(value);
   return price.product_id === productId && price.is_archived === false && price.source === 'catalog' &&
     price.amount_type === 'fixed' && price.price_currency === PLAN_CURRENCY &&
-    price.price_amount === amount && price.tax_behavior === 'exclusive' ? uuid(price.id) : null;
+    price.price_amount === amount && (price.tax_behavior === null || price.tax_behavior === 'exclusive') ? uuid(price.id) : null;
 }
 function soleFixedPrice(values: unknown, productId: string, amount: number): string | null {
   if (!Array.isArray(values)) return null;
