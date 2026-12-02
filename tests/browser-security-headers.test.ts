@@ -21,7 +21,9 @@ it('adds production browser defenses without enforcing the candidate CSP or disa
     'referrer-policy': 'strict-origin-when-cross-origin',
     'content-security-policy': "frame-ancestors 'none'; script-src 'self' 'unsafe-inline'",
   });
-  expect(global['content-security-policy-report-only']).toContain("script-src 'self'");
+  // Next's inline bootstrap cannot be nonced under a report-only header, so the
+  // candidate matches the enforced script-src instead of reporting every page.
+  expect(global['content-security-policy-report-only']).toContain("script-src 'self' 'unsafe-inline'");
   expect(global['permissions-policy']).toContain('camera=(self)');
   expect(nextConfig.poweredByHeader).toBe(false);
 });

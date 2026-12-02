@@ -1,12 +1,16 @@
 // Start with reporting only: Next's bootstrap scripts and inline card styling
 // need an explicit policy design before the full candidate is enforced.
 const reportOnlyCsp = [
+  // Next's App Router emits inline bootstrap scripts whose hashes change on
+  // every response, so no hash list can satisfy this directive and only a
+  // per-request nonce could. Until that lands, mirror the enforced header: a
+  // stricter value here reports every page load and buries real violations.
+  "script-src 'self' 'unsafe-inline'",
   "default-src 'self'",
   "base-uri 'self'",
   "object-src 'none'",
   "frame-ancestors 'none'",
   "form-action 'self'",
-  "script-src 'self'",
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "font-src 'self' https://fonts.gstatic.com",
   "img-src 'self' https: data: blob:",
