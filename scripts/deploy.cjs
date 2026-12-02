@@ -95,8 +95,44 @@ function assembleRuntime(snapshot, runtime) {
   copyMigrations(snapshot, runtime);
   // Passenger controls the listener. For a direct local invocation, PORT goes
   // to Next unchanged; don't treat the machine's inherited HOSTNAME as a bind address.
-  fs.writeFileSync(path.join(runtime, 'app.js'),
-    "process.env.HOSTNAME = process.env.BIND_HOST || '127.0.0.1';\nrequire('./server.js');\n");
+  const lock = JSON.parse(fs.readFileSync(path.join(snapshot, 'package-lock.json'), 'utf8'));
+  const expectedNext = lock.packages['node_modules/next']?.version;
+  if (!expectedNext) throw new Error('package-lock.json does not pin a Next.js version');
+  // A Next.js other than the one that compiled .next/ cannot serve it: the
+  // mismatches surface as unrelated-looking faults (a missing
+  // .next/server/preview-props.json, or "cookies called outside a request
+  // scope"), so refuse to start and name the cause instead.
+  fs.writeFileSync(path.join(runtime, 'app.js'), [
+    "'use strict';",
+    "process.env.HOSTNAME = process.env.BIND_HOST || '127.0.0.1';",
+    '',
+    `const EXPECTED_NEXT = ${JSON.stringify(expectedNext)};`,
+    'function resolvedPackage(name) {',
+    '  try {',
+    "    const file = require.resolve(name + '/package.json');",
+    "    return { file, version: JSON.parse(require('fs').readFileSync(file, 'utf8')).version };",
+    '  } catch (error) {',
+    "    return { error: String((error && error.code) || error) };",
+    '  }',
+    '}',
+    "const next = resolvedPackage('next');",
+    "const pg = resolvedPackage('pg');",
+    'if (next.version !== EXPECTED_NEXT || pg.error) {',
+    '  console.error([',
+    "    'Gatherly startup check failed: these dependencies cannot serve this build.',",
+    "    '  The bundle was built with next ' + EXPECTED_NEXT + ' and needs pg next to it.',",
+    "    '  next: ' + (next.error ? 'not installed (' + next.error + ')' : next.version + ' from ' + next.file),",
+    "    '  pg: ' + (pg.error ? 'not installed (' + pg.error + ')' : pg.version + ' from ' + pg.file),",
+    "    '  Install them from the bundle: run npm ci --omit=dev in the app root.',",
+    "    '  If next resolves outside the app root, a global or parent install is being used;',",
+    "    '  remove it (npm rm -g next) and install locally before restarting.',",
+    "    '  A different Next.js version cannot serve a build it did not compile.',",
+    "  ].join('\\n'));",
+    '  process.exit(1);',
+    '}',
+    "require('./server.js');",
+    '',
+  ].join('\n'));
 }
 
 function snapshotDigest(snapshot) {
@@ -156,7 +192,8 @@ function main() {
   const origin = publicOrigin(values['app-url']);
   const npmCli = process.env.npm_execpath;
   if (!npmCli || !path.isAbsolute(npmCli)) throw new Error('Run the packer via npm run deploy');
-  if (Number(process.versions.node.split('.')[0]) !== 22) throw new Error('Build the portable cPanel archive with Node 22');
+  const nodeMajor = Number(process.versions.node.split('.')[0]);
+  if (nodeMajor !== 22 && nodeMajor !== 24) throw new Error('Build the portable cPanel archive with Node 22 or 24');
   const root = path.resolve(__dirname, '..');
   const work = fs.mkdtempSync(path.join(process.env.TMPDIR || os.tmpdir(), 'gatherly-cpanel-pack-'));
   try {

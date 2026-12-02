@@ -208,11 +208,14 @@ webhook, not when the buyer returns, so a closed tab after paying still upgrades
 
 ```bash
 POLAR_ACCESS_TOKEN=polar_oat_…    # Settings → General → Organization access tokens
+POLAR_ORGANIZATION_ID=…           # the organization that owns both products
 POLAR_WEBHOOK_SECRET=…            # the endpoint below, in Settings → Webhooks
 POLAR_PRODUCT_LETTER=…            # the product that sells the Letter plan
 POLAR_PRODUCT_SUITE=…             # the product that sells the Suite plan
-POLAR_SERVER=sandbox              # optional: use sandbox-api.polar.sh instead
+POLAR_SERVER=production           # required: production or sandbox
+POLAR_CHECKOUT_ENABLED=1          # required: 0 hides every buy button
 APP_URL=https://gatherly.example  # return URLs; falls back to the request's origin
+# POLAR_API_BASE must stay unset — any value disables checkout entirely.
 ```
 
 Add a webhook endpoint in Settings → Webhooks pointing at `POST /api/polar/webhook`, subscribed to
@@ -220,8 +223,9 @@ Add a webhook endpoint in Settings → Webhooks pointing at `POST /api/polar/web
 one-time purchase whose amount must equal `PLAN_PRICES`, and every order is recorded once in
 `purchases` by its Polar order id (created by `npm run db:migrate`), so a retried delivery cannot
 upgrade twice and a late one cannot undo a larger plan. A delivery is only acted on when its
-Standard Webhooks signature checks out against `POLAR_WEBHOOK_SECRET`. With those variables unset,
-`/app/account` says checkout is not switched on and `POST /api/checkout` answers 503;
+Standard Webhooks signature checks out against `POLAR_WEBHOOK_SECRET`. Unless every variable above is
+set, including `POLAR_CHECKOUT_ENABLED=1`, `/app/account` and the home page say checkout is not switched
+on, no plan shows a buy button, and `POST /api/checkout` answers 503;
 `npm run db:plan -- <email> <plan>` still grants a plan by hand.
 
 ## Sending updates

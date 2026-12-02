@@ -47,13 +47,41 @@ build. If paid checkout was ever enabled on the old deployment:
    for features you enable. Use the trusted-proxy setting only after confirming
    the host supplies trustworthy forwarded client addresses. Never put secrets
    in the ZIP or under the public document root.
+
+### Required environment values
+
+The app boots without these, but each feature refuses to run until its own are
+present, so a missing value looks like a broken page rather than a config error.
+
+- Core: `NODE_ENV=production`, `APP_URL` (the public origin, used for absolute
+  links and origin checks), `DATABASE_URL`.
+- Paid checkout — without all seven the plan cards stay hidden behind "Paid
+  checkout is currently unavailable": `POLAR_CHECKOUT_ENABLED=1`,
+  `POLAR_SERVER=production`, `POLAR_ORGANIZATION_ID`,
+  `POLAR_PRODUCT_LETTER` and `POLAR_PRODUCT_SUITE` (distinct product UUIDs),
+  `POLAR_ACCESS_TOKEN`, `POLAR_WEBHOOK_SECRET`. Leave `POLAR_API_BASE` unset: any
+  value there rejects the whole configuration on purpose.
+- `/admin` — `ADMIN_TOTP_SECRETS`, a JSON object of operator user UUID to Base32
+  shared secret. With it unset, every `/admin` request is a `404` by design.
+  Get operator UUIDs from `select id, email from users;`.
+
 4. Confirm backups (including a restore procedure) and pause incompatible old
-   app writers before migration. Make `DATABASE_URL` available in the migration
-   shell for the **same database**; Passenger variables may not reach that shell.
-   Review all pending SQL, then run `npm run db:migrate` once. The migrator uses
-   direct PostgreSQL TCP (`pg`), even if the runtime uses Neon over WebSockets.
-   If shared-host egress blocks TCP, run the bundled migrator from an authorized
-   machine that can reach the same database, then verify readiness on the host.
+   app writers before migration. On a managed Node.js app, `DATABASE_URL` lives
+   in the panel's environment variables, so the shell does not see it and there
+   is no `.env` to load. Pass the **same database's** value to the migrator
+   directly; `read -s` keeps it off the screen and out of shell history:
+
+   ```bash
+   read -rsp 'DATABASE_URL: ' DATABASE_URL; echo
+   DATABASE_URL="$DATABASE_URL" node scripts/db-migrate.mjs
+   unset DATABASE_URL
+   ```
+
+   Review all pending SQL first. The migrator picks the same driver as the runtime
+   (`@neondatabase/serverless` over WebSocket on port 443 for a `.neon.tech`
+   host, `pg` over TCP otherwise), so shared hosts that block outbound 5432 can
+   still migrate their Neon database. A re-run reports `already applied` and
+   writes nothing.
 5. Register the private app root, with **`app.js`** as Passenger's startup file
    (it loads the prebuilt `server.js`). For a direct process use `node app.js`,
    not `npm start`. Leave listener selection to Passenger; do not set a fixed

@@ -99,8 +99,11 @@ EMAIL_FROM=Gatherly <hello@withgatherly.com>
 
 Add when you use them: `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`,
 `S3_PUBLIC_BASE_URL`, `S3_ENDPOINT`, `S3_REGION`; `POLAR_ACCESS_TOKEN`,
-`POLAR_WEBHOOK_SECRET`, `POLAR_PRODUCT_LETTER`, `POLAR_PRODUCT_SUITE`;
-`TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`,
+`POLAR_ORGANIZATION_ID`, `POLAR_WEBHOOK_SECRET`, `POLAR_PRODUCT_LETTER`,
+`POLAR_PRODUCT_SUITE`, `POLAR_SERVER` (`production` or `sandbox`) and
+`POLAR_CHECKOUT_ENABLED=1` (all required before any buy button appears; leave
+`POLAR_API_BASE` unset — any value disables checkout); `ADMIN_TOTP_SECRETS` (see
+`ADMIN-OPERATIONS.md`) for `/admin`; `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`,
 `TWILIO_FROM_NUMBER`. Do not set `NODE_ENV` here — the units do.
 
 `TRUST_PROXY=1` is not optional: nginx is one hop, and without it rate limiting

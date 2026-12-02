@@ -1,6 +1,8 @@
 import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
-import { Client } from 'pg';
+import { Pool as PgPool } from 'pg';
+import { Pool as NeonPool } from '@neondatabase/serverless';
+import WsSocket from 'ws';
 
 const connectionString = process.env.DATABASE_URL?.trim();
 if (!connectionString) {
@@ -8,11 +10,35 @@ if (!connectionString) {
   process.exit(1);
 }
 
+const NEON_HOST = /\.neon\.tech$/i;
+
+function isNeon(value) {
+  try {
+    return NEON_HOST.test(new URL(value).hostname);
+  } catch {
+    return false;
+  }
+}
+
+// Same two drivers as lib/db.ts. A Neon database is reached over a secure
+// WebSocket on port 443, so migrations also work on shared hosts that drop
+// outbound traffic to 5432 (which only plain `pg` uses).
+const neon = isNeon(connectionString);
+const nativeWebSocket = globalThis.WebSocket;
+const pool = neon
+  ? new NeonPool({
+      connectionString,
+      max: 1,
+      webSocketConstructor: nativeWebSocket ?? WsSocket,
+    })
+  : new PgPool({ connectionString, max: 1, connectionTimeoutMillis: 15_000 });
+
 const dir = path.join(process.cwd(), 'db', 'migrations');
 const files = (await readdir(dir)).filter((file) => file.endsWith('.sql')).sort();
 
-const client = new Client({ connectionString });
-await client.connect();
+// One client for the whole run: each file is applied in its own transaction,
+// which needs every statement on the same connection.
+const client = await pool.connect();
 
 try {
   await client.query(`
@@ -44,5 +70,6 @@ try {
     }
   }
 } finally {
-  await client.end();
+  client.release();
+  await pool.end();
 }
