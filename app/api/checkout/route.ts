@@ -1,14 +1,15 @@
 import { isIP } from 'node:net';
-import { NextResponse } from 'next/server';
-import { currentUser } from '@/lib/auth';
+import { NextResponse, type NextRequest } from 'next/server';
+import { readSession, SESSION_COOKIE } from '@/lib/auth';
 import { checkoutConfigured, polarConfig } from '@/lib/billing';
 import { startPolarCheckout } from '@/lib/polar-checkout';
 import { rateGate } from '@/lib/rate-limit';
 
 export const dynamic = 'force-dynamic';
 
-export async function POST(request: Request) {
-  const user = await currentUser();
+export async function POST(request: NextRequest) {
+  // Read the cookie from the supplied request, without Next's ambient store.
+  const user = await readSession(request.cookies.get(SESSION_COOKIE)?.value);
   if (!user) return NextResponse.json({ error: 'Sign in first.' }, { status: 401 });
 
   const gate = await rateGate(request, 'checkout', 10, 60_000);

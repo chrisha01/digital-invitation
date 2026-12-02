@@ -1,12 +1,13 @@
+import { NextRequest } from 'next/server';
 import { afterAll, afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { POST } from '@/app/api/checkout/route';
-import { currentUser } from '@/lib/auth';
+import { readSession } from '@/lib/auth';
 import { confirmCheckoutReturn } from '@/lib/checkout-return';
 import { getPool } from '@/lib/db';
 import { findCheckoutIntent } from '@/lib/checkout-intents';
 import { recordPurchase } from '@/lib/purchases';
 
-vi.mock('@/lib/auth', () => ({ currentUser: vi.fn(), forgetUser: vi.fn() }));
+vi.mock('@/lib/auth', () => ({ readSession: vi.fn(), SESSION_COOKIE: 'envelope_session', forgetUser: vi.fn() }));
 vi.mock('@/lib/rate-limit', () => ({ rateGate: vi.fn(async () => ({ ok: true })) }));
 const db = new URL(process.env.DATABASE_URL ?? 'postgres://invalid/');
 if (db.hostname !== '127.0.0.1' || !db.pathname.endsWith('_test')) throw new Error('Disposable loopback DB required');
@@ -14,7 +15,7 @@ const account = 'user_intent_test';
 const uuid = (n: number) => `00000000-0000-4000-8000-0000000000${String(n).padStart(2, '0')}`;
 const [org, letter, suite, checkout, checkout2] = [10, 11, 12, 13, 14].map(uuid);
 const url = 'https://sandbox.polar.sh/checkout/session_fixture';
-const request = (plan: string) => POST(new Request('https://gatherly.example.invalid/api/checkout', {
+const request = (plan: string) => POST(new NextRequest('https://gatherly.example.invalid/api/checkout', {
   method: 'POST', body: JSON.stringify({ plan }),
 }));
 function product(id: string) {
@@ -64,7 +65,7 @@ beforeEach(async () => {
   await getPool().query('delete from users where id = $1', [account]);
   await getPool().query(`insert into users (id,name,email,salt,hash,created_at,password_changed_at,plan)
     values ($1,'Buyer','intent@example.invalid','s','h',now(),now(),'note')`, [account]);
-  vi.mocked(currentUser).mockResolvedValue({ id: account, name: 'Buyer', email: 'intent@example.invalid',
+  vi.mocked(readSession).mockResolvedValue({ id: account, name: 'Buyer', email: 'intent@example.invalid',
     plan: 'note', createdAt: '', sessionVersion: '1' });
 });
 afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
