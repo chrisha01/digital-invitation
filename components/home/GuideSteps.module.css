@@ -33,7 +33,7 @@
   --tour-ink: #2e271f;
   --tour-paper: #f3ebdd;
   position: relative;
-  scroll-margin-block-start: 16px;
+  scroll-margin-block-start: var(--home-nav-clearance, 16px);
   min-width: 0;
   background: #fffcf7;
   border: 1px solid var(--line-strong);
@@ -80,6 +80,15 @@
 .picker button[aria-pressed='true'] { background: var(--tour-ink); color: #fff9ed; }
 .swatches button[aria-pressed='true'] { border-color: #9b7a4f; background: #fffaf2; }
 .preview :is(button, a):focus-visible { outline: 2px solid #725022; outline-offset: 2px; }
+
+.mobileChapter { display: none; }
+
+@media (max-width: 760px) and (scripting: enabled) {
+  .chapters { display: none; }
+  .mobileChapter { display: block; padding: 5px 3px 13px; color: #53493d; }
+  .mobileChapterTitle { font-size: 1.15rem; margin-bottom: 3px; color: var(--tour-ink); }
+  .mobileChapter p { font-size: .92rem; line-height: 1.5; }
+}
 
 .stage {
   min-width: 0;
@@ -174,7 +183,46 @@
   to { opacity: 1; transform: none; }
 }
 
-/* Keep the preview in flow on small/short screens or with reduced motion. */
+/* A single pinned preview on tall phones/tablets. The chapter rows measure
+   progress without duplicating the copy already shown in the preview. */
+@media (max-width: 899px) and (min-height: 640px) and (prefers-reduced-motion: no-preference) and (scripting: enabled) {
+  .tour { gap: 0; overflow-anchor: none; }
+  .chapters {
+    display: grid;
+    grid-area: 1 / 1;
+    gap: 0;
+    visibility: hidden;
+  }
+  .chapter {
+    min-height: clamp(175px, 26svh, 245px);
+    border: 0;
+    padding: 0;
+  }
+  .chapter:last-child {
+    min-height: calc(100svh - var(--home-nav-clearance, 16px) - 16px);
+  }
+  .preview {
+    grid-area: 1 / 1;
+    position: sticky;
+    top: var(--home-nav-clearance, 16px);
+  }
+  .mobileChapter {
+    display: block;
+    padding: 5px 3px 13px;
+    color: #53493d;
+  }
+  .mobileChapterCopy { animation: arrive 180ms ease-out both; }
+  .mobileChapterTitle { font-size: 1.15rem; margin-bottom: 3px; color: var(--tour-ink); }
+  .mobileChapter p { font-size: .92rem; line-height: 1.5; }
+  .stage {
+    /* Tall RSVP forms can still be read and submitted without leaving the chapter. */
+    max-height: calc(100svh - var(--home-nav-clearance, 16px) - 260px);
+    overflow-y: auto;
+  }
+}
+
+/* Desktop chapters run alongside the preview. Short screens and reduced
+   motion get the in-flow preview and manual controls. */
 @media (min-width: 900px) {
   .tour { grid-template-columns: minmax(0, 1fr) minmax(0, 1.64fr); gap: clamp(24px, 5vw, 82px); }
   .chapters { gap: 20px; }
@@ -182,7 +230,7 @@
 }
 
 @media (min-width: 900px) and (min-height: 730px) and (prefers-reduced-motion: no-preference) {
-  .preview { position: sticky; top: clamp(28px, 10vh, 92px); }
+  .preview { position: sticky; top: max(var(--home-nav-clearance, 0px), clamp(28px, 10vh, 92px)); }
   .chapters { gap: 0; }
   .chapter {
     min-height: clamp(295px, 39vh, 400px);
@@ -190,6 +238,8 @@
     padding-block: clamp(28px, 9vh, 82px) 26px;
     transition: border-color 160ms ease;
   }
+  /* Leave room for the last preview to settle before the section releases it. */
+  .chapter:last-child { min-height: clamp(395px, 52vh, 500px); }
   .chapter[data-active='true'] { border-color: #93774f; }
   .chapter[data-active='true'] h3 { color: #6a4c26; }
   /* Client-enhanced only. Keep each row's geometry and its place in the reading order. */

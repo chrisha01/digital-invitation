@@ -16,7 +16,17 @@ const chapters = [
   { id: 'list', label: 'Host list', title: 'See who’s coming', body: 'See who replied, how many seats to set, and who still needs a nudge.' },
 ] as const;
 
-const TOUR_STICKY_MEDIA = '(min-width: 900px) and (min-height: 730px) and (prefers-reduced-motion: no-preference)';
+const TOUR_SCROLL_MEDIA = [
+  '(min-width: 900px) and (min-height: 730px) and (prefers-reduced-motion: no-preference)',
+  '(max-width: 899px) and (min-height: 640px) and (prefers-reduced-motion: no-preference)',
+].join(', ');
+const TOUR_NARROW_MEDIA = '(max-width: 899px)';
+
+function narrowTrigger(preview: HTMLDivElement | null, narrow: boolean) {
+  if (!preview || !narrow) return undefined;
+  const inset = Number.parseFloat(getComputedStyle(preview).top);
+  return Number.isFinite(inset) ? inset + 28 : undefined;
+}
 
 type SampleStatus = SampleReplyChoice | 'pending';
 const statuses: Record<SampleStatus, string> = {
@@ -45,18 +55,19 @@ export default function GuideSteps({ sample, viewer, alternate }: {
   const design = alternateDesign ? alternate : sample;
 
   useEffect(() => {
-    const desktopMotion = window.matchMedia(TOUR_STICKY_MEDIA);
+    const scrollMotion = window.matchMedia(TOUR_SCROLL_MEDIA);
+    const narrow = window.matchMedia(TOUR_NARROW_MEDIA);
     let frame = 0;
     const track = () => {
       frame = 0;
-      if (!desktopMotion.matches || !steps.current) {
+      if (!scrollMotion.matches || !steps.current) {
         setArrival((previous) => previous.enabled ? { ...previous, enabled: false } : previous);
         return;
       }
       // Measure the copy's layout position, not the padded row or its animated children.
       const tops = Array.from(steps.current.children, (step) => (step.firstElementChild ?? step).getBoundingClientRect().top);
       const height = window.innerHeight;
-      const activeIndex = getTourArrival(currentIndex.current, tops, height);
+      const activeIndex = getTourArrival(currentIndex.current, tops, height, narrowTrigger(preview.current, narrow.matches));
       if (activeIndex !== currentIndex.current) {
         // If the reader scrolled away with focus inside the sample, hand it
         // back to the picker before hiding that panel. Don't move the page.
@@ -71,24 +82,25 @@ export default function GuideSteps({ sample, viewer, alternate }: {
     track();
     window.addEventListener('scroll', queue, { passive: true });
     window.addEventListener('resize', queue);
-    desktopMotion.addEventListener('change', queue);
+    scrollMotion.addEventListener('change', queue);
     return () => {
       cancelAnimationFrame(frame);
       window.removeEventListener('scroll', queue);
       window.removeEventListener('resize', queue);
-      desktopMotion.removeEventListener('change', queue);
+      scrollMotion.removeEventListener('change', queue);
     };
   }, []);
 
   function choose(activeIndex: number) {
-    const enabled = window.matchMedia(TOUR_STICKY_MEDIA).matches;
+    const enabled = window.matchMedia(TOUR_SCROLL_MEDIA).matches;
     currentIndex.current = activeIndex;
     setArrival({ enabled, activeIndex });
     const chapter = steps.current?.children[activeIndex]?.firstElementChild;
     if (enabled && chapter) {
       // Move straight to the chapter so a jump past a step doesn't flash its
       // preview. The arriving copy and panel still use their normal fade.
-      window.scrollBy({ top: getTourJump(chapter.getBoundingClientRect().top, window.innerHeight), behavior: 'instant' });
+      const trigger = narrowTrigger(preview.current, window.matchMedia(TOUR_NARROW_MEDIA).matches);
+      window.scrollBy({ top: getTourJump(chapter.getBoundingClientRect().top, window.innerHeight, trigger), behavior: 'instant' });
     } else {
       // The preview isn't sticky here. Keep its controls and the selected
       // panel together in the viewport instead of jumping to detached copy.
@@ -127,7 +139,13 @@ export default function GuideSteps({ sample, viewer, alternate }: {
             </button>
           ))}
         </div>
-        <div className={styles.stage} ref={stage}>
+        <div className={styles.mobileChapter} aria-live="polite">
+          <div key={active} className={styles.mobileChapterCopy}>
+            <h3 className={styles.mobileChapterTitle}>{chapters[arrival.activeIndex].title}</h3>
+            <p>{chapters[arrival.activeIndex].body}</p>
+          </div>
+        </div>
+        <div className={styles.stage} ref={stage} data-tour-stage>
           <div className={`${styles.panel} ${styles.design}`} id="tour-design" hidden={active !== 'design'}>
             <div className={styles.art} aria-hidden="true">
               <InvitationCard inv={{ designSlug: design.designSlug, card: { ...design.card, drift: null } }} />

@@ -11,6 +11,15 @@ vi.mock('@/lib/my-invitations', () => ({ cachedMyInvitations: vi.fn(async () => 
 const renderHome = async () => renderToStaticMarkup(await HomePage({ searchParams: Promise.resolve({}) }));
 
 describe('getting started from the homepage', () => {
+  it('ships a native mobile menu with working section and account links', async () => {
+    const html = await renderHome();
+    const menu = html.match(/<details class="home-menu">[^]*?<\/details>/)?.[0] ?? '';
+    expect(menu).toContain('<summary');
+    for (const href of ['#how', '#designs', '#pricing', '#faq', '/signin']) {
+      expect(menu).toContain(`href="${href}"`);
+    }
+  });
+
   it('keeps the hero focused on creating an invitation', async () => {
     const html = await renderHome();
     const hero = html.match(/<section class="hero">[^]*?<\/section>/)?.[0] ?? '';

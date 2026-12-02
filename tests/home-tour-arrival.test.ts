@@ -26,6 +26,16 @@ describe('the home tour reading line', () => {
     expect(getTourArrival(arrived, [100, 437, 840], 1000)).toBe(0);
   });
 
+  it('switches at the preview inset on mobile and keeps a manual jump in that chapter', () => {
+    const viewport = 844;
+    const inset = 114;
+    expect(getTourArrival(0, [-105, 115, 335], viewport, inset)).toBe(0);
+    expect(getTourArrival(0, [-106, 114, 334], viewport, inset)).toBe(1);
+    const tops = [-50, 170, 390];
+    const jump = getTourJump(tops[2], viewport, inset);
+    expect(getTourArrival(1, tops.map((top) => top - jump), viewport, inset)).toBe(2);
+  });
+
   it('shows only the chapter reached by a large scroll jump or restored position', () => {
     expect(getTourArrival(initial, [-200, 100, 390], 1000)).toBe(2);
   });

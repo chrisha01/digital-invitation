@@ -5,6 +5,7 @@ import BrandMark from '@/components/BrandMark';
 import CheckoutButton from '@/components/CheckoutButton';
 import { authPageHref, checkoutDestination } from '@/lib/auth-destination';
 import CategoryNav from '@/components/CategoryNav';
+import HomeNavigation from '@/components/home/HomeNavigation';
 import SignOutButton from '@/components/SignOutButton';
 import StartInvitation from '@/components/app/StartInvitation';
 import { currentUser } from '@/lib/auth';
@@ -210,32 +211,7 @@ export default async function HomePage({
       <a className="home-skip btn btn-primary" href="#main-content">
         Skip to main content
       </a>
-      <header className="home-nav">
-        <span className="brand">
-          <BrandMark />
-        </span>
-        {/* Kept apart from the account links so a phone can give these links
-            their own row instead of dropping them. */}
-        <nav className="home-jumps" aria-label="Sections">
-          <a href="#designs">Designs</a>
-          <a href="#how">How it works</a>
-          <a href="#pricing">Plans</a>
-          <a href="#faq">FAQ</a>
-        </nav>
-        <nav className="home-links" aria-label="Account navigation">
-          {user ? (
-            <>
-              <Link className="btn btn-ghost btn-small" href="/app">Your invitations</Link>
-              <span className="muted small home-account-name">{user.name}</span>
-              <SignOutButton />
-            </>
-          ) : (
-            <Link className="btn btn-ghost btn-small" href="/signin">
-              Sign in
-            </Link>
-          )}
-        </nav>
-      </header>
+      <HomeNavigation signedIn={Boolean(user)} />
 
       <main id="main-content" tabIndex={-1}>
       <section className="hero">
@@ -272,7 +248,7 @@ export default async function HomePage({
         </div>
       </section>
 
-      <section className="section" id="how" aria-labelledby="tour-title">
+      <section className="section" id="how" tabIndex={-1} aria-labelledby="tour-title">
         <div className="section-head">
           <h2 id="tour-title">How it works</h2>
           <span className="muted small">Try it with a sample invitation</span>

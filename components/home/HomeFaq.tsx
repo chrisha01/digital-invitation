@@ -46,7 +46,7 @@ export const HOME_FAQ: FaqItem[] = [
 
 export default function HomeFaq() {
   return (
-    <section className="section" id="faq">
+    <section className="section" id="faq" tabIndex={-1}>
       <div className="section-head">
         <h2>Questions</h2>
         <span className="muted small">Straight answers, including the limits</span>
