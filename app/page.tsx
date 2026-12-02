@@ -6,6 +6,7 @@ import CheckoutButton from '@/components/CheckoutButton';
 import { authPageHref, checkoutDestination } from '@/lib/auth-destination';
 import CategoryNav from '@/components/CategoryNav';
 import HomeNavigation from '@/components/home/HomeNavigation';
+import HeroMail from '@/components/home/HeroMail';
 import SignOutButton from '@/components/SignOutButton';
 import StartInvitation from '@/components/app/StartInvitation';
 import { currentUser } from '@/lib/auth';
@@ -134,8 +135,7 @@ export default async function HomePage({
 }) {
   const { category, page: pageParam } = await searchParams;
   const user = await currentUser();
-  // The hero still life is the product's own artwork, so it can never go stale.
-  // Held still: drifting confetti behind the headline reads as noise.
+  // Use the real invitation and envelope, without the invitation’s optional particles.
   const hero = buildInvitation('gilded-arch');
   const heroCard = { ...hero, card: { ...hero.card, drift: null } };
   const alternate = buildInvitation('ivory-vow');
@@ -234,18 +234,10 @@ export default async function HomePage({
           </p>
         </div>
 
-        <div className="hero-art" aria-hidden="true">
-          <div className="hero-art-envelope">
-            <EnvelopeCard
-              envelope={hero.envelope}
-              designSlug={hero.designSlug}
-              guestName="Sample Guest"
-            />
-          </div>
-          <div className="hero-art-card">
-            <InvitationCard inv={heroCard} />
-          </div>
-        </div>
+        <HeroMail
+          envelope={<EnvelopeCard envelope={hero.envelope} designSlug={hero.designSlug} guestName={user?.name.trim() || 'Sample Guest'} />}
+          card={<InvitationCard inv={heroCard} />}
+        />
       </section>
 
       <section className="section" id="how" tabIndex={-1} aria-labelledby="tour-title">

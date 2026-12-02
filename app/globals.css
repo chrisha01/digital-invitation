@@ -733,23 +733,94 @@ input[type='range'] {
   transform: rotate(-3deg);
 }
 
-/* A one-time paper entrance; the headline and primary action never wait on it. */
-@media (prefers-reduced-motion: no-preference) {
-  .hero-eyebrow { animation: hero-ink-in 320ms ease-out; }
-  .hero-art-envelope { animation: hero-envelope-in 420ms cubic-bezier(.2, .75, .25, 1); }
-  .hero-art-card { animation: hero-card-in 520ms cubic-bezier(.2, .75, .25, 1) 90ms backwards; }
+/* Keep longer account names on the envelope rather than below its edge. */
+.hero-art-envelope .env-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-@keyframes hero-ink-in {
-  from { opacity: .7; transform: translateY(4px); }
+/* The scene uses the same layers as the interactive envelope. Its card travels
+   outside the envelope's bounds, so project the shared pocket's 46% V into
+   the hero's coordinates (accounting for the envelope's -3deg rotation).
+   The mask stays still until the card clears the pocket. */
+.hero-art-pocket-mask {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
 }
 
-@keyframes hero-envelope-in {
-  from { opacity: .65; transform: translateY(12px) rotate(-5deg); }
+@media (scripting: enabled) and (prefers-reduced-motion: no-preference) {
+  .hero-art {
+    --mail-pocket: polygon(-20% -10%, 120% -10%, 120% 110%, 95.5% 110%, 92.4% 50.8%,
+      48.9% 74.4%, 2.5% 54.6%, 5.6% 110%, -20% 110%);
+    --mail-tucked: translate(29%, 101%) scale(.57);
+    --mail-peek: translate(29%, 93%) scale(.57);
+    --mail-clear: translate(0, -5%) rotate(-.8deg) scale(.73);
+    --mail-shadow: 0 6px 12px rgba(57, 39, 17, .22);
+  }
+
+  .hero-art-card { transform-origin: 0 0; }
+  /* Keep the original center-pivoted 2.2deg tilt at rest. */
+  .hero-art:not([data-opening='playing']) .hero-art-card { transform-origin: center; }
+
+  .hero-art[data-opening='waiting'] .hero-art-pocket-mask { clip-path: var(--mail-pocket); }
+  .hero-art[data-opening='waiting'] .hero-art-card { transform: var(--mail-tucked); transform-origin: 0 0; opacity: 0; }
+  .hero-art[data-opening='playing'] .hero-art-pocket-mask { animation: hero-mail-pocket 1200ms step-end both; }
+  .hero-art[data-opening='playing'] .hero-art-card { animation: hero-mail-card 1200ms both; }
+  .hero-art[data-opening='playing'] .env-flap { animation: hero-mail-flap 1200ms both; }
+  .hero-art[data-opening='playing'] .env-fold { animation: hero-mail-fold 1200ms both; }
+  .hero-art[data-opening='playing'] .hero-art-card::before {
+    content: '';
+    position: absolute;
+    inset: 2px;
+    border-radius: 2px;
+    box-shadow: var(--mail-shadow);
+    animation: hero-mail-shadow 1200ms both;
+  }
 }
 
-@keyframes hero-card-in {
-  from { opacity: .35; transform: translateY(26px) rotate(-1deg); }
+@keyframes hero-mail-pocket {
+  from { clip-path: var(--mail-pocket); }
+  79.1667%, to { clip-path: none; }
+}
+
+@keyframes hero-mail-flap {
+  from { transform: perspective(780px) rotateX(0deg); animation-timing-function: cubic-bezier(.25, .55, .3, 1); }
+  25%, 79.1667% { transform: perspective(780px) rotateX(-82deg); }
+  79.1667% { animation-timing-function: cubic-bezier(.2, .7, .3, 1); }
+  to { transform: none; }
+}
+
+@keyframes hero-mail-fold {
+  from, to { opacity: 1; }
+  25%, 79.1667% { opacity: .2; }
+}
+
+@keyframes hero-mail-card {
+  from { transform: var(--mail-tucked); opacity: 0; transform-origin: 0 0; }
+  10% { opacity: 0; }
+  25% { transform: var(--mail-peek); opacity: 1; transform-origin: 0 0; animation-timing-function: cubic-bezier(.22, .62, .25, 1); }
+  79.1667% { transform: var(--mail-clear); opacity: 1; transform-origin: 0 0; animation-timing-function: cubic-bezier(.18, .73, .28, 1); }
+  to { transform: rotate(2.2deg); opacity: 1; transform-origin: center; }
+}
+
+@keyframes hero-mail-shadow {
+  from { opacity: 0; transform: none; }
+  25% { opacity: .7; transform: none; }
+  79.1667% { opacity: .2; transform: translate(5px, 5px); }
+  to { opacity: 0; transform: translate(5px, 5px); }
+}
+
+@media (max-width: 720px) and (scripting: enabled) and (prefers-reduced-motion: no-preference) {
+  .hero-art {
+    --mail-pocket: polygon(-20% -10%, 120% -10%, 120% 110%, 97.1% 110%, 94.9% 29.4%,
+      63.9% 60.9%, 30.9% 34.4%, 33.2% 110%, -20% 110%);
+    --mail-tucked: translate(64%, 75%) scale(.64);
+    --mail-peek: translate(64%, 63%) scale(.64);
+    --mail-clear: translate(-22%, -4%) rotate(-.8deg) scale(.67);
+  }
 }
 
 /* Below the widest two-column fit, give the copy the room and shrink the art. */

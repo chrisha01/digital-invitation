@@ -31,6 +31,14 @@ describe('getting started from the homepage', () => {
     expect(html).toContain('href="/signin">Sign in');
   });
 
+  it('renders the existing invitation and addressed envelope before the opening animation hydrates', async () => {
+    const html = await renderHome();
+    const hero = html.match(/<section class="hero">[^]*?<\/section>/)?.[0] ?? '';
+    expect(hero).toMatch(/<div class="hero-art" aria-hidden="true" data-opening="waiting">/);
+    expect(hero).toMatch(/class="hero-art-envelope"[^]*?class="env-pocket"[^]*?class="env-flap"[^]*?Sample Guest/);
+    expect(hero).toMatch(/class="hero-art-card"[^]*?Amelia &amp; Jonah/);
+  });
+
   it('puts the interactive tour directly after the hero and keeps the public design gallery', async () => {
     const html = await renderHome();
     expect(html).toMatch(/<section class="hero">[^]*?<\/section>\s*<section[^>]*id="how"/);
@@ -55,12 +63,15 @@ describe('getting started from the homepage', () => {
     expect(fallback).toContain('href="/sample">View the sample invitation');
   });
 
-  it('links returning hosts to their dashboard without reading or rendering their invitations', async () => {
+  it('addresses the hero to the signed-in host and links to their dashboard without loading their invitations', async () => {
     vi.mocked(currentUser).mockResolvedValueOnce({
       id: 'host', email: 'host@example.invalid', name: 'Sample Host', plan: 'note',
       createdAt: '2026-01-01T00:00:00.000Z', sessionVersion: '1',
     });
     const html = await renderHome();
+    const hero = html.match(/<section class="hero">[^]*?<\/section>/)?.[0] ?? '';
+    expect(hero).toMatch(/class="env-name"[^>]*>Sample Host<\/span>/);
+    expect(hero).not.toContain('Sample Guest');
     expect(html).toContain('href="/app">Your invitations');
     expect(cachedMyInvitations).not.toHaveBeenCalled();
     expect(html).not.toContain('Your events');
