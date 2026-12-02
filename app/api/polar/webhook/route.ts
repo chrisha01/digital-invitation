@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { polarWebhookSecret, readPaidOrder, isOrderPaid, verifyPolarSignature } from '@/lib/billing';
+import { polarConfig, polarWebhookSecret, readOrderPaid, verifyPolarSignature } from '@/lib/billing';
 import { recordPurchase } from '@/lib/purchases';
 
 export const dynamic = 'force-dynamic';
@@ -14,39 +14,38 @@ export const dynamic = 'force-dynamic';
  */
 export async function POST(request: Request) {
   const secret = polarWebhookSecret();
-  if (!secret) {
+  const config = polarConfig();
+  if (!secret || !config) {
     return NextResponse.json({ error: 'Webhook not configured' }, { status: 503 });
   }
 
-  const payload = await request.text();
-  const webhookSignature = request.headers.get('webhook-signature');
-  if (!webhookSignature || !verifyPolarSignature(payload, webhookSignature, secret)) {
+  const payload = new Uint8Array(await request.arrayBuffer());
+  const headers = {
+    id: request.headers.get('webhook-id'),
+    timestamp: request.headers.get('webhook-timestamp'),
+    signature: request.headers.get('webhook-signature'),
+  };
+  if (!verifyPolarSignature(payload, headers, secret)) {
     return NextResponse.json({ error: 'Bad signature' }, { status: 400 });
   }
 
   let event: unknown;
   try {
-    event = JSON.parse(payload);
+    event = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(payload));
   } catch {
     return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 });
   }
 
-  // Only act on order.paid events for products this build sells.
-  if (!isOrderPaid(event)) {
-    // Another event type or unpaid order: acknowledge so Polar stops retrying.
-    return NextResponse.json({ received: true, applied: false });
-  }
-
-  const paid = readPaidOrder(event);
+  const paid = readOrderPaid(event, config);
   if (!paid) {
-    // Should not happen after isOrderPaid check, but be safe.
+    // Unrelated or unrecognized order: acknowledge so Polar stops retrying.
     return NextResponse.json({ received: true, applied: false });
   }
 
   try {
     const outcome = await recordPurchase(paid);
-    if (outcome === 'unknown-user') {
-      console.error('polar purchase for a missing account:', paid.userId);
+    if (outcome === 'unknown-user' || outcome === 'unmatched') {
+      console.error('Verified Polar order needs reconciliation:', paid.orderId, outcome);
     }
     return NextResponse.json({
       received: true,

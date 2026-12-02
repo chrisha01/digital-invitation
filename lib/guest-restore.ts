@@ -24,15 +24,14 @@ export function guestFromCopy(input: Partial<Guest> | undefined): Guest | null {
 
   const answers: Record<string, string> = {};
   for (const [key, value] of Object.entries(input.answers ?? {})) {
-    if (typeof value === 'string' && value) answers[key.slice(0, 80)] = value.slice(0, 500);
+    if (typeof value === 'string') answers[key.slice(0, 80)] = value.slice(0, 500);
   }
 
   const guest: Guest = {
     id,
     name,
     email: text(input.email, 200),
-    household: text(input.household, 80),
-    tag: text(input.tag, 60) || 'Friends',
+    tag: typeof input.tag === 'string' ? text(input.tag, 60) : 'Friends',
     status: STATUSES.includes(input.status as RsvpStatus) ? (input.status as RsvpStatus) : 'invited',
     plusOnes: count(input.plusOnes),
     adults: count(input.adults),
@@ -41,9 +40,10 @@ export function guestFromCopy(input: Partial<Guest> | undefined): Guest | null {
     message: String(input.message ?? '').slice(0, 8000),
     respondedAt: typeof input.respondedAt === 'string' ? input.respondedAt : null,
   };
-  if (input.dietary) guest.dietary = String(input.dietary).slice(0, 2000);
-  if (input.accessibility) guest.accessibility = String(input.accessibility).slice(0, 2000);
-  if (input.phone) guest.phone = text(input.phone, 40);
+  if (typeof input.household === 'string') guest.household = text(input.household, 80);
+  if (typeof input.dietary === 'string') guest.dietary = input.dietary.slice(0, 2000);
+  if (typeof input.accessibility === 'string') guest.accessibility = input.accessibility.slice(0, 2000);
+  if (typeof input.phone === 'string') guest.phone = text(input.phone, 40);
   if (typeof input.smsConsent === 'boolean') guest.smsConsent = input.smsConsent;
   if (input.companionOf) guest.companionOf = String(input.companionOf).slice(0, 80);
   if (input.checkedInAt) guest.checkedInAt = String(input.checkedInAt);

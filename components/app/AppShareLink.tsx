@@ -5,7 +5,9 @@ import CopyFallback from '@/components/CopyFallback';
 import { useCopy } from '@/components/useCopy';
 
 /** The invitation's public link, ready to paste into a message. */
-export default function AppShareLink({ id }: { id: string }) {
+export default function AppShareLink({ id, sectionId, guestListFull = false }: {
+  id: string; sectionId?: string; guestListFull?: boolean;
+}) {
   const path = `/i/${id}`;
   // The absolute link only exists in the browser. Until hydration the field
   // shows the path, which is still the part that identifies the invitation.
@@ -26,11 +28,12 @@ export default function AppShareLink({ id }: { id: string }) {
   }
 
   return (
-    <section className="m-panel" aria-label="Share the invitation">
+    <section id={sectionId} className="m-panel" aria-label="Share the invitation">
       <h2>Send the invitation</h2>
       <p>
-        Anyone with this link opens the card and can reply. Each guest&rsquo;s personal link is on
-        the guest list.
+        {guestListFull
+          ? 'The public link still opens the card, but the guest list is full. Send each guest their personal link so they can reply.'
+          : 'Anyone with this link can open the card. For guests you’ve already added, use their personal links from the guest list.'}
       </p>
       <div className="m-form">
         <label className="field">

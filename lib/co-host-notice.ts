@@ -13,43 +13,32 @@ export type CoHostNotice = {
 
 export type CoHostOutcome = Pick<EmailBlast, 'status' | 'detail'>;
 
-/** The body of the note: the same lines on the first send and on a retry. */
-export function coHostNoticeText(input: {
-  intro: string;
-  origin: string;
-  invitationId: string;
-  email: string;
-}): string {
+/** The body sent on first delivery and retry. The shared history only stores the intro. */
+export function coHostNoticeText(input: { intro: string; link: string; email: string }): string {
   return [
     input.intro,
     '',
-    'You can open the guest list, replies and messages here:',
-    `${input.origin}/app/i/${input.invitationId}`,
+    'Open this link to review and accept your co-host invitation:',
+    input.link,
     '',
-    `Sign in with this address (${input.email}) to get in. If you were not expecting this, ignore this message.`,
+    `Sign in with ${input.email}. The link expires in seven days. If you were not expecting this, ignore this message.`,
   ].join('\n');
 }
 
 export function coHostNotice(input: {
-  origin: string;
-  invitationId: string;
+  link: string;
   email: string;
   hostName: string;
   hostEmail: string;
   title: string;
 }): CoHostNotice {
-  const intro = `${input.hostName} added you as a co-host of ${input.title} on Gatherly.`;
+  const intro = `${input.hostName} invited you to co-host ${input.title} on Gatherly.`;
   return {
     recipient: input.email,
     replyTo: looksLikeEmail(input.hostEmail) ? input.hostEmail : undefined,
-    subject: `You are co-hosting ${input.title}`,
+    subject: `You're invited to co-host ${input.title}`,
     intro,
-    text: coHostNoticeText({
-      intro,
-      origin: input.origin,
-      invitationId: input.invitationId,
-      email: input.email,
-    }),
+    text: coHostNoticeText({ intro, link: input.link, email: input.email }),
   };
 }
 
@@ -69,12 +58,10 @@ export async function sendCoHostNotice(notice: CoHostNotice): Promise<CoHostOutc
       subject: notice.subject,
       text: notice.text,
       ...(notice.replyTo ? { replyTo: notice.replyTo } : {}),
-    });
+    }, { timeoutMs: 5_000 });
     return { status: 'sent' };
-  } catch (error) {
-    return {
-      status: 'failed',
-      detail: error instanceof Error ? error.message.slice(0, 200) : 'Unknown error',
-    };
+  } catch {
+    // A provider's error body may contain the acceptance link. Never store it.
+    return { status: 'failed', detail: 'The email provider did not accept the co-host invitation.' };
   }
 }

@@ -1,10 +1,9 @@
 import type { Invitation } from './types';
 import type { SessionUser } from './auth';
 
-/** Co-hosts are stored as lowercased emails so a pending invite still works. */
-export function isCollaborator(invitation: Invitation, email: string | undefined): boolean {
-  if (!email) return false;
-  return (invitation.collaborators ?? []).some((entry) => entry.toLowerCase() === email.toLowerCase());
+/** Only an accepted, mailbox-proven grant bound to this account counts. */
+export function isCollaborator(invitation: Invitation, user: SessionUser): boolean {
+  return invitation.collaboratorAccountIds?.includes(user.id) === true;
 }
 
 export function isOwner(invitation: Invitation, user: SessionUser | null): boolean {
@@ -14,5 +13,5 @@ export function isOwner(invitation: Invitation, user: SessionUser | null): boole
 /** Owners and co-hosts can see replies, seat guests and send texts. */
 export function canManage(invitation: Invitation, user: SessionUser | null): boolean {
   if (!user) return false;
-  return isOwner(invitation, user) || isCollaborator(invitation, user.email);
+  return isOwner(invitation, user) || isCollaborator(invitation, user);
 }

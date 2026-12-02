@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import CopyFallback from '@/components/CopyFallback';
 import { useCopy } from '@/components/useCopy';
 import { guestsOnPlan, PLAN_LABELS, type PlanKey } from '@/lib/plan-caps';
@@ -18,14 +18,18 @@ const STATUS_LABEL: Record<RsvpStatus, string> = {
   invited: 'Invited',
 };
 
-async function readGuests(response: Response): Promise<Guest[]> {
+async function readGuestChange(response: Response): Promise<{ guests: Guest[]; removed?: Guest }> {
   const body = (await response.json().catch(() => null)) as
-    | { guests?: Guest[]; error?: string }
+    | { guests?: Guest[]; removed?: Guest; error?: string }
     | null;
   if (!response.ok || !body?.guests) {
     throw new Error(body?.error ?? 'That did not save. Please try again.');
   }
-  return body.guests;
+  return { guests: body.guests, removed: body.removed };
+}
+
+async function readGuests(response: Response): Promise<Guest[]> {
+  return (await readGuestChange(response)).guests;
 }
 
 /** Guest list, replies and door check-in, sized for the phone. */
@@ -49,7 +53,17 @@ export default function AppGuestManager({
   const [household, setHousehold] = useState('');
   const [adding, setAdding] = useState(false);
   const [addedGuest, setAddedGuest] = useState<Guest | null>(null);
-  const [busy, setBusy] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [editing, setEditing] = useState<string | null>(null);
+  const [removedGuest, setRemovedGuest] = useState<Guest | null>(null);
+  const [managementNotice, setManagementNotice] = useState('');
+  const editName = useRef<HTMLInputElement>(null);
+  const writing = adding || busy;
+  const guestsUrl = `/api/invitations/${initial.id}/guests`;
+
+  useEffect(() => {
+    if (editing) editName.current?.focus();
+  }, [editing]);
   const [error, setError] = useState<string | null>(null);
   const [addError, setAddError] = useState<string | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
@@ -70,7 +84,7 @@ export default function AppGuestManager({
 
   async function addGuest(e: React.FormEvent) {
     e.preventDefault();
-    if (adding || full) return;
+    if (writing || full) return;
     setAdding(true);
     setAddedGuest(null);
     setError(null);
@@ -100,44 +114,78 @@ export default function AppGuestManager({
     }
   }
 
-  async function setStatus(guest: Guest, status: RsvpStatus) {
-    setBusy(guest.id);
+  async function changeGuests(work: () => Promise<Response>, onSuccess?: (removed?: Guest) => void) {
+    if (writing) return;
+    setBusy(true);
     setError(null);
     try {
-      setGuests(
-        await readGuests(
-          await fetch(`/api/invitations/${initial.id}/guests`, {
-            method: 'PATCH',
-            headers: { 'content-type': 'application/json' },
-            body: JSON.stringify({ guestId: guest.id, patch: { status } }),
-          }),
-        ),
-      );
+      const result = await readGuestChange(await work());
+      setGuests(result.guests);
+      onSuccess?.(result.removed);
     } catch (problem) {
       setError(problem instanceof Error ? problem.message : 'That did not save.');
     } finally {
-      setBusy(null);
+      setBusy(false);
     }
   }
 
-  async function toggleCheckIn(guest: Guest) {
-    setBusy(guest.id);
-    setError(null);
-    try {
-      setGuests(
-        await readGuests(
-          await fetch(`/api/invitations/${initial.id}/checkin`, {
-            method: 'POST',
-            headers: { 'content-type': 'application/json' },
-            body: JSON.stringify({ guestId: guest.id, undo: Boolean(guest.checkedInAt) }),
-          }),
-        ),
-      );
-    } catch (problem) {
-      setError(problem instanceof Error ? problem.message : 'That did not save.');
-    } finally {
-      setBusy(null);
+  function patchGuest(guest: Guest, patch: Partial<Guest>, onSuccess?: () => void) {
+    return changeGuests(() => fetch(guestsUrl, {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ guestId: guest.id, patch }),
+    }), onSuccess);
+  }
+
+  function saveGuest(e: React.FormEvent<HTMLFormElement>, guest: Guest) {
+    e.preventDefault();
+    const details = new FormData(e.currentTarget);
+    const name = String(details.get('name') ?? '').trim();
+    if (!name) {
+      setError('A guest needs a name.');
+      return;
     }
+    return patchGuest(guest, {
+      name,
+      email: String(details.get('email') ?? '').trim(),
+      household: String(details.get('household') ?? '').trim(),
+    }, () => {
+      setEditing(null);
+      setManagementNotice(`Guest updated: ${name}.`);
+    });
+  }
+
+  function removeGuest(guest: Guest) {
+    return changeGuests(() => fetch(`${guestsUrl}?guestId=${encodeURIComponent(guest.id)}`, {
+      method: 'DELETE',
+    }), (removed) => {
+      if (editing === guest.id) setEditing(null);
+      if (addedGuest?.id === guest.id) setAddedGuest(null);
+      if (removed) {
+        setRemovedGuest(removed);
+        setManagementNotice(`Guest removed: ${removed.name}.`);
+      }
+    });
+  }
+
+  function undoRemoval(guest: Guest) {
+    return changeGuests(() => fetch(guestsUrl, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ restore: guest }),
+    }), () => {
+      setRemovedGuest(null);
+      setManagementNotice(`Guest restored: ${guest.name}.`);
+      router.refresh();
+    });
+  }
+
+  function toggleCheckIn(guest: Guest) {
+    return changeGuests(() => fetch(`/api/invitations/${initial.id}/checkin`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ guestId: guest.id, undo: Boolean(guest.checkedInAt) }),
+    }));
   }
 
   // Only people who left a number and agreed to be texted may be copied out.
@@ -274,7 +322,7 @@ export default function AppGuestManager({
             />
           </label>
           <div className={styles.actions}>
-            <button className={`btn btn-primary ${styles.submit}`} aria-disabled={adding || full}>
+            <button className={`btn btn-primary ${styles.submit}`} aria-disabled={writing || full}>
               {full ? 'Guest limit reached' : adding ? 'Adding…' : 'Add guest'}
             </button>
             <div className={styles.feedback} data-confirmed={addedGuest ? '' : undefined}>
@@ -316,7 +364,15 @@ export default function AppGuestManager({
             </button>
           </span>
         </div>
-        {guests.length && !phoneList.length ? (
+        <div className={styles.managementFeedback}>
+          <p role="status" aria-atomic="true">{managementNotice}</p>
+          {removedGuest ? (
+            <button type="button" className="btn btn-ghost btn-small" disabled={writing} onClick={() => void undoRemoval(removedGuest)}>
+              Undo removal
+            </button>
+          ) : null}
+        </div>
+        {guests.length > 0 && !phoneList.length ? (
           <p className="m-meta">
             No guest has left a number they agreed to be texted on, so there is nothing to copy
             yet.
@@ -345,8 +401,8 @@ export default function AppGuestManager({
                   <select
                     className="m-select"
                     value={guest.status}
-                    disabled={busy === guest.id}
-                    onChange={(e) => void setStatus(guest, e.target.value as RsvpStatus)}
+                    disabled={writing}
+                    onChange={(e) => void patchGuest(guest, { status: e.target.value as RsvpStatus })}
                     aria-label={`Reply from ${guest.name}`}
                   >
                     {(['invited', 'yes', 'maybe', 'no'] as const).map((status) => (
@@ -358,7 +414,7 @@ export default function AppGuestManager({
                   <button
                     type="button"
                     className={`btn btn-small ${guest.checkedInAt ? 'btn-ghost' : 'btn-primary'}`}
-                    disabled={busy === guest.id}
+                    disabled={writing}
                     onClick={() => void toggleCheckIn(guest)}
                   >
                     {guest.checkedInAt ? 'Checked in ✓' : 'Check in'}
@@ -372,7 +428,48 @@ export default function AppGuestManager({
                   >
                     {copied === guest.id ? 'Copied' : 'Copy link'}
                   </button>
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-small"
+                    disabled={writing}
+                    aria-label={`Edit ${guest.name}`}
+                    aria-expanded={editing === guest.id}
+                    onClick={() => { setError(null); setEditing(editing === guest.id ? null : guest.id); }}
+                  >
+                    Edit
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-small"
+                    disabled={writing}
+                    aria-label={`Remove ${guest.name}`}
+                    onClick={() => void removeGuest(guest)}
+                  >
+                    Remove
+                  </button>
                 </span>
+                {editing === guest.id ? (
+                  <form className={`m-form ${styles.editForm}`} aria-label={`Edit ${guest.name}`} onSubmit={(e) => void saveGuest(e, guest)}>
+                    <label className="field">
+                      <span className="field-label">Name</span>
+                      <input ref={editName} className="input" name="name" defaultValue={guest.name} maxLength={120} required />
+                    </label>
+                    <label className="field">
+                      <span className="field-label">Email <span className="muted">(optional)</span></span>
+                      <input className="input" name="email" type="email" defaultValue={guest.email} maxLength={200} />
+                    </label>
+                    <label className="field">
+                      <span className="field-label">Household <span className="muted">(optional)</span></span>
+                      <input className="input" name="household" defaultValue={guest.household ?? ''} maxLength={80} />
+                    </label>
+                    <div className={styles.actions}>
+                      <button className="btn btn-primary btn-small" disabled={writing}>Save guest</button>
+                      <button type="button" className="btn btn-ghost btn-small" disabled={writing} onClick={() => setEditing(null)}>
+                        Cancel
+                      </button>
+                    </div>
+                  </form>
+                ) : null}
               </li>
             ))}
           </ul>

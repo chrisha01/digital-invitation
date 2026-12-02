@@ -11,6 +11,7 @@ export const dynamic = 'force-dynamic';
 export const metadata: Metadata = {
   title: 'Sign in',
   robots: { index: false, follow: false },
+  referrer: 'no-referrer',
 };
 
 export default async function SignInPage({
@@ -19,7 +20,7 @@ export default async function SignInPage({
   searchParams: Promise<{ next?: string | string[] }>;
 }) {
   const { next } = await searchParams;
-  const target = safeAuthDestination(next) ?? DEFAULT_AUTH_DESTINATION;
+  const target = safeAuthDestination(next, { allowCoHost: true }) ?? DEFAULT_AUTH_DESTINATION;
 
   const user = await currentUser();
   if (user) redirect(target);

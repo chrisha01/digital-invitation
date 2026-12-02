@@ -30,9 +30,11 @@ export default async function AppGuestPage({
   return (
     <div className="m-guest">
       <DesignFonts />
-      <Link href={editorHref ?? invitationHref} className="m-guest-back">
-        {editorHref ? 'Back to editor' : '‹ Invitation'}
-      </Link>
+      {editorHref ? (
+        <a href={editorHref} className="m-guest-back">Back to editor</a>
+      ) : (
+        <Link href={invitationHref} className="m-guest-back">‹ Invitation</Link>
+      )}
       <GuestView
         inv={guestFacing(inv, null)}
         readOnly={Boolean(editorHref)}

@@ -845,6 +845,8 @@ input[type='range'] {
   margin: -8px 0 26px;
 }
 
+.cat-nav-hint { display: none; }
+
 .cat-chip {
   border: 1px solid var(--line-strong);
   border-radius: 999px;
@@ -869,7 +871,22 @@ input[type='range'] {
   color: #fdfaf4;
 }
 
+/* Keep the entire keyboard ring inside the horizontally scrolling chip. */
+.cat-chip:focus-visible {
+  color: var(--ink);
+  outline: 2px solid currentColor;
+  outline-offset: -4px;
+}
+.cat-chip.is-on:focus-visible { color: #fdfaf4; }
+
 @media (max-width: 720px) {
+  .cat-nav-hint {
+    display: block;
+    margin: -10px 0 4px;
+    color: var(--muted);
+    font-size: 0.8125rem;
+  }
+
   /* One line of categories that scrolls sideways, instead of three stacked rows
      of chips above the cards. */
   .cat-nav {
@@ -878,7 +895,7 @@ input[type='range'] {
     scrollbar-width: none;
     /* Room inside the scroller for a chip's focus ring. */
     padding: 4px 2px;
-    margin: -12px -2px 22px;
+    margin: 0 -2px 22px;
   }
 
   .cat-nav::-webkit-scrollbar {
@@ -1330,6 +1347,10 @@ input[type='range'] {
   border-radius: var(--radius);
 }
 
+#paid-plans { scroll-margin-top: 20px; }
+#paid-plans .price-unavailable { margin: 0; }
+#paid-plans .price-unavailable a { text-decoration: underline; text-underline-offset: .15em; }
+
 .price-head h3 {
   font-size: 19px;
   margin: 0;
@@ -1409,6 +1430,11 @@ input[type='range'] {
 
 .price-unavailable {
   margin: auto 0 0;
+}
+
+.price-card .checkout-action {
+  margin-top: auto;
+  align-self: flex-start;
 }
 
 .price-card .btn {
@@ -6288,6 +6314,16 @@ input[type='range'] {
   }
 }
 
+/* Leave room for the ring when keyboard focus scrolls the sample into view. */
+.guest-stage[data-sample] :is(.envelope-open, .btn, .seg button) { scroll-margin-block: 8px; }
+
+/* A sample step can move focus to a non-interactive heading. */
+.guest-stage[data-sample] :is(.envelope-open, .btn, .seg button):focus-visible,
+.guest-stage[data-sample] :is(.guest-title, .guest-page h1, .rsvp-thanks h3):focus {
+  outline: 2px solid #725022;
+  outline-offset: 2px;
+}
+
 /* A slim label keeps the fictional guest experience distinct from a real event. */
 .sample-banner {
   display: flex;
@@ -6310,4 +6346,16 @@ input[type='range'] {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+}
+
+.sample-no-script { color: var(--muted); margin-block: 0 20px; }
+.sample-no-script a { color: var(--ink); text-decoration: underline; text-underline-offset: .15em; }
+.sample-static { width: min(100% - 32px, 540px); margin: 32px auto; }
+.sample-static h1 { margin-bottom: 8px; font-size: clamp(1.8rem, 5vw, 2.5rem); }
+.sample-static .inv-card { width: min(100%, 350px); margin-inline: auto; }
+
+@media (scripting: none) {
+  #how .tour-preview,
+  .sample-page > .guest-stage,
+  .sample-banner .sample-instruction { display: none; }
 }

@@ -1,0 +1,24 @@
+.guide .summary {
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.steps {
+  display: grid;
+  gap: 0.9rem;
+  margin: 0.6rem 0 0;
+  padding-inline-start: 1.35rem;
+}
+
+.steps p {
+  margin: 0.2rem 0 0;
+}
+
+.steps a:not(:global(.btn)) {
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+
+.steps :global(.btn) {
+  margin-top: 0.5rem;
+}

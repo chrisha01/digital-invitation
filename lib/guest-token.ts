@@ -23,10 +23,18 @@ export async function verifyGuestToken(
   guestId: string,
   token: string | null | undefined,
 ): Promise<boolean> {
-  if (!token) return false;
+  if (typeof token !== 'string' || !/^[A-Za-z0-9_-]{22}$/.test(token)) return false;
   const expected = Buffer.from(await guestToken(invitationId, guestId));
   const given = Buffer.from(token);
   return expected.length === given.length && timingSafeEqual(expected, given);
+}
+
+/** Browser-held personal proof for someone who replied on a generic link. */
+export const REPLY_COOKIE = 'gatherly_reply';
+
+export function readReplyCookie(value: string | undefined) {
+  const pair = value?.match(/^([A-Za-z0-9_-]{1,80})\.([A-Za-z0-9_-]{22})$/);
+  return pair ? { id: pair[1], token: pair[2] } : null;
 }
 
 /** The link a guest is sent: their own page, complete with their entry pass. */

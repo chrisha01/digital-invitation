@@ -1,7 +1,10 @@
 import { NextResponse } from 'next/server';
-import { canManage, isCollaborator } from '@/lib/access';
+import { canManage, isOwner } from '@/lib/access';
 import { currentUser, getUserById } from '@/lib/auth';
+import { authEmailOrigin } from '@/lib/auth-origin';
+import { pendingCoHostNonce } from '@/lib/co-host-grants';
 import { coHostNoticeText, sendCoHostNotice } from '@/lib/co-host-notice';
+import { coHostAcceptLink } from '@/lib/co-host-token';
 import { emailSetup, looksLikeEmail, sendEmail, type EmailSetup } from '@/lib/email';
 import { guestLink } from '@/lib/guest-token';
 import { getInvitation, mutateInvitation } from '@/lib/store';
@@ -20,7 +23,7 @@ const sendingOff: Refusal = {
 /** Sends the note to its one co-host again. */
 async function retryCoHost(
   blast: EmailBlast,
-  input: { origin: string; invitationId: string; replyTo?: string; stillHasAccess: boolean },
+  input: { invitationId: string; replyTo?: string; ownerId: string },
 ): Promise<EmailBlast | Refusal> {
   const recipient = blast.recipient;
   if (!recipient) {
@@ -29,13 +32,15 @@ async function retryCoHost(
       error: 'That notice was recorded before retries existed. Remove and re-add the co-host to send it again.',
     };
   }
-  if (!input.stillHasAccess) return { status: 409, error: 'They no longer have access.' };
+  const nonce = await pendingCoHostNonce(input.invitationId, input.ownerId, recipient);
+  if (!nonce) return { status: 409, error: 'There is no pending co-host invitation for this address.' };
   if (!emailSetup().provider) return sendingOff;
+  const origin = authEmailOrigin();
+  if (!origin) return { status: 503, error: 'Co-host invitations are unavailable until the site URL is configured.' };
 
   const text = coHostNoticeText({
     intro: blast.body,
-    origin: input.origin,
-    invitationId: input.invitationId,
+    link: await coHostAcceptLink(origin, input.invitationId, nonce),
     email: recipient,
   });
   const outcome = await sendCoHostNotice({
@@ -135,12 +140,15 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
   const { id, emailId } = await ctx.params;
   const user = await currentUser();
   const invitation = await getInvitation(id);
-  if (!invitation || !canManage(invitation, user)) {
+  if (!user || !invitation || !canManage(invitation, user)) {
     return NextResponse.json({ error: 'Not found' }, { status: 404 });
   }
 
   const blast = (invitation.emails ?? []).find((entry) => entry.id === emailId);
   if (!blast) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+  if (blast.kind === 'co-host' && !isOwner(invitation, user)) {
+    return NextResponse.json({ error: 'Only the owner can send co-host invitations.' }, { status: 403 });
+  }
 
   const origin = request.headers.get('origin') ?? new URL(request.url).origin;
   // Same as the first send: a reply reaches the host, not the shared mailbox.
@@ -150,10 +158,9 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
   const retried =
     blast.kind === 'co-host'
       ? await retryCoHost(blast, {
-          origin,
           invitationId: id,
           replyTo,
-          stillHasAccess: isCollaborator(invitation, blast.recipient),
+          ownerId: user.id,
         })
       : await retryGuests(blast, {
           setup: emailSetup(),

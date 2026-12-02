@@ -1,44 +1,33 @@
 import { forgetUser } from './auth';
-import { fetchPaidCheckout } from './billing';
-import { recordPurchase, type PurchaseOutcome } from './purchases';
+import { fetchOrderForCheckout, polarConfig } from './billing';
+import { findCheckoutIntent, samePolarConfig } from './checkout-intents';
+import { isPolarCheckoutId } from './polar-ids';
+import { hasPolarReceipt, recordPurchase, type PurchaseOutcome } from './purchases';
 
-/**
- * The buyer's way back from the hosted checkout.
- *
- * The webhook stays the source of truth, but it can land after the browser is
- * home, and the page must not offer the plan that was just paid for. So the
- * return page asks Polar about the checkout in its own URL and records it
- * through the same idempotent path: whichever of the two arrives first keeps the
- * receipt, the other is answered as a duplicate.
- *
- * Only a checkout that names the signed-in account is acted on, so an id pasted
- * into a URL can never credit somebody else's account or hand this account a
- * plan it did not pay for.
- *
- * Returns null when there is nothing to confirm: another account's checkout, an
- * unpaid one, a product this build does not sell, or checkout unconfigured.
- */
+/** A redirect proves nothing: use a local receipt or fetch a paid order from Polar. */
 export async function confirmCheckoutReturn(
-  checkoutId: string | null | undefined,
+  checkoutId: unknown,
   userId: string,
 ): Promise<PurchaseOutcome | null> {
-  const paid = await fetchPaidCheckout(checkoutId);
-  if (!paid || paid.userId !== userId) return null;
-
-  let outcome: PurchaseOutcome;
+  if (!isPolarCheckoutId(checkoutId)) return null;
+  const id = checkoutId.toLowerCase();
   try {
-    outcome = await recordPurchase(paid);
-  } catch (error) {
-    // The buyer should still see their receipt rather than an error page; the
-    // webhook is retried by Polar and will record the same order.
-    console.error(
-      'confirming a checkout on return failed:',
-      error instanceof Error ? error.message : error,
-    );
+    if (await hasPolarReceipt(userId, id)) return 'duplicate';
+    const config = polarConfig();
+    if (!config) return null;
+    const intent = await findCheckoutIntent(userId);
+    if (!intent || !samePolarConfig(intent, config) || (intent.checkoutId && intent.checkoutId !== id)) {
+      // The webhook may have committed between the receipt and intent reads.
+      return await hasPolarReceipt(userId, id) ? 'duplicate' : null;
+    }
+    const paid = await fetchOrderForCheckout(config, id);
+    if (!paid || paid.userId !== userId || paid.intentId !== intent.id) return null;
+    const outcome = await recordPurchase(paid);
+    if (outcome === 'unknown-user' || outcome === 'unmatched') return null;
+    forgetUser(userId);
+    return outcome;
+  } catch {
+    console.error('Polar checkout return could not be verified');
     return null;
   }
-
-  // The row was cached before this payment; the page reads the plan again.
-  forgetUser(userId);
-  return outcome;
 }

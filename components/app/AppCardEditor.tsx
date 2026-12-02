@@ -1,7 +1,6 @@
 'use client';
 
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import { useEffect, useId, useRef, useState } from 'react';
 import EditorSaveFeedback from '@/components/EditorSaveFeedback';
 import InvitationCard from '@/components/InvitationCard';
@@ -59,9 +58,8 @@ export default function AppCardEditor({
   const { inv, update, status, retry, leaving, afterSave } = useInvitationEditor(initial, 700);
   const [zoom, setZoom] = useState(false);
   const [section, setSection] = useState<Section | ''>('');
-  const router = useRouter();
   const invitationHref = `/app/i/${inv.id}`;
-  const done = () => void afterSave(() => router.push(invitationHref));
+  const done = () => void afterSave(`${invitationHref}?guide=open`);
   const fullEditorHref = `/create?id=${encodeURIComponent(inv.id)}`;
   const fieldId = useId();
   const headings = useRef<Partial<Record<Section, HTMLHeadingElement | null>>>({});
@@ -194,7 +192,7 @@ export default function AppCardEditor({
         href={invitationHref}
         prefetch={false}
         className="m-back"
-        onNavigate={(event) => { event.preventDefault(); done(); }}
+        onNavigate={(event) => { event.preventDefault(); void afterSave(invitationHref); }}
       >
         ‹ Invitation
       </Link>
@@ -512,7 +510,7 @@ export default function AppCardEditor({
               className="btn btn-ghost"
               onNavigate={(event) => {
                 event.preventDefault();
-                void afterSave(() => router.push(fullEditorHref));
+                void afterSave(fullEditorHref);
               }}
             >
               Open full editor

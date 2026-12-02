@@ -18,7 +18,7 @@ export async function GET() {
   const user = await currentUser();
   if (!user) return NextResponse.json({ error: 'Sign in first.' }, { status: 401 });
   // Everything this person may manage, each row saying whether they own it.
-  return NextResponse.json({ invitations: await cachedMyInvitations(user.id, user.email) });
+  return NextResponse.json({ invitations: await cachedMyInvitations(user.id) });
 }
 
 export async function POST(request: Request) {

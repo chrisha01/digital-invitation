@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import DeleteInvitationButton from '@/components/DeleteInvitationButton';
 import DesignFonts from '@/components/DesignFonts';
+import GuestView from '@/components/GuestView';
 import InvitationCard from '@/components/InvitationCard';
 import PlanBadge from '@/components/PlanBadge';
 import PlanUpgrade from '@/components/app/PlanUpgrade';
@@ -10,8 +11,10 @@ import { canManage, isOwner } from '@/lib/access';
 import { requireUser } from '@/lib/auth';
 import { guestHeads } from '@/lib/checkin';
 import { formatWhen } from '@/lib/dates';
-import { paidPlansAbove, seatingAllowed } from '@/lib/plan-caps';
+import { guestsOnPlan, paidPlansAbove, seatingAllowed } from '@/lib/plan-caps';
+import { guestFacing } from '@/lib/guest-view';
 import { getInvitation, ownerPlan } from '@/lib/store';
+import styles from './overview.module.css';
 
 export const dynamic = 'force-dynamic';
 
@@ -22,13 +25,39 @@ const STATUS_LABEL: Record<string, { label: string; tone: string }> = {
   invited: { label: 'Invited', tone: 'is-invited' },
 };
 
-export default async function AppInvitationPage({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params;
+export default async function AppInvitationPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ guide?: string; preview?: string }>;
+}) {
+  const [{ id }, { guide, preview }] = await Promise.all([params, searchParams]);
+  const invitationHref = `/app/i/${id}`;
+  const guideOpen = guide === 'open';
+  const guideHref = `${invitationHref}?guide=open`;
+  const previewHref = `${guideHref}&preview=guest`;
+  const guestPreview = preview === 'guest';
+  const next = guestPreview ? previewHref : guideOpen ? guideHref : invitationHref;
   const [user, inv] = await Promise.all([
-    requireUser(`/app/i/${id}`),
+    requireUser(next),
     getInvitation(id),
   ]);
   if (!inv || !canManage(inv, user)) notFound();
+  if (guestPreview) {
+    return (
+      <div className="m-guest">
+        <DesignFonts />
+        <Link href={guideHref} className="m-guest-back">‹ Invitation overview</Link>
+        <GuestView
+          inv={guestFacing(inv, null)}
+          readOnly
+          viewer={{ guest: null, name: null, token: null, passSvg: null, linkExpired: false }}
+        />
+      </div>
+    );
+  }
+
   // Co-hosts can edit, but only the owner may delete the invitation itself.
   const owner = isOwner(inv, user);
   // The owner's plan decides whether there is a seating plan to open.
@@ -36,6 +65,7 @@ export default async function AppInvitationPage({ params }: { params: Promise<{ 
   const seats = seatingAllowed(plan);
 
   const guests = inv.guests ?? [];
+  const guestListFull = guests.length >= guestsOnPlan(plan);
   const attending = guests.filter((guest) => guest.status === 'yes');
   const heads = attending.reduce((sum, guest) => sum + guestHeads(guest), 0);
   const checkedIn = guests.filter((guest) => guest.checkedInAt).length;
@@ -80,16 +110,41 @@ export default async function AppInvitationPage({ params }: { params: Promise<{ 
         <p className="m-sub">{[inv.event.location, inv.event.host].filter(Boolean).join(' · ')}</p>
       </header>
 
+      <details className={`m-panel ${styles.guide}`} open={guideOpen}>
+        <summary className={styles.summary}>What’s next?</summary>
+        <ol className={styles.steps}>
+          <li>
+            <strong>Check what guests will see</strong>
+            <p>Open the envelope and review the card without sending a reply.</p>
+            <Link className="btn btn-primary" href={previewHref}>Preview as a guest</Link>
+          </li>
+          <li>
+            <strong>Share the invitation</strong>
+            {guestListFull ? (
+              <p><Link href={`${invitationHref}/guests`}>Send personal links</Link> to guests on your list. The guest list is full, so new replies through the public link can’t be added.</p>
+            ) : guests.length ? (
+              <p><Link href={`${invitationHref}/guests`}>Send personal links</Link> to guests already on your list. Use the <a href="#share-invitation">public link</a> for people you haven’t added.</p>
+            ) : (
+              <p><a href="#share-invitation">Copy the public link</a> for an open guest list, or <Link href={`${invitationHref}/guests`}>add guests</Link> and share their personal links instead.</p>
+            )}
+          </li>
+          <li>
+            <strong>Track replies</strong>
+            <p>Come back here to <a href="#guest-replies">see who’s replied</a>.</p>
+          </li>
+        </ol>
+      </details>
+
       <div className="m-preview">
         <InvitationCard inv={inv} />
       </div>
 
-      <AppShareLink id={inv.id} />
+      <AppShareLink id={inv.id} sectionId="share-invitation" guestListFull={guestListFull} />
 
       {guests.length === 0 ? (
         <p className="m-note">
-          No guests yet. Add the first names, then send the link above — replies collect here as
-          they arrive.
+          No guests yet. Share the public link above or add guests for personal links. Replies
+          collect here as they arrive.
         </p>
       ) : null}
 
@@ -118,9 +173,10 @@ export default async function AppInvitationPage({ params }: { params: Promise<{ 
           Guests &amp; check-in
         </Link>
         <div className="m-action-grid">
-          <Link className="btn btn-ghost" href={`/app/i/${inv.id}/edit`}>
+          {/* A document navigation lets browser Back trigger the editor’s unsaved-changes warning. */}
+          <a className="btn btn-ghost" href={`/app/i/${inv.id}/edit`}>
             Edit the card
-          </Link>
+          </a>
           {/* Seating and reminders need a guest list before they can do anything. */}
           {guests.length ? (
             seats ? (
@@ -162,7 +218,7 @@ export default async function AppInvitationPage({ params }: { params: Promise<{ 
         ) : null}
       </section>
 
-      <section className="m-group">
+      <section id="guest-replies" className="m-group">
         <h2 className="m-group-title">Guest list · {guests.length}</h2>
         {guests.length === 0 ? (
           <div className="m-empty">

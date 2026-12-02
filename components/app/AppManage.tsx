@@ -86,6 +86,7 @@ export default function AppManage({
     sendTexts,
     sendEmails,
     collaborators,
+    pendingCollaborators,
     coHostEmail,
     setCoHostEmail,
     coHostBusy,
@@ -534,7 +535,9 @@ export default function AppManage({
                         {blast.detail && (blast.status === 'failed' || blast.status === 'partial') ? (
                           <div className="co-host-detail">{blast.detail}</div>
                         ) : null}
-                        {canRetryEmail(blast, mail.configured) ? (
+                        {(blast.kind === 'co-host'
+                          ? isOwner && mail.configured && pendingCollaborators.includes(blast.recipient ?? '')
+                          : canRetryEmail(blast, mail.configured)) ? (
                           <button
                             className="btn btn-ghost btn-small co-host-retry"
                             onClick={() => retryEmail(blast.id)}
@@ -567,7 +570,7 @@ export default function AppManage({
             {collaborators.map((email) => (
               <div className="m-row" key={email}>
                 <div className="m-row-main">
-                  <strong>{email}</strong>
+                  <strong>{email}{pendingCollaborators.includes(email) ? ' — pending acceptance' : ''}</strong>
                 </div>
                 {isOwner ? (
                   <button
@@ -598,14 +601,14 @@ export default function AppManage({
               />
             </label>
             <button className="btn btn-primary" disabled={coHostBusy}>
-              {coHostBusy ? 'Saving…' : 'Add co-host'}
+              {coHostBusy ? 'Saving…' : 'Invite co-host'}
             </button>
           </form>
         ) : null}
         {isOwner ? (
           <p className="m-meta">
-            They get access as soon as they sign in with that email. We email them a note with the
-            link when you add them.
+            They get access only after opening the link we email them, signing in with that
+            address, and accepting the invitation.
           </p>
         ) : null}
         {coHostNotice ? (

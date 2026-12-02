@@ -73,6 +73,14 @@ function imageSource(
   return `/api/invitations/${encodeURIComponent(invitationId)}/photo/${slot}?v=${version}`;
 }
 
+export type SavedReplyGuest = Guest & { replyCompanions?: string[] };
+
+export function replyCompanions(guests: Guest[], guest: Guest): string[] {
+  return guests
+    .filter((row) => row.companionOf === guest.id)
+    .map((row) => (row.name === `Guest of ${guest.name}` ? '' : row.name));
+}
+
 export function guestFacing(
   invitation: Invitation,
   guest: Guest | null,
@@ -107,12 +115,7 @@ export function guestFacing(
     blocks: invitation.blocks,
     guestNames: invitation.settings.showGuestList ? confirmed.map((row) => row.name) : [],
     headcount: confirmed.reduce((sum, row) => sum + guestHeads(row), 0),
-    companions: guest
-      ? invitation.guests
-          .filter((row) => row.companionOf === guest.id)
-          // A placeholder name is not an answer; leave that field empty for it.
-          .map((row) => (row.name.startsWith('Guest of ') ? '' : row.name))
-      : [],
+    companions: guest ? replyCompanions(invitation.guests, guest) : [],
     seat: seat ? { tableName: seat.table.name, chair: seat.chair } : null,
   };
 }

@@ -55,45 +55,52 @@ export function emailRecipients(guests: Guest[], audience: TextAudience): Guest[
   });
 }
 
-export async function sendEmail(setup: EmailSetup, email: OutgoingEmail): Promise<void> {
+/** Recovery logs only this classification and the HTTP status, never provider text. */
+export class EmailDeliveryError extends Error {
+  constructor(readonly reason: 'timeout' | 'transport' | 'rejected', readonly status?: number) {
+    super('Email delivery failed.');
+  }
+}
+
+export async function sendEmail(
+  setup: EmailSetup,
+  email: OutgoingEmail,
+  options?: { timeoutMs: number },
+): Promise<void> {
   if (!setup.provider) throw new Error('No email provider configured.');
 
-  if (setup.provider === 'resend') {
-    const res = await fetch('https://api.resend.com/emails', {
+  const resend = setup.provider === 'resend';
+  const endpoint = resend ? 'https://api.resend.com/emails' : process.env.EMAIL_API_URL as string;
+  const apiKey = resend ? process.env.RESEND_API_KEY : process.env.EMAIL_API_KEY;
+  const signal = options ? AbortSignal.timeout(options.timeoutMs) : undefined;
+  let res: Response;
+  try {
+    res = await fetch(endpoint, {
       method: 'POST',
       headers: {
-        authorization: `Bearer ${process.env.RESEND_API_KEY}`,
+        authorization: `Bearer ${apiKey}`,
         'content-type': 'application/json',
       },
       body: JSON.stringify({
         from: setup.from,
-        to: [email.to],
+        to: resend ? [email.to] : email.to,
         subject: email.subject,
         text: email.text,
         ...(email.replyTo ? { reply_to: email.replyTo } : {}),
       }),
+      ...(signal ? { signal, redirect: 'error' as const } : {}),
     });
-    if (!res.ok) {
-      throw new Error(`Resend replied ${res.status}: ${(await res.text()).slice(0, 200)}`);
-    }
-    return;
+  } catch (error) {
+    if (!signal) throw error;
+    throw new EmailDeliveryError(signal.aborted ? 'timeout' : 'transport');
   }
 
-  const res = await fetch(process.env.EMAIL_API_URL as string, {
-    method: 'POST',
-    headers: {
-      authorization: `Bearer ${process.env.EMAIL_API_KEY}`,
-      'content-type': 'application/json',
-    },
-    body: JSON.stringify({
-      to: email.to,
-      from: setup.from,
-      subject: email.subject,
-      text: email.text,
-      ...(email.replyTo ? { reply_to: email.replyTo } : {}),
-    }),
-  });
-  if (!res.ok) {
-    throw new Error(`Email gateway replied ${res.status}: ${(await res.text()).slice(0, 200)}`);
+  if (signal) {
+    // The reset request needs only the status. Avoid hanging on a response
+    // body or propagating any recipient, message text, or credentials in it.
+    void res.body?.cancel().catch(() => {});
+    if (!res.ok) throw new EmailDeliveryError('rejected', res.status);
+  } else if (!res.ok) {
+    throw new Error(`${resend ? 'Resend' : 'Email gateway'} replied ${res.status}: ${(await res.text()).slice(0, 200)}`);
   }
 }

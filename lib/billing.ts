@@ -1,310 +1,225 @@
-import { createHmac, timingSafeEqual } from 'node:crypto';
+import { Webhook } from 'standardwebhooks';
+import { isPolarCheckoutId } from './polar-ids';
+import { PLAN_CURRENCY, PLAN_PRICES, type PlanKey } from './plan-caps';
 
-import { PLAN_CURRENCY, PLAN_PRICES, planKey, type PlanKey } from './plan-caps';
-
-/** The Polar checkout half of the plan gate. */
-
-/** The API version every request pins, so a Polar release cannot change shapes under us. */
 export const POLAR_VERSION = '2026-10';
-
+export type PaidPlan = 'letter' | 'suite';
+type Environment = 'sandbox' | 'production';
+export type PolarConfig = {
+  environment: Environment;
+  organizationId: string;
+  products: Record<PaidPlan, string>;
+};
 export type PaidCheckout = {
-  sessionId?: string;
   transactionId: string;
   userId: string;
-  plan: PlanKey;
-  /** In the currency's minor unit, as Polar counts it. */
+  plan: PaidPlan;
+  /** In minor units, before tax. */
   amount: number;
   currency: string;
+  intentId: string;
+  organizationId: string;
+  productId: string;
+  orderId: string;
+  environment: Environment;
 };
 
-export function checkoutConfigured(): boolean {
-  return Boolean(
-    process.env.POLAR_ACCESS_TOKEN?.trim() &&
-      process.env.POLAR_WEBHOOK_SECRET?.trim() &&
-      process.env.POLAR_PRODUCT_LETTER?.trim() &&
-      process.env.POLAR_PRODUCT_SUITE?.trim() &&
-      planKey('letter') &&
-      planKey('suite')
-  );
+type Fields = Record<string, unknown>;
+function fields(value: unknown): Fields {
+  return value && typeof value === 'object' && !Array.isArray(value) ? value as Fields : {};
+}
+function uuid(value: unknown): string | null {
+  return isPolarCheckoutId(value) ? value.toLowerCase() : null;
 }
 
-export const ORDER_ID = /^(ord|chk)_[A-Za-z0-9_]+$/;
-
-/** Base URL for the Polar API (sandbox or production). */
-export function apiBase(): string {
-  const server = process.env.POLAR_SERVER?.trim();
-  if (process.env.POLAR_API_BASE?.trim()) {
-    return process.env.POLAR_API_BASE.trim();
-  }
-  if (server === 'sandbox') {
-    return 'https://sandbox-api.polar.sh/v1';
-  }
-  if (server) {
-    const host = server.startsWith('https://') ? server : `https://${server}`;
-    return `${host.replace(/\/$/, '')}/v1`;
-  }
-  return 'https://api.polar.sh/v1';
+export function productIdForPlan(plan: PlanKey): string | null {
+  return uuid(plan === 'letter' ? process.env.POLAR_PRODUCT_LETTER?.trim()
+    : plan === 'suite' ? process.env.POLAR_PRODUCT_SUITE?.trim() : undefined);
 }
-
-export function polarToken(): string {
-  return process.env.POLAR_ACCESS_TOKEN?.trim() || '';
+export function planForProductId(productId: string | null): PaidPlan | null {
+  const letter = productIdForPlan('letter');
+  const suite = productIdForPlan('suite');
+  if (!letter || !suite || letter === suite) return null;
+  return productId === letter ? 'letter' : productId === suite ? 'suite' : null;
 }
-
 export function polarWebhookSecret(): string {
   return process.env.POLAR_WEBHOOK_SECRET?.trim() || '';
 }
 
-export function productIdForPlan(plan: PlanKey): string | null {
-  const map: Record<string, string> = {
-    letter: process.env.POLAR_PRODUCT_LETTER?.trim() || '',
-    suite: process.env.POLAR_PRODUCT_SUITE?.trim() || '',
-  };
-  return map[plan] ? map[plan] : null;
+/** The off switch stops starting/resuming payments, not delivery of existing orders. */
+export function polarConfig(): PolarConfig | null {
+  const environment = process.env.POLAR_SERVER?.trim();
+  const organizationId = uuid(process.env.POLAR_ORGANIZATION_ID?.trim());
+  const letter = productIdForPlan('letter');
+  const suite = productIdForPlan('suite');
+  if ((environment !== 'production' && environment !== 'sandbox') || !organizationId ||
+      !letter || !suite || letter === suite || process.env.POLAR_API_BASE?.trim() ||
+      new Set([organizationId, letter, suite]).size !== 3 ||
+      !process.env.POLAR_ACCESS_TOKEN?.trim() || !polarWebhookSecret()) return null;
+  return { environment, organizationId, products: { letter, suite } };
+}
+export function checkoutConfigured(): boolean {
+  return process.env.POLAR_CHECKOUT_ENABLED === '1' && polarConfig() !== null;
+}
+export function apiBase(config: PolarConfig): string {
+  return config.environment === 'sandbox' ? 'https://sandbox-api.polar.sh/v1' : 'https://api.polar.sh/v1';
+}
+export function polarFetch(config: PolarConfig, path: string, body?: Fields): Promise<Response> {
+  return fetch(`${apiBase(config)}${path}`, {
+    method: body ? 'POST' : 'GET',
+    headers: {
+      authorization: `Bearer ${process.env.POLAR_ACCESS_TOKEN?.trim()}`,
+      accept: 'application/json',
+      ...(body ? { 'content-type': 'application/json' } : {}),
+      'Polar-Version': POLAR_VERSION,
+    },
+    redirect: 'error',
+    signal: AbortSignal.timeout(5_000),
+    cache: 'no-store',
+    ...(body ? { body: JSON.stringify(body) } : {}),
+  });
 }
 
-export function planForProductId(productId: string | null): PlanKey | null {
-  if (!productId) return null;
-  if (productId === process.env.POLAR_PRODUCT_LETTER?.trim()) return 'letter';
-  if (productId === process.env.POLAR_PRODUCT_SUITE?.trim()) return 'suite';
-  return null;
+function fixedPrice(value: unknown, productId: string, amount: number): string | null {
+  const price = fields(value);
+  return price.product_id === productId && price.is_archived === false && price.source === 'catalog' &&
+    price.amount_type === 'fixed' && price.price_currency === PLAN_CURRENCY &&
+    price.price_amount === amount && price.tax_behavior === 'exclusive' ? uuid(price.id) : null;
+}
+function soleFixedPrice(values: unknown, productId: string, amount: number): string | null {
+  if (!Array.isArray(values)) return null;
+  // Do not allow a second selectable price, even if the default has the right amount.
+  const active = values.filter((p) => fields(p).is_archived !== true);
+  return active.length === 1 ? fixedPrice(active[0], productId, amount) : null;
+}
+function productPrice(value: unknown, config: PolarConfig, plan: PaidPlan): string | null {
+  const product = fields(value);
+  const productId = config.products[plan];
+  if (product.id !== productId || product.organization_id !== config.organizationId ||
+      product.is_archived !== false || product.is_recurring !== false ||
+      product.recurring_interval !== null || product.recurring_interval_count !== null) return null;
+  return soleFixedPrice(product.prices, productId, PLAN_PRICES[plan]);
+}
+export async function verifyCatalog(config: PolarConfig): Promise<Record<PaidPlan, string> | null> {
+  const [letter, suite] = await Promise.all((['letter', 'suite'] as const).map(async (plan) => {
+    const response = await polarFetch(config, `/products/${config.products[plan]}`);
+    return response.status === 200 ? productPrice(await response.json(), config, plan) : null;
+  }));
+  return letter && suite && letter !== suite ? { letter, suite } : null;
 }
 
-export async function fetchPaidCheckout(
-  orderId: string | null | undefined,
-): Promise<PaidCheckout | null> {
-  const token = process.env.POLAR_ACCESS_TOKEN?.trim();
-  const id = orderId?.trim() ?? '';
-  if (!token || !ORDER_ID.test(id)) return null;
+export type CheckoutBinding = { id: string; userId: string; plan: PaidPlan; checkoutId: string | null };
 
-  try {
-    const response = await fetch(`${apiBase()}/checkouts/${encodeURIComponent(
-      id,
-    )}`, {
-      headers: {
-        authorization: `Bearer ${token}`,
-        'Polar-Version': POLAR_VERSION,
-      },
-      signal: AbortSignal.timeout(10_000),
-      cache: 'no-store',
-    });
-    if (!response.ok) {
-      console.error('polar order lookup failed:', response.status);
-      return null;
-    }
-    return readPaidCheckout(await response.json());
-  } catch (error) {
-    console.error('polar order lookup failed:', error instanceof Error ? error.message : error);
-    return null;
-  }
+/** Verify the identity independently of totals so only a bound terminal status can release a reservation. */
+export function boundCheckout(value: unknown, config: PolarConfig, binding: CheckoutBinding) {
+  const session = fields(value);
+  const id = uuid(session.id);
+  const metadata = fields(session.metadata);
+  if (!id || (binding.checkoutId && binding.checkoutId !== id) ||
+      session.organization_id !== config.organizationId || session.product_id !== config.products[binding.plan] ||
+      session.external_customer_id !== binding.userId || metadata.user_id !== binding.userId ||
+      metadata.plan !== binding.plan || metadata.intent_id !== binding.id) return null;
+  return { id, session, status: session.status };
+}
+function totalMatches(net: number, tax: unknown, total: unknown): boolean {
+  return typeof tax === 'number' && Number.isSafeInteger(tax) && tax >= 0 && total === net + tax;
+}
+export function payableCheckout(value: unknown, config: PolarConfig, binding: CheckoutBinding,
+  expectedPriceId: string, successUrl: string): { id: string; url: string } | null {
+  const bound = boundCheckout(value, config, binding);
+  if (!bound || bound.status !== 'open') return null;
+  const { id, session } = bound;
+  const { plan } = binding;
+  const amount = PLAN_PRICES[plan];
+  const productId = config.products[plan];
+  if (session.currency !== PLAN_CURRENCY || session.amount !== amount || session.net_amount !== amount ||
+      session.allow_discount_codes !== false || session.discount_id !== null || session.discount_amount !== 0 ||
+      session.allow_trial !== false || session.active_trial_interval !== null ||
+      session.is_payment_required !== true || session.is_free_product_price !== false ||
+      session.success_url !== successUrl.replace('{CHECKOUT_ID}', id) ||
+      typeof session.expires_at !== 'string' || !(Date.parse(session.expires_at) > Date.now())) return null;
+  if (session.tax_behavior !== null && session.tax_behavior !== 'exclusive') return null;
+  if (session.tax_amount === null ? session.total_amount !== amount
+    : session.tax_behavior !== 'exclusive' || !totalMatches(amount, session.tax_amount, session.total_amount)) return null;
+  if (!Array.isArray(session.products) || session.products.length !== 1 ||
+      productPrice(session.products[0], config, plan) !== expectedPriceId ||
+      productPrice(session.product, config, plan) !== expectedPriceId) return null;
+  // The documented map can be null and product_price is deprecated/nullable;
+  // the selected product's sole catalog price is always checked above.
+  if (session.prices !== null && (Object.keys(fields(session.prices)).length !== 1 ||
+      soleFixedPrice(fields(session.prices)[productId], productId, amount) !== expectedPriceId)) return null;
+  if (session.product_price !== null && fixedPrice(session.product_price, productId, amount) !== expectedPriceId) return null;
+  const front = config.environment === 'sandbox' ? 'https://sandbox.polar.sh' : 'https://polar.sh';
+  if (typeof session.client_secret !== 'string' || !/^[a-zA-Z0-9_-]+$/.test(session.client_secret) ||
+      session.url !== `${front}/checkout/${session.client_secret}`) return null;
+  return { id, url: session.url };
 }
 
-export function readPaidCheckout(checkout: unknown): PaidCheckout | null {
-  const c = checkout as {
-    id?: string;
-    buyer_email?: string;
-    amount?: number | null;
-    total_amount?: number | null;
-    currency?: string | null;
-    status?: string;
-    metadata?: Record<string, string> | null;
-    product_id?: string | null;
-    external_customer_id?: string | null;
-  } | null;
-  if (!c || !c.id) return null;
-
-  const status = (c.status ?? '').toLowerCase();
-  if (status !== 'succeeded') return null;
-
-  const productId = c.product_id ?? '';
-  const plan = planForProductId(productId);
-  if (!plan || PLAN_PRICES[plan] <= 0) return null;
-
-  const amount = Number(c.amount ?? null);
-  if (!Number.isFinite(amount) || amount !== PLAN_PRICES[plan]) return null;
-
-  const currency = (c.currency ?? 'usd').toLowerCase();
-  if (currency !== PLAN_CURRENCY) return null;
-
-  const metadataUserId = c.metadata?.user_id;
-  const externalCustomerId = c.external_customer_id;
-
-  const userIds = [metadataUserId, externalCustomerId].filter(Boolean);
-  if (userIds.length > 1 && !userIds.every(id => id === userIds[0])) {
-    return null;
-  }
-
-  const userId = metadataUserId || externalCustomerId || '';
-  if (!userId) return null;
-
-  return {
-    transactionId: c.id,
-    userId,
-    plan,
-    amount,
-    currency,
-  };
+export function readPaidOrder(value: unknown, config: PolarConfig): PaidCheckout | null {
+  const order = fields(value);
+  const metadata = fields(order.metadata);
+  const customer = fields(order.customer);
+  const product = fields(order.product);
+  const transactionId = uuid(order.checkout_id);
+  const orderId = uuid(order.id);
+  const intentId = uuid(metadata.intent_id);
+  const userId = metadata.user_id;
+  const plan = metadata.plan;
+  if (!transactionId || !orderId || !intentId || typeof userId !== 'string' || !userId || userId.trim() !== userId ||
+      (plan !== 'letter' && plan !== 'suite') || customer.external_id !== userId ||
+      customer.organization_id !== config.organizationId || product.organization_id !== config.organizationId ||
+      order.product_id !== config.products[plan] || product.id !== order.product_id || product.is_recurring !== false ||
+      order.subscription_id !== null || order.status !== 'paid' || order.paid !== true ||
+      order.currency !== PLAN_CURRENCY || order.discount_id !== null || order.discount_amount !== 0 ||
+      order.refunded_amount !== 0 || order.refunded_tax_amount !== 0) return null;
+  const amount = PLAN_PRICES[plan];
+  if (order.subtotal_amount !== amount || order.net_amount !== amount || !totalMatches(amount, order.tax_amount, order.total_amount)) return null;
+  return { transactionId, userId, plan, amount, currency: PLAN_CURRENCY, intentId, orderId,
+    organizationId: config.organizationId, productId: config.products[plan], environment: config.environment };
 }
 
-export function readPaidOrder(order: unknown): PaidCheckout | null {
-  const o = order as {
-    id?: string;
-    buyer_email?: string;
-    amount?: number | null;
-    total_amount?: number | null;
-    currency?: string | null;
-    status?: string;
-    metadata?: Record<string, string> | null;
-    product_id?: string | null;
-    external_customer_id?: string | null;
-    customer?: { external_id?: string; email?: string } | null;
-  } | null;
-  if (!o || !o.id) return null;
-
-  const status = (o.status ?? '').toLowerCase();
-  if (status !== 'paid') return null;
-
-  const productId = o.product_id ?? '';
-  const plan = planForProductId(productId);
-  if (!plan || PLAN_PRICES[plan] <= 0) return null;
-
-  const amount = Number(o.amount ?? null);
-  if (!Number.isFinite(amount) || amount !== PLAN_PRICES[plan]) return null;
-
-  const currency = (o.currency ?? 'usd').toLowerCase();
-  if (currency !== PLAN_CURRENCY) return null;
-
-  const metadataUserId = o.metadata?.user_id;
-  const externalCustomerId = o.external_customer_id;
-  const customerExternalId = o.customer?.external_id;
-
-  const userIds = [metadataUserId, externalCustomerId, customerExternalId].filter(Boolean);
-  if (userIds.length > 1 && !userIds.every(id => id === userIds[0])) {
-    return null;
-  }
-
-  const userId = metadataUserId || externalCustomerId || customerExternalId || '';
-  if (!userId) return null;
-
-  return {
-    transactionId: o.id,
-    userId,
-    plan,
-    amount,
-    currency,
-  };
+/** Fulfill only a versioned paid-order envelope, never a bare order or order.created. */
+export function readOrderPaid(event: unknown, config: PolarConfig): PaidCheckout | null {
+  const envelope = fields(event);
+  return envelope.type === 'order.paid' && envelope.api_version === POLAR_VERSION
+    ? readPaidOrder(envelope.data, config) : null;
 }
 
-/** Old API: returns the account, plan and amount from a paid order (handles events). */
-export function readOrderPaid(event: unknown): PaidCheckout | null {
-  const payload = event as { type?: string; data?: unknown } | null;
-  if (payload && payload.type === 'order.paid') {
-    const data = payload.data;
-    const order = (data && typeof data === 'object' && 'object' in data)
-      ? data.object
-      : data;
-    return readPaidOrder(order);
-  }
-  return readPaidOrder(event);
+export async function fetchOrderForCheckout(config: PolarConfig, id: string): Promise<PaidCheckout | null> {
+  const params = new URLSearchParams({ checkout_id: id, organization_id: config.organizationId, limit: '2' });
+  const response = await polarFetch(config, `/orders/?${params}`);
+  if (response.status !== 200) return null;
+  const result = fields(await response.json());
+  if (!Array.isArray(result.items) || result.items.length !== 1 || fields(result.pagination).total_count !== 1) return null;
+  const paid = readPaidOrder(result.items[0], config);
+  return paid?.transactionId === id ? paid : null;
 }
 
-/** True when the order status is 'paid' (for webhook boolean gating). */
-export function isOrderPaid(order: unknown): boolean {
-  const o = order as { status?: string } | null;
-  if (!o) return false;
-  return (o.status ?? '').toLowerCase() === 'paid';
-}
-
-/** Verify a Polar webhook signature.
- * Accepts:
- * - Raw string: "v1,<base64>" (Polar standard: HMAC over timestamp.body)
- * - Test helper object from headers(): { id, timestamp, signature } (HMAC over id.timestamp.body)
- * - null (returns false) */
+/** Verify Standard Webhooks, also trying Polar's legacy UTF-8 secret scheme. */
 export function verifyPolarSignature(
-  body: string,
-  header: string | { id: string; timestamp: string; signature: string | null } | null,
+  body: string | Uint8Array,
+  headers: { id: string | null; timestamp: string | null; signature: string | null },
   secret: string,
-  toleranceSeconds = 300,
-  now = Date.now(),
 ): boolean {
-  if (!header) return false;
-
-  // Determine the key: if the secret has a prefix, strip it and base64-decode
-  let key: string | Buffer = secret;
-  if (/^(?:whsec_|polar_whs_)/.test(secret)) {
-    const encoded = secret.replace(/^(?:whsec_|polar_whs_)/, '');
+  const { id, timestamp, signature } = headers;
+  if (!secret || !id || !timestamp || !signature || !/^\d+$/.test(timestamp)) return false;
+  const webhooksHeaders = {
+    'webhook-id': id,
+    'webhook-timestamp': timestamp,
+    'webhook-signature': signature,
+  };
+  for (const format of ['base64', 'raw'] as const) {
     try {
-      key = Buffer.from(encoded, 'base64');
+      // Modern endpoint secrets are whsec_<base64>. Older ones use every
+      // UTF-8 byte of the original whsec_ string, including the prefix.
+      const webhook = format === 'raw'
+        ? new Webhook(Buffer.from(secret, 'utf8'), { format: 'raw' })
+        : new Webhook(secret);
+      webhook.verify(body, webhooksHeaders, { jsonParse: false });
+      return true;
     } catch {
-      key = encoded;
+      // Try the other supported key scheme, then fail closed.
     }
   }
-  // Ensure key is a Buffer for crypto operations
-  if (typeof key === 'string') key = Buffer.from(key, 'utf8');
-
-  let ts = '';
-  const sigCandidates: string[] = [];
-
-  if (typeof header === 'string') {
-    // Raw webhook-signature header: "v1,<base64>" (possibly multiple, space-separated)
-    // Polar standard: HMAC over timestamp.body
-    // Validate version prefix is "v1"
-    let foundV1 = false;
-    for (const part of header.split(',')) {
-      const idx = part.indexOf('=');
-      const keyName = idx !== -1 ? part.substring(0, idx).trim() : part.trim();
-      if (keyName === 'v1') foundV1 = true;
-      if (keyName === 't') ts = part.substring(idx !== -1 ? idx + 1 : part.length).trim();
-      if (keyName === 'v1') sigCandidates.push(part.substring(idx !== -1 ? idx + 1 : part.length).trim());
-    }
-    if (!foundV1) return false;
-
-    if (!/^\d+$/.test(ts) || sigCandidates.length === 0) return false;
-
-    if (Math.abs(now / 1000 - Number(ts)) > toleranceSeconds) return false;
-
-    // Check all signature candidates - split each by spaces for multiple signatures
-    for (const sigCandidate of sigCandidates) {
-      for (const sigValue of sigCandidate.split(/\s+/)) {
-        const expected = createHmac('sha256', key)
-          .update(`${ts}.${body}`)
-          .digest('base64');
-        const left = Buffer.from(expected, 'base64');
-        const right = Buffer.from(sigValue, 'base64');
-        if (left.length === right.length && timingSafeEqual(left, right)) {
-          return true;
-        }
-      }
-    }
-    return false;
-  } else if (header && typeof header === 'object') {
-    // Test helper object: { id, timestamp, signature }
-    const { id, timestamp, signature } = header;
-    ts = timestamp;
-    if (signature) sigCandidates.push(signature);
-
-    if (!/^\d+$/.test(ts) || sigCandidates.length === 0) return false;
-
-    if (Math.abs(now / 1000 - Number(ts)) > toleranceSeconds) return false;
-
-    // Test helper format: HMAC over id.timestamp.body
-    // signature must have "v1," prefix from the test's sign() function
-    for (const sigCandidate of sigCandidates) {
-      for (const sigValue of sigCandidate.split(/\s+/)) {
-        // Require "v1," prefix - reject bare or "v2," signatures
-        if (!sigValue.startsWith('v1,')) return false;
-        const actualSigValue = sigValue.substring(3);
-        const expected = createHmac('sha256', key)
-          .update(`${id}.${ts}.${body}`)
-          .digest('base64');
-        const left = Buffer.from(expected, 'base64');
-        const right = Buffer.from(actualSigValue, 'base64');
-        if (left.length === right.length && timingSafeEqual(left, right)) {
-          return true;
-        }
-      }
-    }
-    return false;
-  }
-
   return false;
 }

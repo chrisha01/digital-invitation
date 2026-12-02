@@ -2,8 +2,10 @@ import Link from 'next/link';
 import PlanUpgrade from '@/components/app/PlanUpgrade';
 import SignOutButton from '@/components/SignOutButton';
 import { forgetUser, getUserById, requireUser } from '@/lib/auth';
-import { checkoutConfigured } from '@/lib/billing';
+import { checkoutConfigured, polarConfig } from '@/lib/billing';
+import { accountCheckoutStatus } from '@/lib/polar-checkout';
 import { confirmCheckoutReturn } from '@/lib/checkout-return';
+import { isPolarCheckoutId } from '@/lib/polar-ids';
 import {
   guestsOnPlan,
   PLAN_LABELS,
@@ -21,20 +23,22 @@ export default async function AppAccountPage({
 }: {
   searchParams: Promise<{ paid?: string; cancelled?: string; checkout_id?: string }>;
 }) {
-  let user = await requireUser('/app/account');
+  const { paid, cancelled, checkout_id: checkoutId } = await searchParams;
+  const paymentId = paid === '1' && isPolarCheckoutId(checkoutId) ? checkoutId : undefined;
+  let user = await requireUser(paymentId ? `/app/account?paid=1&checkout_id=${paymentId}` : '/app/account');
   // The plan counts only what this account owns: co-hosting somebody else's
   // invitation does not spend a slot of your own.
-  const saved = (await cachedMyInvitations(user.id, user.email)).filter(
+  const saved = (await cachedMyInvitations(user.id)).filter(
     (invitation) => invitation.role === 'owner',
   );
-  const { paid, cancelled, checkout_id: checkoutId } = await searchParams;
 
   // Back from Checkout: record the payment now through the same idempotent path
   // the webhook uses, then read the plan again past the short-lived user cache,
   // so this page cannot keep showing the plan and the offer that were just paid
   // for while the webhook is still on its way.
-  if (paid) {
-    await confirmCheckoutReturn(checkoutId, user.id);
+  const payment = paymentId ? await confirmCheckoutReturn(paymentId, user.id) : null;
+  const confirmed = payment === 'upgraded' || payment === 'recorded' || payment === 'duplicate';
+  if (confirmed) {
     forgetUser(user.id);
     user = (await getUserById(user.id)) ?? user;
   }
@@ -46,6 +50,7 @@ export default async function AppAccountPage({
   const atGuestLimit = saved.some((inv) => !withinGuestLimit(plan, inv.guestCount));
   const upgrades = paidPlansAbove(plan);
   const checkoutReady = checkoutConfigured();
+  const pendingCheckout = checkoutReady ? await accountCheckoutStatus(user.id, polarConfig()) : null;
 
   return (
     <main className="m-page m-page-account">
@@ -53,20 +58,25 @@ export default async function AppAccountPage({
         <h1 className="m-title">Account</h1>
       </header>
 
-      {paid ? (
+      {paid === '1' ? (
         <div className="m-panel">
-          <h2>Payment received</h2>
-          {plan === 'note' ? (
-            <p>
-              The payment is in. Your plan shows up here as soon as the confirmation lands,
-              usually within a few seconds — reload to see it.
-            </p>
+          <h2>{confirmed ? 'Payment received' : 'Payment not yet confirmed'}</h2>
+          {confirmed ? (
+            <p>Thank you. This account is on the {PLAN_LABELS[plan]} plan. Nothing renews.</p>
           ) : (
-            <p>
-              Thank you. This account is on the {PLAN_LABELS[plan]} plan, which holds {cap}{' '}
-              {cap === 1 ? 'invitation' : 'invitations'} at a time. Nothing renews and there is
-              nothing else to pay.
-            </p>
+            <p>If you completed checkout, wait a moment and reload this page. Don’t pay again while confirmation is pending.</p>
+          )}
+        </div>
+      ) : null}
+
+      {pendingCheckout ? (
+        <div className="m-panel">
+          <h2>{PLAN_LABELS[pendingCheckout.plan]} checkout in progress</h2>
+          <p>If you already paid, wait for confirmation before starting another payment.</p>
+          {pendingCheckout.resumable ? (
+            <p><Link href={`/app/checkout/${pendingCheckout.plan}`}>Resume checkout</Link></p>
+          ) : (
+            <p>If the payment stays unconfirmed, contact support before trying again.</p>
           )}
         </div>
       ) : null}
@@ -74,7 +84,7 @@ export default async function AppAccountPage({
       {cancelled ? (
         <div className="m-panel">
           <h2>Checkout closed</h2>
-          <p>Nothing was charged and your plan has not changed.</p>
+          <p>If you completed a payment, check your Polar receipt and the plan shown below.</p>
         </div>
       ) : null}
 

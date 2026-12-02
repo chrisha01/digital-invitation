@@ -11,11 +11,11 @@ export const dynamic = 'force-dynamic';
 
 export async function POST(request: Request) {
   const body = (await request.json().catch(() => null)) as
-    | { token?: string; password?: string }
+    | { token?: unknown; password?: unknown }
     | null;
 
-  const token = (body?.token ?? '').trim();
-  const password = body?.password ?? '';
+  const token = typeof body?.token === 'string' ? body.token.trim() : '';
+  const password = typeof body?.password === 'string' ? body.password : '';
   if (!token) return NextResponse.json({ error: 'That reset link is incomplete.' }, { status: 400 });
 
   const problem = validatePassword(password);

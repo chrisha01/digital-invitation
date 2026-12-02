@@ -1,6 +1,12 @@
 const readingLine = 0.42;
 const reverseBuffer = 16;
 
+// Land just inside the chapter so rounding or a small reverse scroll doesn't
+// immediately undo a picker selection.
+export function getTourJump(chapterTop: number, viewportHeight: number): number {
+  return chapterTop - viewportHeight * readingLine + 24;
+}
+
 export function getTourArrival(previousIndex: number, chapterTops: readonly number[], viewportHeight: number): number {
   const trigger = viewportHeight * readingLine;
   let activeIndex = 0;

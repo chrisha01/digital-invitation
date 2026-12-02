@@ -2,7 +2,9 @@
 
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import { authPageHref } from '@/lib/auth-destination';
+import { authPageHref, checkoutPlanFromDestination } from '@/lib/auth-destination';
+import { requestCheckout } from '@/lib/checkout-client';
+import { PLAN_LABELS } from '@/lib/plan-caps';
 
 type Mode = 'signin' | 'signup';
 
@@ -11,6 +13,13 @@ type Mode = 'signin' | 'signup';
  * "Create an invitation" should not be told "welcome back".
  */
 function introCopy(next: string, mode: Mode): { title: string; sub: string } {
+  const plan = checkoutPlanFromDestination(next);
+  if (plan) {
+    return {
+      title: `${mode === 'signup' ? 'Create an account' : 'Sign in'} to continue to ${PLAN_LABELS[plan]} checkout`,
+      sub: 'You can review the total on Polar before you pay.',
+    };
+  }
   if (mode === 'signup') {
     return next.startsWith('/create')
       ? {
@@ -28,11 +37,8 @@ function introCopy(next: string, mode: Mode): { title: string; sub: string } {
       sub: 'Sign in and the card you were starting is waiting for you.',
     };
   }
-  if (next.startsWith('/app/account')) {
-    return {
-      title: 'Sign in to choose a plan',
-      sub: 'Your plan and everything you have made with it live on your account.',
-    };
+  if (next.startsWith('/app/account?paid=1&checkout_id=')) {
+    return { title: 'Sign in to check your payment', sub: 'Use the account you used to open checkout.' };
   }
   if (next.startsWith('/app')) {
     return { title: 'Sign in', sub: 'Your invitations, guests and replies are in the app.' };
@@ -52,10 +58,13 @@ export default function AuthForm({ next }: { next: string }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
   const intro = introCopy(next, mode);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    if (busy) return;
+    setBusy(true);
     setError(null);
     try {
       const res = await fetch(`/api/auth/${mode}`, {
@@ -66,12 +75,24 @@ export default function AuthForm({ next }: { next: string }) {
       const data = await res.json();
       if (!res.ok) {
         setError(data?.error ?? 'That did not work. Please try again.');
+        return;
+      }
+      const plan = checkoutPlanFromDestination(next);
+      if (plan) {
+        const checkout = await requestCheckout(plan);
+        if ('url' in checkout) {
+          window.location.replace(checkout.url);
+          return;
+        }
+        router.replace(`${next}?retry=1`);
       } else {
         router.replace(next);
-        router.refresh();
       }
+      router.refresh();
     } catch {
       setError('Network problem — please try again.');
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -160,8 +181,8 @@ export default function AuthForm({ next }: { next: string }) {
         </a>
       ) : null}
 
-      <button className="btn btn-primary btn-wide">
-        {mode === 'signin' ? 'Sign in' : 'Create account'}
+      <button className="btn btn-primary btn-wide" disabled={busy}>
+        {busy ? 'Continuing…' : mode === 'signin' ? 'Sign in' : 'Create account'}
       </button>
     </form>
   );

@@ -1,14 +1,18 @@
 import { NextResponse } from 'next/server';
 import { isOwner } from '@/lib/access';
 import { currentUser } from '@/lib/auth';
+import { authEmailOrigin } from '@/lib/auth-origin';
+import { addCoHostGrant, removeCoHostGrant } from '@/lib/co-host-grants';
 import { coHostNotice, sendCoHostNotice } from '@/lib/co-host-notice';
+import { coHostAcceptLink } from '@/lib/co-host-token';
 import { newId } from '@/lib/defaults';
 import { getInvitation, mutateInvitation } from '@/lib/store';
 import type { EmailBlast } from '@/lib/types';
 
 export const dynamic = 'force-dynamic';
 
-const MAX_COLLABORATORS = 10;
+// Require one plain mailbox, not a provider address list or display name.
+const PLAIN_MAILBOX = /^[a-z0-9!#$%&'*+/=?^_`{|}~-]+(?:\.[a-z0-9!#$%&'*+/=?^_`{|}~-]+)*@[a-z0-9-]+(?:\.[a-z0-9-]+)+$/;
 
 async function ownerOnly(id: string) {
   const user = await currentUser();
@@ -26,39 +30,33 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
   const check = await ownerOnly(id);
   if (check.error) return check.error;
 
-  const body = (await request.json().catch(() => null)) as { email?: string } | null;
-  const email = (body?.email ?? '').trim().toLowerCase().slice(0, 200);
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+  const body = (await request.json().catch(() => null)) as { email?: unknown } | null;
+  const email = typeof body?.email === 'string' ? body.email.trim().toLowerCase() : '';
+  if (email.length > 200 || !PLAIN_MAILBOX.test(email)) {
     return NextResponse.json({ error: 'That email does not look right.' }, { status: 400 });
   }
   if (email === check.user.email.toLowerCase()) {
     return NextResponse.json({ error: 'That is your own email.' }, { status: 400 });
   }
 
-  const current = check.invitation.collaborators ?? [];
-  if (current.some((entry) => entry.toLowerCase() === email)) {
-    return NextResponse.json({ error: 'They already have access.' }, { status: 409 });
+  const origin = authEmailOrigin();
+  if (!origin) {
+    return NextResponse.json({ error: 'Co-host invitations are unavailable until the site URL is configured.' }, { status: 503 });
   }
-  if (current.length >= MAX_COLLABORATORS) {
-    return NextResponse.json({ error: 'That is enough co-hosts for one invitation.' }, { status: 400 });
+  const added = await addCoHostGrant(id, check.user.id, email);
+  if (!added) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+  if ('error' in added) {
+    return added.error === 'duplicate'
+      ? NextResponse.json({ error: 'That address already has a co-host invitation.' }, { status: 409 })
+      : NextResponse.json({ error: 'That is enough co-hosts for one invitation.' }, { status: 400 });
   }
 
-  const updated = await mutateInvitation(id, (invitation) => {
-    invitation.collaborators = [...(invitation.collaborators ?? []), email];
-  });
-
-  // Access is granted either way; the email is a courtesy. Its attempt is
-  // recorded on the invitation like any other send, so a provider refusal ends
-  // up in the same history with the same detail, and can be retried from there.
-  const origin = request.headers.get('origin') ?? new URL(request.url).origin;
-  const title = check.invitation.title.trim() || 'an invitation';
   const notice = coHostNotice({
-    origin,
-    invitationId: id,
+    link: await coHostAcceptLink(origin, id, added.grant.nonce),
     email,
     hostName: check.user.name,
     hostEmail: check.user.email,
-    title,
+    title: check.invitation.title.trim() || 'an invitation',
   });
   const outcome = await sendCoHostNotice(notice);
   const blast: EmailBlast = {
@@ -80,17 +78,13 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
   });
 
   return NextResponse.json({
-    collaborators: withNotice?.collaborators ?? updated?.collaborators ?? [],
+    collaborators: withNotice?.collaborators ?? [],
+    pendingCollaborators: withNotice?.pendingCollaborators ?? [],
     emails: withNotice?.emails ?? [blast],
-    // The provider's own words, so the owner can act on a refusal instead of
-    // digging through the sent history for it.
     emailDetail: blast.detail ?? null,
-    notice:
-      blast.status === 'sent'
-        ? `An email went to ${email}.`
-        : blast.status === 'not-configured'
-          ? 'They have access. No email was sent because sending is not switched on.'
-          : 'They have access, but the email did not send.',
+    notice: blast.status === 'sent'
+      ? `Invitation sent to ${email}. They will have access after accepting.`
+      : 'The invitation is pending. Email delivery was not confirmed. They need the email link to accept.',
     pending: true,
   });
 }
@@ -103,11 +97,7 @@ export async function DELETE(request: Request, ctx: { params: Promise<{ id: stri
   const email = (new URL(request.url).searchParams.get('email') ?? '').trim().toLowerCase();
   if (!email) return NextResponse.json({ error: 'Missing email.' }, { status: 400 });
 
-  const updated = await mutateInvitation(id, (invitation) => {
-    invitation.collaborators = (invitation.collaborators ?? []).filter(
-      (entry) => entry.toLowerCase() !== email,
-    );
-  });
-
-  return NextResponse.json({ collaborators: updated?.collaborators ?? [] });
+  const roster = await removeCoHostGrant(id, check.user.id, email);
+  if (!roster) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+  return NextResponse.json(roster);
 }

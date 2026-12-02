@@ -1,8 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { revalidateTag } from 'next/cache';
 import type { Pool, PoolClient } from 'pg';
+import type { CoHostGrant } from './co-host-grants';
 import { getPool } from './db';
 import { planKey, type PlanKey } from './plan-caps';
+import type { SmsResult } from './sms';
 import type { Invitation, InvitationSummary } from './types';
 
 /**
@@ -11,7 +13,18 @@ import type { Invitation, InvitationSummary } from './types';
  * the store was a JSON file, so callers did not change.
  */
 
-type DocumentRow = { document: Invitation };
+type DocumentRow = { document: Invitation; co_host_grants: CoHostGrant[] };
+const DOCUMENT_COLUMNS = 'document, co_host_grants';
+
+/** ACL data is always derived from the grant column, not editable/imported JSON. */
+function withCoHosts({ document, co_host_grants }: DocumentRow): Invitation {
+  return {
+    ...document,
+    collaborators: co_host_grants.map(({ email }) => email),
+    pendingCollaborators: co_host_grants.filter(({ accountId }) => !accountId).map(({ email }) => email),
+    collaboratorAccountIds: co_host_grants.flatMap(({ accountId }) => accountId ? [accountId] : []),
+  };
+}
 
 /** The tag that holds the cached dashboard lists; see lib/invitation-cache.ts. */
 export const INVITATION_LIST_TAG = 'invitations';
@@ -116,15 +129,15 @@ function columns(inv: Invitation) {
     startsAt: starts && !Number.isNaN(starts.getTime()) ? starts.toISOString() : null,
     createdAt: inv.createdAt || now,
     updatedAt: inv.updatedAt || now,
-    collaborators: (inv.collaborators ?? []).map((entry) => entry.toLowerCase()),
-    document: inv,
+    document: Object.fromEntries(Object.entries(inv).filter(([key]) =>
+      !['collaborators', 'pendingCollaborators', 'collaboratorAccountIds'].includes(key))),
   };
 }
 
 const UPSERT = `
   insert into invitations
-    (id, owner_id, title, design_slug, starts_at, created_at, updated_at, collaborators, document)
-  values ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+    (id, owner_id, title, design_slug, starts_at, created_at, updated_at, document)
+  values ($1, $2, $3, $4, $5, $6, $7, $8)
   on conflict (id) do update set
     owner_id = excluded.owner_id,
     title = excluded.title,
@@ -132,7 +145,6 @@ const UPSERT = `
     starts_at = excluded.starts_at,
     created_at = excluded.created_at,
     updated_at = excluded.updated_at,
-    collaborators = excluded.collaborators,
     document = excluded.document
 `;
 
@@ -146,7 +158,6 @@ function upsertValues(inv: Invitation) {
     c.startsAt,
     c.createdAt,
     c.updatedAt,
-    c.collaborators,
     c.document,
   ];
 }
@@ -162,10 +173,10 @@ export async function listInvitations(ownerId?: string): Promise<InvitationSumma
 
 export async function getInvitation(id: string): Promise<Invitation | null> {
   const { rows } = await getPool().query<DocumentRow>(
-    'select document from invitations where id = $1',
+    `select ${DOCUMENT_COLUMNS} from invitations where id = $1`,
     [id],
   );
-  return rows[0]?.document ?? null;
+  return rows[0] ? withCoHosts(rows[0]) : null;
 }
 
 export async function putInvitation(invitation: Invitation): Promise<Invitation> {
@@ -235,10 +246,10 @@ export async function mutateInvitation(
   try {
     await client.query('begin');
     const { rows } = await client.query<DocumentRow>(
-      'select document from invitations where id = $1 for update',
+      `select ${DOCUMENT_COLUMNS} from invitations where id = $1 for update`,
       [id],
     );
-    const existing = rows[0]?.document;
+    const existing = rows[0] ? withCoHosts(rows[0]) : null;
     if (!existing) {
       await client.query('rollback');
       return null;
@@ -252,7 +263,7 @@ export async function mutateInvitation(
     await client.query('commit');
     // Only after the commit: a change that rolled back never happened.
     forgetLists();
-    return existing;
+    return withCoHosts({ ...rows[0], document: existing });
   } catch (error) {
     await client.query('rollback').catch(() => undefined);
     throw error;
@@ -278,67 +289,32 @@ export async function ownerPlan(ownerId: string | null | undefined): Promise<Pla
   return planKey(rows[0]?.plan);
 }
 
-/** A claim older than this belongs to a send that will never finish. */
-const TEXT_CLAIM_TTL = '15 minutes';
+// Both reservation and usage read the database's UTC calendar. A dispatch is
+// charged against the month it reserved, even if it finishes across midnight.
+const SMS_MONTH = "date_trunc('month', now() at time zone 'UTC')::date";
 
-/**
- * Texts this account has used this month: delivered blasts, delivered text
- * reminders, and the claims of sends that are in flight right now.
- *
- * Read inside the reservation transaction so a second request sees the first
- * request's claim rather than the same stale count. The month is the server's
- * local time, matching the dashboard's wording.
- */
-async function textUsageThisMonth(client: Pool | PoolClient, ownerId: string): Promise<number> {
-  const start = new Date();
-  start.setDate(1);
-  start.setHours(0, 0, 0, 0);
-  const { rows } = await client.query<{ total: number }>(
-    `select
-       coalesce((
-         select sum((entry->>'delivered')::int)
-           from invitations,
-                jsonb_array_elements(coalesce(document->'texts', '[]'::jsonb)) as entry
-          where owner_id = $1
-            and coalesce(entry->>'sentAt', '') >= $2
-       ), 0)
-     + coalesce((
-         select sum((entry->>'delivered')::int)
-           from invitations,
-                jsonb_array_elements(coalesce(document->'reminders', '[]'::jsonb)) as entry
-          where owner_id = $1
-            and entry->>'channel' = 'text'
-            and coalesce(entry->>'sentAt', '') >= $2
-       ), 0)
-     + coalesce((
-         select sum(texts)
-           from text_reservations
-          where owner_id = $1
-            and created_at > now() - interval '${TEXT_CLAIM_TTL}'
-       ), 0)
-       as total`,
-    [ownerId, start.toISOString()],
+type TextUsage = { used: number; cutoverHold: boolean };
+
+async function readTextUsage(client: Pool | PoolClient, ownerId: string): Promise<TextUsage> {
+  const { rows: [row] } = await client.query<{ used: number; cutover_hold: boolean }>(
+    `select (select count(*)::int from sms_dispatch_slots
+              where owner_id = $1 and month_start = ${SMS_MONTH} and outcome <> 'rejected') as used,
+            exists (select 1 from sms_cutover_holds
+                     where owner_id = $1 and month_start = ${SMS_MONTH}) as cutover_hold`,
+    [ownerId],
   );
-  return Number(rows[0]?.total ?? 0);
+  return { used: row.used, cutoverHold: row.cutover_hold };
 }
 
-/** Successful texts an account sent since the start of the month. */
-export async function textsSentThisMonth(ownerId: string): Promise<number> {
-  return textUsageThisMonth(getPool(), ownerId);
+export async function textUsageThisMonth(ownerId: string): Promise<TextUsage> {
+  return readTextUsage(getPool(), ownerId);
 }
 
 export type TextReservation =
   | { ok: true; id: string; limit: number; used: number; remaining: number }
-  | { ok: false; id: null; limit: number; used: number; remaining: number };
+  | { ok: false; id: null; limit: number; used: number; remaining: number; reason: 'allowance' | 'cutover' };
 
-/**
- * Claims texts against the month's allowance before any of them is sent.
- *
- * Locking the account's own users row first serialises two requests — two tabs,
- * or a blast and a due reminder — so the second counts the first request's live
- * claim instead of the same remaining number. A claim whose send crashed is
- * ignored after fifteen minutes, so it cannot hold the allowance forever.
- */
+/** Serialize quota checks across all dispatches for this account, including reminders. */
 export async function reserveTexts(
   ownerId: string,
   texts: number,
@@ -347,20 +323,22 @@ export async function reserveTexts(
   const client = await getPool().connect();
   try {
     await client.query('begin');
-    await client.query('select 1 from users where id = $1 for update', [ownerId]);
-    const used = await textUsageThisMonth(client, ownerId);
-    if (!Number.isInteger(texts) || texts < 1 || used + texts > limit) {
+    const owner = await client.query('select 1 from users where id = $1 for update', [ownerId]);
+    const { used, cutoverHold } = await readTextUsage(client, ownerId);
+    const remaining = cutoverHold || !owner.rowCount ? 0 : Math.max(0, limit - used);
+    if (!Number.isInteger(texts) || texts < 1 || texts > remaining) {
       await client.query('rollback');
-      return { ok: false, id: null, limit, used, remaining: Math.max(0, limit - used) };
+      return { ok: false, id: null, limit, used, remaining, reason: cutoverHold ? 'cutover' : 'allowance' };
     }
 
     const id = `textres_${randomUUID()}`;
     await client.query(
-      'insert into text_reservations (id, owner_id, texts) values ($1, $2, $3)',
+      `insert into sms_dispatch_slots (reservation_id, slot, owner_id, month_start)
+       select $1, slot, $2, ${SMS_MONTH} from generate_series(1, $3::int) as slot`,
       [id, ownerId, texts],
     );
     await client.query('commit');
-    return { ok: true, id, limit, used, remaining: Math.max(0, limit - used - texts) };
+    return { ok: true, id, limit, used, remaining: remaining - texts };
   } catch (error) {
     await client.query('rollback').catch(() => undefined);
     throw error;
@@ -369,12 +347,15 @@ export async function reserveTexts(
   }
 }
 
-/**
- * Frees a claim once its blast or reminder has recorded what it delivered. The
- * recorded counts take over, so the allowance is not spent twice.
- */
-export async function releaseTexts(id: string): Promise<void> {
-  await getPool().query('delete from text_reservations where id = $1', [id]);
+/** A single durable write replaces the hold with the provider outcome. */
+export async function settleTextSlot(id: string, slot: number, result: SmsResult): Promise<void> {
+  const { rowCount } = await getPool().query(
+    `update sms_dispatch_slots
+        set outcome = $3, provider = $4, provider_id = $5, settled_at = now()
+      where reservation_id = $1 and slot = $2 and outcome = 'held'`,
+    [id, slot, result.outcome, result.provider, result.outcome === 'accepted' ? result.providerId : null],
+  );
+  if (rowCount !== 1) throw new Error('SMS reservation could not be settled.');
 }
 
 /** Adopts invitations created before accounts existed; first account only. */
@@ -438,14 +419,14 @@ export async function isImageReferenced(url: string): Promise<boolean> {
   return rows.length > 0;
 }
 
-/** Invitations where this email is a co-host but not the owner. */
-export async function listSharedInvitations(email: string): Promise<InvitationSummary[]> {
+/** Invitations with an accepted co-host grant for this account. */
+export async function listSharedInvitations(accountId: string): Promise<InvitationSummary[]> {
   const { rows } = await getPool().query<SummaryRow>(
     `select ${SUMMARY_COLUMNS} from invitations ${SUMMARY_GUESTS}
       where owner_id is not null
-        and collaborators @> array[$1::text]
+        and co_host_grants @> $1::jsonb
       order by updated_at desc`,
-    [email.toLowerCase()],
+    [JSON.stringify([{ accountId }])],
   );
   return rows.map(toSummary);
 }

@@ -71,11 +71,11 @@ export default function useManageTools({
 
   // Co-hosts
   const [collaborators, setCollaborators] = useState<string[]>(inv.collaborators ?? []);
+  const [pendingCollaborators, setPendingCollaborators] = useState<string[]>(inv.pendingCollaborators ?? []);
   const [coHostEmail, setCoHostEmail] = useState('');
   const [coHostBusy, setCoHostBusy] = useState(false);
   const [coHostError, setCoHostError] = useState<string | null>(null);
-  // The add itself can succeed while the courtesy email does not, so the two
-  // outcomes are kept apart.
+  // A pending invitation and delivery of its email are separate outcomes.
   const [coHostNotice, setCoHostNotice] = useState<string | null>(null);
   const [coHostDetail, setCoHostDetail] = useState<string | null>(null);
   const [retryingId, setRetryingId] = useState<string | null>(null);
@@ -268,6 +268,7 @@ export default function useManageTools({
       if (!res.ok) setCoHostError(data?.error ?? 'That did not save.');
       else {
         setCollaborators(data.collaborators ?? []);
+        setPendingCollaborators(data.pendingCollaborators ?? []);
         if (Array.isArray(data?.emails)) setEmails(data.emails);
         setCoHostNotice(data?.notice ?? null);
         setCoHostDetail(data?.emailDetail ?? null);
@@ -310,7 +311,10 @@ export default function useManageTools({
       );
       const data = await res.json();
       if (!res.ok) setCoHostError(data?.error ?? 'That did not save.');
-      else setCollaborators(data.collaborators ?? []);
+      else {
+        setCollaborators(data.collaborators ?? []);
+        setPendingCollaborators(data.pendingCollaborators ?? []);
+      }
     } catch {
       setCoHostError('Network problem — please try again.');
     } finally {
@@ -375,6 +379,7 @@ export default function useManageTools({
     sendEmails,
 
     collaborators,
+    pendingCollaborators,
     coHostEmail,
     setCoHostEmail,
     coHostBusy,

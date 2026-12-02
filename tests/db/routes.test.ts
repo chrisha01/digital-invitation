@@ -4,6 +4,11 @@ import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 // write. Everything this file tests happens before that call.
 vi.mock('next/cache', () => ({ revalidateTag: () => {}, unstable_cache: (fn: unknown) => fn }));
 
+const browser = vi.hoisted(() => ({ cookies: new Map<string, string>() }));
+vi.mock('next/headers', () => ({
+  cookies: async () => ({ get: (key: string) => ({ value: browser.cookies.get(key) }) }),
+}));
+
 import InvitationPage, { generateMetadata } from '@/app/i/[id]/page';
 import { GuestCard } from '@/app/i/[id]/guest-card';
 import { POST as rsvp } from '@/app/api/invitations/[id]/rsvp/route';
@@ -117,6 +122,7 @@ async function card(invitation: Invitation, g?: string, t?: string): Promise<Car
 }
 
 beforeEach(async () => {
+  browser.cookies.clear();
   await getPool().query('truncate table invitations');
 });
 
@@ -296,6 +302,23 @@ describe('rsvp endpoint authorization', () => {
     expect(returned).toBeTruthy();
   });
 
+  it('leaves the exact signed party alone when an RSVP resubmits without party edits', async () => {
+    const invitation = await seed({
+      settings: { ...buildInvitation().settings, headcount: false, allowPlusOnes: true, maxPlusOnes: 0 },
+      guests: [
+        guest('guest_ada', 'Ada', { status: 'yes', adults: 1 }),
+        guest('guest_grace', 'Grace', { status: 'yes', adults: 1, companionOf: 'guest_ada', checkedInAt: '2026-01-01' }),
+      ],
+    });
+    const response = await post(invitation.id, {
+      name: 'Ada', attending: 'yes', guestId: 'guest_ada',
+      guestToken: await guestToken(invitation.id, 'guest_ada'),
+    });
+    expect(response.status).toBe(200);
+    expect((await stored(invitation.id)).guests[1]).toEqual(invitation.guests[1]);
+    expect((await response.json()).replyCompanions).toEqual(['Grace']);
+  });
+
   it('never claims a row from a bare guest id', async () => {
     const invitation = await seed();
     const response = await post(invitation.id, {
@@ -327,6 +350,56 @@ describe('rsvp endpoint authorization', () => {
     expect(response.status).toBe(200);
     const { guest: savedGuest } = (await response.json()) as { guest: Guest };
     expect(savedGuest.id).not.toBe('guest_ada');
+  });
+
+  it('resumes an anonymous reply only from its browser token or personal link', async () => {
+    const invitation = await seed();
+    const response = await post(invitation.id, { name: 'Ada Lovelace', attending: 'maybe' });
+    expect(response.status).toBe(200);
+    const { guest: saved, guestToken: token } = await response.json();
+    expect(saved.id).not.toBe('guest_ada');
+    const cookie = response.headers.getSetCookie().find((part) => part.startsWith('gatherly_reply='));
+    expect(cookie).toContain(`Path=/i/${invitation.id}`);
+    expect(cookie).toContain('HttpOnly');
+    expect(cookie).toContain('SameSite=lax');
+    const value = cookie!.split(';')[0].slice('gatherly_reply='.length);
+    expect(value).not.toContain('Ada');
+    expect((await card(await stored(invitation.id))).viewer.guest).toBeNull();
+
+    browser.cookies.set('gatherly_reply', value);
+    const loaded = await stored(invitation.id);
+    const resumed = await card(loaded);
+    expect(resumed.viewer.guest).toMatchObject({ id: saved.id, status: 'maybe' });
+    expect(resumed.viewer.token).toBe(token);
+    expect((await card(loaded, 'guest_grace')).viewer.guest).toBeNull();
+    expect((await card(loaded, 'guest_grace', await guestToken(invitation.id, 'guest_grace'))).viewer.guest?.id)
+      .toBe('guest_grace');
+    expect((await card(await seed())).viewer.guest).toBeNull();
+
+    browser.cookies.set('gatherly_reply', value + 'tampered');
+    expect((await card(loaded)).viewer.guest).toBeNull();
+    browser.cookies.clear();
+    expect((await card(loaded, saved.id, token)).viewer.guest?.id).toBe(saved.id);
+
+    const edit = await post(invitation.id, {
+      name: 'Ada Lovelace', attending: 'no', guestId: saved.id, guestToken: token,
+    });
+    expect(edit.status).toBe(200);
+    expect(edit.headers.getSetCookie().some((part) => part.startsWith('gatherly_reply='))).toBe(false);
+    expect((await stored(invitation.id)).guests).toHaveLength(3);
+    expect((await stored(invitation.id)).guests.find((row) => row.id === saved.id)?.status).toBe('no');
+  });
+
+  it('does not use a supplied email to claim a reply or disclose its private fields', async () => {
+    const invitation = await seed({ guests: [guest('guest_secret', 'First Guest', {
+      email: 'shared@example.com', status: 'yes', dietary: 'Private dietary note',
+    })] });
+    const response = await post(invitation.id, { name: 'Other Guest', email: 'shared@example.com', attending: 'no' });
+    expect(response.status).toBe(200);
+    const result = await response.json();
+    expect(result.guest.id).not.toBe('guest_secret');
+    expect(JSON.stringify(result)).not.toContain('Private dietary note');
+    expect((await stored(invitation.id)).guests[0]).toEqual(invitation.guests[0]);
   });
 
   it('asks for a name and a choice before touching the database', async () => {

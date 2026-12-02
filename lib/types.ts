@@ -197,9 +197,12 @@ export type TextBlast = {
   sentAt: string;
   /** consented guests the message was aimed at */
   recipients: number;
-  delivered: number;
+  /** Legacy records used this for provider acceptance, never handset delivery. */
+  delivered?: number;
+  queued?: number;
+  unknown?: number;
   failed: number;
-  status: 'sent' | 'partial' | 'failed' | 'not-configured';
+  status: 'sent' | 'queued' | 'unknown' | 'partial' | 'failed' | 'not-configured';
   detail?: string;
 };
 
@@ -273,7 +276,7 @@ export type Reminder = {
   audience: ReminderAudience;
   channel: 'email' | 'text';
   createdAt: string;
-  status: 'scheduled' | 'sent' | 'partial' | 'failed' | 'not-configured';
+  status: 'scheduled' | 'queued' | 'unknown' | 'sent' | 'partial' | 'failed' | 'not-configured';
   /** claim token: only the request that set this may send the reminder */
   sendingId?: string;
   /** when the claim was taken, so a crashed send can be retried later */
@@ -281,6 +284,8 @@ export type Reminder = {
   sentAt?: string;
   recipients?: number;
   delivered?: number;
+  queued?: number;
+  unknown?: number;
   failed?: number;
   detail?: string;
 };
@@ -290,7 +295,11 @@ export type Invitation = {
   /** account that owns it; missing on invitations made before accounts existed */
   ownerId?: string;
   /** co-host emails that can see replies and seat guests */
+  /** Display only; never authorizes management. */
   collaborators?: string[];
+  pendingCollaborators?: string[];
+  /** Internal account IDs, derived from accepted grants by the store. */
+  collaboratorAccountIds?: string[];
   createdAt: string;
   updatedAt: string;
   designSlug: string;

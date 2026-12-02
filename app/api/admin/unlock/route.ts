@@ -1,0 +1,73 @@
+import { NextResponse } from 'next/server';
+import { ADMIN_COOKIE, adminCookieOptions, unlockAdmin } from '@/lib/admin-access';
+import { authEmailOrigin } from '@/lib/auth-origin';
+
+export const dynamic = 'force-dynamic';
+export const runtime = 'nodejs';
+const MAX_BODY_BYTES = 64;
+const noStore = { 'cache-control': 'no-store' };
+
+function reply(status: number, retryAfter?: number) {
+  const headers = new Headers(noStore);
+  if (retryAfter !== undefined) headers.set('retry-after', String(retryAfter));
+  return new NextResponse(null, { status, headers });
+}
+
+async function readCode(request: Request): Promise<string | undefined> {
+  const contentType = request.headers.get('content-type')?.split(';', 1)[0].trim().toLowerCase();
+  if (contentType !== 'application/json' || !request.body) return;
+  const reader = request.body.getReader();
+  const decoder = new TextDecoder('utf-8', { fatal: true });
+  let size = 0;
+  let body = '';
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > MAX_BODY_BYTES) {
+        void reader.cancel().catch(() => {});
+        return;
+      }
+      body += decoder.decode(value, { stream: true });
+    }
+    body += decoder.decode();
+    // Narrow JSON schema: exactly one member; no duplicate keys or coercion.
+    return /^[\t\r\n ]*\{[\t\r\n ]*"code"[\t\r\n ]*:[\t\r\n ]*"([0-9]{6})"[\t\r\n ]*\}[\t\r\n ]*$/.exec(body)?.[1];
+  } catch {
+    return;
+  } finally {
+    reader.releaseLock();
+  }
+}
+
+export async function POST(request: Request) {
+  const origin = authEmailOrigin();
+  if (!origin) return reply(404);
+  const site = request.headers.get('sec-fetch-site');
+  // Next may rebuild Request.url from its internal listener. Use the canonical
+  // origin and the Host set by the HTTP server/proxy, never X-Forwarded-Host.
+  if (request.headers.get('origin') !== origin || request.headers.get('host') !== new URL(origin).host ||
+    (site !== null && site !== 'same-origin')) return reply(403);
+
+  const code = await readCode(request);
+  if (!code) return reply(400);
+  try {
+    const result = await unlockAdmin(code);
+    switch (result.status) {
+      case 'unlocked': {
+        const response = NextResponse.redirect(new URL('/admin', origin), { status: 303, headers: noStore });
+        response.cookies.set(ADMIN_COOKIE, result.token, adminCookieOptions());
+        return response;
+      }
+      case 'disabled': return reply(404);
+      case 'signed-out':
+      case 'rejected': return reply(401);
+      case 'forbidden': return reply(403);
+      case 'invalid': return reply(400);
+      case 'locked': return reply(429, result.retryAfter);
+    }
+  } catch {
+    return reply(503);
+  }
+}

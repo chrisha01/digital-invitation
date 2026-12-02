@@ -12,7 +12,7 @@ export default function robots(): MetadataRoute.Robots {
         allow: '/',
         // Signed-in, transactional and API routes add nothing for a crawler and
         // should not compete with the public pages in an index.
-        disallow: ['/api/', '/app/', '/host/', '/create', '/signin', '/reset'],
+        disallow: ['/api/', '/app/', '/host/', '/create', '/signin', '/reset', '/co-host/'],
       },
     ],
     sitemap: `${origin}/sitemap.xml`,

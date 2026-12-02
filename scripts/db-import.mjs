@@ -30,8 +30,8 @@ if (!invitations.length) {
 // since the last import, and re-importing the old JSON must never undo that.
 const INSERT = `
   insert into invitations
-    (id, owner_id, title, design_slug, starts_at, created_at, updated_at, collaborators, document)
-  values ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+    (id, owner_id, title, design_slug, starts_at, created_at, updated_at, document)
+  values ($1, $2, $3, $4, $5, $6, $7, $8)
   on conflict (id) do nothing
 `;
 
@@ -47,6 +47,7 @@ try {
   for (const inv of invitations) {
     const now = new Date().toISOString();
     const starts = inv.event?.startsAt ? new Date(inv.event.startsAt) : null;
+    const { collaborators: _legacy, pendingCollaborators: _pending, collaboratorAccountIds: _ids, ...document } = inv;
     const result = await client.query(INSERT, [
       inv.id,
       inv.ownerId ?? null,
@@ -55,8 +56,7 @@ try {
       starts && !Number.isNaN(starts.getTime()) ? starts.toISOString() : null,
       inv.createdAt || now,
       inv.updatedAt || now,
-      (inv.collaborators ?? []).map((entry) => String(entry).toLowerCase()),
-      inv,
+      document,
     ]);
     if (result.rowCount) inserted += 1;
     else skipped += 1;

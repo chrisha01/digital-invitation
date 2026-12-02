@@ -15,6 +15,7 @@ const WEBHOOK_KEYS = ['SMS_API_URL', 'SMS_API_KEY', 'SMS_FROM'];
  * (MessageBird, Plivo, Vonage, an internal service) behind SMS_API_URL.
  */
 export function smsSetup(): SmsSetup {
+  if (process.env.SMS_ENABLED !== 'true') return { provider: null, from: '' };
   const twilioMissing = TWILIO_KEYS.filter((key) => !process.env[key]);
   if (!twilioMissing.length) {
     return { provider: 'twilio', from: process.env.TWILIO_FROM_NUMBER as string };
@@ -43,35 +44,58 @@ export function smsSegments(body: string): number {
   return Math.max(1, Math.ceil(body.length / 160));
 }
 
-export async function sendText(setup: SmsSetup, to: string, body: string): Promise<void> {
-  if (!setup.provider) throw new Error('No SMS provider configured.');
+export type SmsResult = {
+  provider: NonNullable<SmsProvider>;
+} & (
+  | { outcome: 'accepted'; providerId: string | null }
+  | { outcome: 'rejected' | 'unknown'; reason: string }
+);
 
-  if (setup.provider === 'twilio') {
-    const sid = process.env.TWILIO_ACCOUNT_SID as string;
-    const token = process.env.TWILIO_AUTH_TOKEN as string;
-    const res = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${sid}/Messages.json`, {
+export async function sendText(setup: SmsSetup, to: string, body: string): Promise<SmsResult> {
+  const { provider, from } = setup;
+  if (process.env.SMS_ENABLED !== 'true' || !provider) throw new Error('SMS is disabled.');
+
+  const twilio = provider === 'twilio';
+  const sid = process.env.TWILIO_ACCOUNT_SID;
+  const token = process.env.TWILIO_AUTH_TOKEN;
+  const url = twilio
+    ? `https://api.twilio.com/2010-04-01/Accounts/${sid}/Messages.json`
+    : process.env.SMS_API_URL as string;
+  let res: Response;
+  try {
+    res = await fetch(url, {
       method: 'POST',
-      headers: {
-        authorization: `Basic ${Buffer.from(`${sid}:${token}`).toString('base64')}`,
-        'content-type': 'application/x-www-form-urlencoded',
-      },
-      body: new URLSearchParams({ To: to, From: setup.from, Body: body }).toString(),
+      redirect: 'error',
+      signal: AbortSignal.timeout(15_000),
+      headers: twilio
+        ? {
+            authorization: `Basic ${Buffer.from(`${sid}:${token}`).toString('base64')}`,
+            'content-type': 'application/x-www-form-urlencoded',
+          }
+        : {
+            authorization: `Bearer ${process.env.SMS_API_KEY}`,
+            'content-type': 'application/json',
+          },
+      body: twilio
+        ? new URLSearchParams({ To: to, From: from, Body: body }).toString()
+        : JSON.stringify({ to, from, body }),
     });
-    if (!res.ok) {
-      throw new Error(`Twilio replied ${res.status}: ${(await res.text()).slice(0, 200)}`);
-    }
-    return;
+  } catch {
+    return { outcome: 'unknown', provider, reason: 'No confirmation from the SMS provider.' };
   }
 
-  const res = await fetch(process.env.SMS_API_URL as string, {
-    method: 'POST',
-    headers: {
-      authorization: `Bearer ${process.env.SMS_API_KEY}`,
-      'content-type': 'application/json',
-    },
-    body: JSON.stringify({ to, from: setup.from, body }),
-  });
   if (!res.ok) {
-    throw new Error(`SMS gateway replied ${res.status}: ${(await res.text()).slice(0, 200)}`);
+    // Only a definite provider rejection releases quota. Timeouts and server
+    // errors may occur after upstream acceptance; never retry them blindly.
+    const rejected = twilio && res.status >= 400 && res.status < 500 && res.status !== 408;
+    return {
+      outcome: rejected ? 'rejected' : 'unknown', provider,
+      reason: `SMS provider replied HTTP ${res.status}.`,
+    };
   }
+
+  const payload = await res.json().catch(() => null);
+  const id: unknown = twilio ? payload?.sid : payload?.id ?? payload?.messageId;
+  const providerId = typeof id === 'string' && id.length > 0 && id.length <= 200 ? id : null;
+  return { outcome: 'accepted', provider, providerId };
 }

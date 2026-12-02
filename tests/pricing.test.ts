@@ -160,14 +160,10 @@ describe('the published price list', () => {
   });
 
   it('sends a paid tier to checkout and the free tier to the editor', () => {
-    // One link, shared by all three tiers because the section maps over PLANS.
     expect(section).toMatch(/\{PLANS\.map\(/);
-    expect(section.match(/<Link/g)?.length).toBe(1);
-    // The branch is on the plan key and on being signed in, nothing else.
-    expect(section).toMatch(/plan\.key === 'note'/);
-    expect(section).toMatch(/'\/create'/);
-    expect(section).toMatch(/'\/app\/account'/);
-    expect(section).toMatch(/'\/signin\?next=%2Fapp%2Faccount'/);
+    expect(section).toContain('href="/create"');
+    expect(section).toContain('<CheckoutButton plan={plan.key}');
+    expect(section).toContain("authPageHref('/signin', checkoutDestination(plan.key))");
     // No price is sent from the page; the server prices the session.
     expect(section).not.toMatch(/unit_amount|amount_total/);
   });
@@ -272,21 +268,20 @@ describe('the plan gate', () => {
     expect(account).toMatch(/forgetUser\(/);
   });
 
-  it('sells a configured product and only a higher plan', () => {
+  it('sells a server-verified product and only a higher plan', () => {
     const checkout = read('/app/api/checkout/route.ts');
-    // The plan picks a product; the amount is the product's own price at Polar,
-    // never a number from the request body.
-    expect(checkout).toMatch(/productIdForPlan\(plan\)/);
-    expect(checkout).toMatch(/paidPlansAbove\(user\.plan\)/);
+    const session = read('/lib/polar-checkout.ts');
+    const intents = read('/lib/checkout-intents.ts');
+    expect(checkout).toMatch(/startPolarCheckout\(config, user, body.plan,/);
     expect(checkout).not.toMatch(/body\?\.(amount|price)/);
+    expect(session).toMatch(/verifyCatalog\(config\)/);
+    expect(intents).toMatch(/paidPlansAbove\(rows\[0\].plan\)/);
   });
 
-  it('sends the buyer back with the checkout id to confirm', () => {
-    const checkout = read('/app/api/checkout/route.ts');
-    expect(checkout).toMatch(/checkout_id=\{CHECKOUT_ID\}/);
-    // The body is JSON, so the placeholder reaches Polar literally, and the
-    // order carries the account and the plan the webhook needs.
-    expect(checkout).toMatch(/metadata: \{ user_id: user\.id, plan \}/);
+  it('sends the buyer back with the checkout id and binds the order to a local intent', () => {
+    const session = read('/lib/polar-checkout.ts');
+    expect(session).toMatch(/checkout_id=\{CHECKOUT_ID\}/);
+    expect(session).toMatch(/metadata: \{ user_id: user\.id, plan, intent_id: intent\.id \}/);
   });
 
   it('verifies the polar signature before it parses a webhook', () => {
@@ -300,7 +295,7 @@ describe('the plan gate', () => {
 
   it('lets only a verified polar payment raise a plan', () => {
     // Both paths record an order Polar confirms: the webhook verifies its
-    // signature, the return page fetches the checkout with the access token.
+    // signature, the return page fetches the paid order with the access token.
     const recorders = serverFiles().filter((path) => /await recordPurchase\(/.test(read(path)));
     expect(recorders, 'a plan may only change on a recorded payment').toEqual([
       '/app/api/polar/webhook/route.ts',

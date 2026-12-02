@@ -1,10 +1,11 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Guest, Invitation } from '@/lib/types';
 
 const mocks = vi.hoisted(() => ({
   currentUser: vi.fn(),
   getUserById: vi.fn(),
   getInvitation: vi.fn(),
+  pendingCoHostNonce: vi.fn(),
   mutateInvitation: vi.fn(),
   emailSetup: vi.fn(),
   sendEmail: vi.fn(),
@@ -15,6 +16,7 @@ vi.mock('@/lib/auth', () => ({
   getUserById: mocks.getUserById,
   sessionSecret: async () => 'test-secret',
 }));
+vi.mock('@/lib/co-host-grants', () => ({ pendingCoHostNonce: mocks.pendingCoHostNonce }));
 vi.mock('@/lib/store', () => ({
   getInvitation: mocks.getInvitation,
   mutateInvitation: mocks.mutateInvitation,
@@ -67,8 +69,12 @@ function post(emailId = 'email_1') {
   );
 }
 
+afterEach(() => vi.unstubAllEnvs());
+
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.stubEnv('APP_URL', 'https://gatherly.example');
+  mocks.pendingCoHostNonce.mockResolvedValue(null);
   mocks.currentUser.mockResolvedValue({ id: 'user_1', email: 'host@example.com', name: 'Ada' });
   mocks.getUserById.mockResolvedValue({ id: 'user_1', email: 'owner@example.com', name: 'Ada' });
   mocks.emailSetup.mockReturnValue({ provider: 'resend', from: 'Gatherly <message@withgatherly.com>' });
@@ -159,6 +165,7 @@ describe('retry route guards', () => {
   });
 
   it('answers 501 when sending is switched off', async () => {
+    mocks.pendingCoHostNonce.mockResolvedValue('d7482439-c6f0-4517-bb74-ba42c32c9c7d');
     mocks.emailSetup.mockReturnValue({ provider: null, from: '' });
     invite({
       collaborators: ['sam@example.com'],
@@ -249,7 +256,8 @@ describe('retrying a guest blast', () => {
 });
 
 describe('retrying a co-host notice', () => {
-  it('reaches the co-host and keeps the host as reply-to', async () => {
+  it('reaches the pending co-host with a fresh link and keeps the owner as reply-to', async () => {
+    mocks.pendingCoHostNonce.mockResolvedValue('d7482439-c6f0-4517-bb74-ba42c32c9c7d');
     invite({
       collaborators: ['sam@example.com'],
       emails: [
@@ -271,7 +279,19 @@ describe('retrying a co-host notice', () => {
     const body = await (await post()).json();
     const [, message] = mocks.sendEmail.mock.calls[0];
     expect(message.to).toBe('sam@example.com');
+    expect(message.text).toContain('https://gatherly.example/co-host/inv_1?token=');
     expect(message.replyTo).toBe('owner@example.com');
     expect(body.emails[0].status).toBe('sent');
   });
+});
+
+it('does not allow accepted co-hosts to resend an acceptance link', async () => {
+  mocks.currentUser.mockResolvedValue({ id: 'user_helper' });
+  mocks.pendingCoHostNonce.mockResolvedValue('d7482439-c6f0-4517-bb74-ba42c32c9c7d');
+  invite({
+    collaboratorAccountIds: ['user_helper'], collaborators: ['sam@example.com'],
+    emails: [{ id: 'email_1', kind: 'co-host', recipient: 'sam@example.com', body: 'Invitation' }],
+  });
+  expect((await post()).status).toBe(403);
+  expect(mocks.sendEmail).not.toHaveBeenCalled();
 });

@@ -96,6 +96,8 @@ describe('reminder timing', () => {
   it('keeps the wording a host sees for each outcome', () => {
     expect(REMINDER_STATUS['not-configured']).toBe('Not sent — provider missing');
     expect(REMINDER_STATUS.scheduled).toBe('Scheduled');
+    expect(REMINDER_STATUS.queued).toBe('Accepted by SMS provider');
+    expect(REMINDER_STATUS.unknown).toBe('Delivery could not be confirmed');
   });
 });
 

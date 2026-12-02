@@ -34,6 +34,36 @@ describe('public design gallery', () => {
     expect(garden.match(/class="gallery-item"/g)).toHaveLength(gardenCount);
   });
 
+  it('offers a visible mobile cue for categories beyond the first row', async () => {
+    const html = await gallery();
+    expect(html).toMatch(/id="design-category-hint"[^>]*>Scroll for more categories/);
+    expect(html).toMatch(/aria-label="Design categories" aria-describedby="design-category-hint"/);
+  });
+
+  it('takes a guest from a paid design to the eligible plans, not Note', async () => {
+    const html = await gallery();
+    const paidLink = html.match(/<a[^>]*aria-label="Pressed Bloom[^>]*>/)?.[0] ?? '';
+    expect(paidLink).toContain('href="#paid-plans"');
+    expect(paidLink).toContain('See paid plans');
+    expect(html.includes('href="/create?design=gilded-arch"')).toBe(true);
+  });
+
+  it('explains unavailable paid checkout before the price details and links back to free designs', async () => {
+    try {
+      vi.stubEnv('POLAR_ACCESS_TOKEN', '');
+      const html = renderToStaticMarkup(await HomePage({ searchParams: Promise.resolve({}) }));
+      expect(html.includes('Paid plans aren’t available to purchase right now.')).toBe(true);
+      const letter = html.match(/<article[^>]*id="paid-plans"[^>]*>[\s\S]*?<\/article>/)?.[0] ?? '';
+      expect(letter).toContain('tabindex="-1"');
+      expect(letter).toContain('<h3 id="first-paid-plan-title">Letter</h3>');
+      expect(letter.indexOf('Paid checkout is currently unavailable.')).toBeGreaterThan(0);
+      expect(letter.indexOf('Paid checkout is currently unavailable.')).toBeLessThan(letter.indexOf('price-figure'));
+      expect(letter).toContain('href="/#designs">Browse free designs');
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('keeps invitation artwork but does not render decorative particles', async () => {
     const html = await gallery();
     expect(html.match(/class="inv-card /g)).toHaveLength(8);

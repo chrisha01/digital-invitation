@@ -69,3 +69,26 @@
   font-size: 12px;
   font-weight: 600;
 }
+
+.editForm {
+  flex: 1 0 100%;
+  min-width: 0;
+  border-top: 1px solid var(--line);
+  padding-block: 12px 4px;
+}
+
+.editForm > label {
+  margin-bottom: 0;
+}
+
+.managementFeedback {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.managementFeedback p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}

@@ -136,33 +136,56 @@ export async function isOnlyUser(userId: string): Promise<boolean> {
 export async function createResetToken(email: string): Promise<string | null> {
   const token = randomBytes(24).toString('base64url');
   const result = await getPool().query(
-    'update users set reset_hash = $2, reset_expires = $3 where email = $1',
-    [email.trim().toLowerCase(), tokenHash(token), Date.now() + RESET_MINUTES * 60 * 1000],
+    `update users set reset_hash = $2,
+       reset_expires = floor(extract(epoch from clock_timestamp()) * 1000)::bigint + $3
+     where email = $1`,
+    [email.trim().toLowerCase(), tokenHash(token), RESET_MINUTES * 60 * 1000],
   );
   return result.rowCount ? token : null;
 }
 
+/** Remove only the link this delivery attempted, never a link issued since. */
+export async function revokeResetToken(email: string, token: string): Promise<void> {
+  await getPool().query(
+    'update users set reset_hash = null, reset_expires = null where email = $1 and reset_hash = $2',
+    [email.trim().toLowerCase(), tokenHash(token)],
+  );
+}
+
 export async function resetPassword(token: string, password: string): Promise<SessionUser | null> {
   const pool = getPool();
-  const { rows } = await pool.query<UserRow>(
-    `select * from users
-      where reset_hash = $1 and reset_expires is not null and reset_expires > $2`,
-    [tokenHash(token), Date.now()],
+  const hash = tokenHash(token);
+  // An inexpensive lookup skips scrypt for invalid links. The write below, not
+  // this lookup, is authoritative for both token identity and expiration.
+  const candidate = await pool.query(
+    `select 1 from users where reset_hash = $1
+      and reset_expires > extract(epoch from clock_timestamp()) * 1000`,
+    [hash],
   );
-  const user = rows[0];
-  if (!user) return null;
+  if (!candidate.rowCount) return null;
 
   const salt = randomBytes(16).toString('hex');
-  const changed = new Date();
-  const { rows: updated } = await pool.query<UserRow>(
-    `update users
-        set salt = $2, hash = $3, password_changed_at = $4, reset_hash = null, reset_expires = null
-      where id = $1
-      returning *`,
-    [user.id, salt, digest(password, salt), changed],
+  const { rows } = await pool.query<UserRow>(
+    `with locked as materialized (
+       select id, reset_expires from users where reset_hash = $1 for update
+     )
+     update users as u
+        set salt = $2, hash = $3,
+            password_changed_at = greatest(
+              clock_timestamp(), date_trunc('milliseconds', u.password_changed_at) + interval '1 millisecond'
+            ),
+            reset_hash = null, reset_expires = null
+       from locked
+      where u.id = locked.id and u.reset_hash = $1
+        and locked.reset_expires > extract(epoch from clock_timestamp()) * 1000
+      returning u.*`,
+    [hash, salt, digest(password, salt)],
   );
+  // The CTE's row lock ensures the volatile expiry check happens after any wait.
+  const user = rows[0];
+  if (!user) return null;
   forgetUser(user.id);
-  return updated[0] ? toPublic(updated[0]) : null;
+  return toPublic(user);
 }
 
 // Kept on globalThis so `next dev` reloading this module does not throw the
@@ -246,15 +269,15 @@ function sameSignature(a: string, b: string): boolean {
 
 export async function issueSession(userId: string, version: string): Promise<string> {
   const payload = Buffer.from(
-    JSON.stringify({ uid: userId, sv: version, exp: Date.now() + SESSION_MAX_AGE * 1000 }),
+    JSON.stringify({ uid: userId, sv: version, exp: Date.now() + SESSION_MAX_AGE * 1000, jti: randomBytes(16).toString('base64url') }),
   ).toString('base64url');
   return `${payload}.${await sign(payload)}`;
 }
 
-export async function readSession(token: string | undefined): Promise<SessionUser | null> {
-  if (!token) return null;
-  const [payload, signature] = token.split('.');
-  if (!payload || !signature) return null;
+export async function readSession(token: string | undefined, { fresh = false } = {}): Promise<SessionUser | null> {
+  if (!token || token.length > 4096) return null;
+  const [payload, signature, extra] = token.split('.');
+  if (!payload || !signature || extra !== undefined || !/^[\w-]+$/.test(payload) || signature.length !== 43) return null;
   if (!sameSignature(signature, await sign(payload))) return null;
 
   try {
@@ -263,8 +286,10 @@ export async function readSession(token: string | undefined): Promise<SessionUse
       sv?: string;
       exp?: number;
     };
-    if (!data.uid || !data.exp || Date.now() > data.exp) return null;
-    const user = await userForSession(data.uid);
+    if (typeof data.uid !== 'string' || !data.uid || typeof data.sv !== 'string' ||
+      typeof data.exp !== 'number' || !Number.isSafeInteger(data.exp) || Date.now() >= data.exp) return null;
+    // Admin authorization always bypasses the ordinary user cache.
+    const user = await (fresh ? getUserById(data.uid) : userForSession(data.uid));
     // A reset changes the password version, which retires every older session.
     if (!user || user.sessionVersion !== data.sv) return null;
     return user;
@@ -285,7 +310,7 @@ export async function currentUser(): Promise<SessionUser | null> {
 export async function requireUser(next?: string): Promise<SessionUser> {
   const user = await currentUser();
   if (!user) {
-    redirect(authPageHref('/signin', safeAuthDestination(next) ?? DEFAULT_AUTH_DESTINATION));
+    redirect(authPageHref('/signin', safeAuthDestination(next, { allowCoHost: true }) ?? DEFAULT_AUTH_DESTINATION));
   }
   return user;
 }

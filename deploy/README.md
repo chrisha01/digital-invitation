@@ -26,8 +26,12 @@ in Hyperlift needs no rebuild.
   only deletes orphaned images; leaving it off costs storage, not correctness.
   If you want it, point an external cron at
   `POST https://<app>/api/jobs/sweep-images` with `Authorization: Bearer $CRON_SECRET`.
-- **Updates** ship on push once automatic builds are on — no `git pull`, no
-  `systemctl restart`.
+- **Updates** ordinarily ship on push once automatic builds are on. Do not use
+  that automatic cutover for a migration that revokes or changes permissions.
+  For `0009_verified_co_hosts.sql`, disable automatic promotion, gate incoming
+  traffic, drain and stop all old instances, migrate once, then gate promotion
+  on `schema: current` for the replacement. Do not let the old release write
+  email-only grants after migration.
 
 `.dockerignore` keeps `.env`, `.localdb`, `.next` and `node_modules` out of the
 build context, so no secret is ever baked into a layer.
@@ -166,12 +170,49 @@ Polar: add a webhook endpoint pointing at `https://withgatherly.com/api/polar/we
 
 ## Updating
 
+For an ordinary update or for `0009_verified_co_hosts.sql`, stage and test the
+new build first. Before the co-host migration, take a verified database backup,
+securely retain any former co-host addresses needed for re-invites, and complete
+any outstanding legacy Polar checkout reconciliation before changing webhook
+handlers. Use `deploy/VERIFIED-CO-HOSTS.md` for role and rollback expectations.
+
+Install and validate the updated nginx site configuration before enabling the
+maintenance gate. In staging, verify there is just one `Referrer-Policy` and
+that it is `no-referrer` on sign-in, reset, guest, and co-host pages. The nginx
+site access log intentionally omits URLs and referrers. Its per-request error
+log is disabled; use HTTP status and upstream status for monitoring, along with
+sanitized application logs. Check CDN, global/default proxy and hosting logs,
+application logs, error reporting and support tooling separately; do not record
+URLs or referrers that can carry invitation or recovery credentials. Verify the
+actual staging logs using a synthetic non-secret marker before promotion.
+
+On the VPS, gate traffic and stop all old writers before the production
+migration. Keep the gate in place if any step fails. The following applies to
+this single-node systemd layout; drain every replica and worker in other setups.
+
 ```bash
-sudo -u gatherly bash -lc 'cd /srv/gatherly && git pull && npm ci && npm run build && npm run db:migrate'
-sudo systemctl restart gatherly-app
+(
+  set -euo pipefail
+  sudo touch /etc/nginx/gatherly-maintenance
+  [ "$(curl --max-time 15 -sS -o /dev/null -w '%{http_code}' https://withgatherly.com/)" = 503 ]
+  sudo systemctl stop gatherly-scheduler gatherly-app
+  if systemctl is-active --quiet gatherly-app || systemctl is-active --quiet gatherly-scheduler; then
+    printf 'Old Gatherly services are still active; stop before migrating.\n' >&2
+    exit 1
+  fi
+  sudo -u gatherly bash -lc 'cd /srv/gatherly && git pull --ff-only && npm ci && npm run build && npm run db:migrate'
+  sudo systemctl start gatherly-app
+  curl --fail --silent --show-error --max-time 7 --retry 10 --retry-connrefused --retry-delay 2 --retry-max-time 45 \
+    http://127.0.0.1:3210/api/health | node -e 'let raw = ""; process.stdin.on("data", chunk => raw += chunk); process.stdin.on("end", () => { const body = JSON.parse(raw); if (body.status !== "ok" || body.schema !== "current") process.exit(1); });'
+  sudo systemctl start gatherly-scheduler
+  systemctl is-active --quiet gatherly-scheduler
+  sudo rm /etc/nginx/gatherly-maintenance
+)
 ```
 
-The scheduler needs no restart unless its own code changed.
+Verify the public health endpoint again after reopening. Do not restart older
+code after cutover unless the release and data are known compatible; otherwise
+restore the reviewed backup under the gate before restoring service.
 
 ## If something is wrong
 

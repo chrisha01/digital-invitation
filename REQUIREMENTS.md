@@ -41,7 +41,7 @@ unimplemented.
 11. **Nudge** — schedule an email or text reminder, or send one now.
 12. **Seat** — draw tables on a floor plan, place parties, finalize so guests can see their table.
 13. **On the door** — scan each pass (or type the code), undo a scan, add walk-ins, print the report.
-14. **Share** — add a co-host by email; they get the guest list, seating and check-in, not ownership.
+14. **Share** — invite a co-host by email; once they accept as the signed-in recipient, they get the guest list, seating and check-in, not ownership.
 
 ---
 
@@ -139,7 +139,7 @@ unimplemented.
 | R7 | RSVP deadline is enforced server-side; after it, the form is replaced by a closed notice. |
 | R8 | Host-defined questions (text or choice) with required flags; answers are stored per guest and shown to the host. |
 | R9 | Guests can leave a note for the hosts, plus dietary and accessibility notes and a household name. |
-| R10 | One reply per guest: a signed personal link wins, then a unique email address, then an unclaimed host-started row with that name. |
+| R10 | Only a signed personal link or browser-held personal reply token can update an existing guest. Without either, the generic link starts a new reply. |
 | R11 | Host can add guests (name, email, household, group), change any reply status, and remove a guest. |
 | R12 | Headcount = the people named, or the guest plus their plus-ones, whichever is more; never double-counted. |
 | R13 | Per-guest personal links (`/i/<id>?g=<guestId>&t=<signature>`) prefill the name and envelope. The signature is what proves the link, not the id. |
@@ -181,7 +181,7 @@ unimplemented.
 | --- | --- |
 | A1 | Sign up, sign in, sign out and password reset (scrypt hashes, signed session cookie, 30-day expiry). |
 | A2 | Every invitation has an owner; the dashboard lists only invitations you own or co-host. |
-| A3 | A co-host is an email address on the invitation; adding one grants manage access without transferring ownership. |
+| A3 | Co-host management access is bound to the account that explicitly accepts the one-time emailed link while signed in as the recipient. |
 | A4 | Only the owner may delete an invitation; co-hosts may edit and manage guests. |
 | A5 | Password reset links are emailed when a mail provider is configured; with none, the link is returned only in development. |
 | A6 | Invitations created before accounts existed are adopted by the first account to sign in. |
@@ -204,10 +204,9 @@ The reply rules live in `lib/rsvp-rules.ts` as pure functions and are covered by
    details, settings, page and blocks. Guests, replies, ownership, co-hosts, send history and the
    seating plan are copied from the server's document inside the same locked transaction, so an
    open editor cannot erase a reply that arrived mid-edit.
-2. **Reply identity order:** signed personal link → the one row with that email address → a host-
-   started row with that name and no email that has never replied. An address that appears on two
-   rows matches neither. A typed name never claims a row that carries an email or has already
-   replied, because names are public.
+2. **Reply identity** requires a personal signature for the invitation and guest. A first reply on
+   the generic link starts a new guest and saves a browser-scoped credential for reopening that
+   invitation. A name or email address is contact information, not proof of identity.
 3. **Capacity** compares the heads already committed (attending parties, excluding the replying row
    and the plus-one rows it brought) plus the new party size against `settings.capacity`.
    Over-capacity returns HTTP 409 and writes nothing.
@@ -290,7 +289,8 @@ render identically in a 265 px gallery thumbnail, a 392 px editor canvas and a 4
 | `POST /api/invitations/<id>/emails` | Email blast. |
 | `/api/invitations/<id>/checkin` | Scan, undo, walk-ins. |
 | `/api/invitations/<id>/seating` | Read and save the plan. |
-| `/api/invitations/<id>/collaborators` | Co-host list. |
+| `/api/invitations/<id>/collaborators` | Owner-only co-host invitations and revocations. |
+| `/api/invitations/<id>/collaborators/accept` | Signed-in acceptance of an emailed co-host invitation. |
 | `/api/invitations/<id>/photo/<slot>` | Serve an inline photo without loading the document. |
 | `POST /api/uploads` | Object-storage upload (signed in, rate limited, sniffed). |
 | `POST /api/auth/signup`, `/signin`, `/signout` | Accounts. |
@@ -360,11 +360,9 @@ infrastructure or commercial agreements rather than design work:
    valid until it expires or the password changes; a reset bumps the password version and retires
    every older session. There is no revocation list yet, so a leaked cookie can only be killed by
    resetting the password or shortening `SESSION_MAX_AGE`.
-3. **Guest identity is still partly name/email based.** Personal links are signed now, so a link
-   holder cannot answer for a row they were not sent. But a guest who arrives without their link
-   can still be matched by a unique email address, and any unclaimed host-started row with their
-   name can be filled in. Production-grade invitations would use single-purpose, expiring tokens
-   for every path.
+3. **Personal guest links are bearer credentials.** Anyone who receives a signed personal link can
+   act for that guest. A generic reply can resume with its browser's HttpOnly cookie; another
+   browser needs the signed personal link.
 4. **Uploads are half-moved.** With `S3_*` configured, images go to object storage and the document
    keeps a URL; without it the editor still inlines data URLs, and every invitation made before the
    change keeps the bytes it already has. Replaced images and the images of a deleted invitation are

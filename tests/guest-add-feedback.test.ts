@@ -2,7 +2,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it, vi } from 'vitest';
 import AppGuestManager from '@/components/app/AppGuestManager';
-import type { Invitation } from '@/lib/types';
+import type { Guest, Invitation } from '@/lib/types';
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({}) }));
 
@@ -17,4 +17,13 @@ it('mounts an empty live region by the add form before feedback arrives', () => 
 it('labels email as optional on the add form', () => {
   const html = renderToStaticMarkup(createElement(AppGuestManager, { initial: invitation, plan: 'note' }));
   expect(html).toMatch(/<label[^>]*><span[^>]*>Email <span[^>]*>\(optional\)<\/span><\/span><input[^>]*type="email"/);
+});
+it('offers edit and remove on each named guest row in the workspace', () => {
+  const initial = { ...invitation, guests: [
+    { id: 'guest_ada', name: 'Ada', status: 'invited' } as Guest,
+  ] };
+  const html = renderToStaticMarkup(createElement(AppGuestManager, { initial, plan: 'note' }));
+  const row = html.match(/<li[^>]*id="guest-row-guest_ada".*?<\/li>/)?.[0];
+  expect(row).toContain('aria-label="Edit Ada"');
+  expect(row).toContain('aria-label="Remove Ada"');
 });

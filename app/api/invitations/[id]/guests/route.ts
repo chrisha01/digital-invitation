@@ -4,7 +4,7 @@ import { currentUser } from '@/lib/auth';
 import { newId } from '@/lib/defaults';
 import { guestFromCopy } from '@/lib/guest-restore';
 import { guestsOnPlan, PLAN_LABELS } from '@/lib/plan-caps';
-import { clearParty } from '@/lib/rsvp-rules';
+import { clearParty, fitsCapacity, partySize } from '@/lib/rsvp-rules';
 import { getInvitation, mutateInvitation, ownerPlan } from '@/lib/store';
 import type { Guest, Invitation, RsvpStatus } from '@/lib/types';
 
@@ -20,10 +20,17 @@ async function owns(id: string): Promise<boolean> {
   return Boolean(invitation && canManage(invitation, user));
 }
 
-async function respond(id: string, mutate: (invitation: Invitation) => void) {
-  const updated = await mutateInvitation(id, mutate);
-  if (!updated) return NextResponse.json({ error: 'Not found' }, { status: 404 });
-  return NextResponse.json({ guests: updated.guests });
+async function respond(id: string, mutate: (invitation: Invitation) => Guest | void) {
+  let removed: Guest | void = undefined;
+  try {
+    const updated = await mutateInvitation(id, (invitation) => { removed = mutate(invitation); });
+    if (!updated) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+    return NextResponse.json({ guests: updated.guests, removed });
+  } catch (error) {
+    if (error instanceof GuestCapacityError) return capacityError();
+    if (error instanceof GuestMissingError) return NextResponse.json({ error: 'Guest not found' }, { status: 404 });
+    throw error;
+  }
 }
 
 /** A guest waiting to reply, with only what a name and an address say about them. */
@@ -47,6 +54,12 @@ function blankGuest(name: string, email = '', household = '', tag = ''): Guest {
 /** Thrown inside the write transaction, so a refused row is rolled back. */
 class GuestCapError extends Error {}
 class GuestExistsError extends Error {}
+class GuestCapacityError extends Error {}
+class GuestMissingError extends Error {}
+
+function capacityError() {
+  return NextResponse.json({ error: 'That change would exceed the event capacity.' }, { status: 409 });
+}
 
 export async function POST(request: Request, ctx: { params: Promise<{ id: string }> }) {
   const { id } = await ctx.params;
@@ -101,6 +114,7 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
       if (restore) {
         if (current.guests.some((guest) => guest.id === restore.id)) throw new GuestExistsError();
         if (current.guests.length >= room) throw new GuestCapError();
+        if (restore.status === 'yes' && !fitsCapacity(current, null, partySize(restore))) throw new GuestCapacityError();
         current.guests.push(restore);
         return;
       }
@@ -135,6 +149,7 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
         { status: 403 },
       );
     }
+    if (error instanceof GuestCapacityError) return capacityError();
     if (error instanceof GuestExistsError) {
       return NextResponse.json({ error: 'That guest is already on the list.' }, { status: 409 });
     }
@@ -149,17 +164,23 @@ export async function PATCH(request: Request, ctx: { params: Promise<{ id: strin
     | { guestId?: string; patch?: Partial<Guest> }
     | null;
   if (!body?.guestId) return NextResponse.json({ error: 'Missing guest' }, { status: 400 });
+  const patch = body.patch ?? {};
+  const name = typeof patch.name === 'string' ? patch.name.trim().slice(0, 120) : undefined;
+  if (name === '') return NextResponse.json({ error: 'A guest needs a name.' }, { status: 400 });
 
   return respond(id, (invitation) => {
     const guest = invitation.guests.find((candidate) => candidate.id === body.guestId);
-    if (!guest) return;
-    const patch = body.patch ?? {};
+    if (!guest) throw new GuestMissingError();
     if (patch.status && STATUSES.includes(patch.status)) {
+      if (patch.status === 'yes' && guest.status !== 'yes' &&
+          !fitsCapacity(invitation, null, partySize({ ...guest, status: 'yes' }))) {
+        throw new GuestCapacityError();
+      }
       guest.status = patch.status;
       guest.respondedAt = new Date().toISOString();
       if (patch.status !== 'yes') clearParty(guest);
     }
-    if (typeof patch.name === 'string') guest.name = patch.name.slice(0, 120);
+    if (name !== undefined) guest.name = name;
     if (typeof patch.email === 'string') guest.email = patch.email.slice(0, 200);
     if (typeof patch.tag === 'string') guest.tag = patch.tag.slice(0, 60);
     if (typeof patch.household === 'string') guest.household = patch.household.slice(0, 80);
@@ -176,6 +197,8 @@ export async function DELETE(request: Request, ctx: { params: Promise<{ id: stri
   if (!guestId) return NextResponse.json({ error: 'Missing guest' }, { status: 400 });
 
   return respond(id, (invitation) => {
-    invitation.guests = invitation.guests.filter((guest) => guest.id !== guestId);
+    const index = invitation.guests.findIndex((guest) => guest.id === guestId);
+    if (index < 0) throw new GuestMissingError();
+    return invitation.guests.splice(index, 1)[0];
   });
 }

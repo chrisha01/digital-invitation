@@ -1,0 +1,120 @@
+# Gatherly on cPanel (Linux / Passenger)
+
+## Build outside the host
+
+- Use Node 22, npm and Python 3 on the packaging machine. From the intended
+  checkout run `npm run deploy -- --app-url https://withgatherly.com`.
+  Use the intended public origin; it can be compiled into metadata. The packer
+  builds a fresh allowlisted copy of the current files, including uncommitted app
+  changes, and prints its input digest. Use an approved clean release checkout
+  for a release; a working-tree ZIP is not proof of a reviewed revision.
+  Update `app/api/health/required-migrations.json` when adding SQL; the packer
+  rejects a mismatch.
+- The ZIP is prebuilt: no `.env`, dependency tree or host-native dependency
+  binaries are shipped. Do not run `next build` on the host.
+
+## Polar cutover: complete before moving traffic
+
+New checkout sessions require a local reservation. Sessions created by an older
+release can still take payment but cannot be fulfilled automatically by this
+build. If paid checkout was ever enabled on the old deployment:
+
+1. Stop new legacy checkouts (block `POST /api/checkout` at the edge or put the
+   legacy app in an equivalent checkout maintenance mode). Keep its webhook and
+   payment-return paths available while outstanding sessions settle.
+2. In Polar, verify that every previously issued checkout is terminal or can no
+   longer accept payment. Reconcile completed orders against Gatherly's purchase
+   records and resolve missing entitlements or refunds before switching. If
+   that reconciliation is incomplete, do not switch the webhook or route traffic
+   to this release. Disabling checkout in the new build does not close old links.
+3. Start the new release with `POLAR_CHECKOUT_ENABLED=0`. Before enabling it,
+   verify a real sandbox purchase and signed `order.paid` delivery on a separate
+   staging deployment. Check the organization, environment, and mapped one-time
+   product prices. Keep SMS disabled until its provider checks pass independently.
+
+## Stage and migrate before routing traffic
+
+1. Confirm that the account can run a persistent Node 22 app via Passenger,
+   install npm production dependencies, bind the app at the domain root, and
+   reach PostgreSQL. Extract `gatherly-app.zip` into a **new** private app root
+   outside `public_html`; don't overlay a prior app. Preserve `.next/`.
+2. Activate the host's Node 22 environment for this app in a shell, `cd` into
+   that root, and run `npm ci --omit=dev`. This chooses Linux-native optional
+   packages using the bundled lockfile. Confirm the shell and managed app both
+   run Node 22; do not reuse a dependency folder from Windows or an old release.
+3. Set `NODE_ENV=production`, `APP_URL` (same public origin), and `DATABASE_URL`
+   in the managed app environment. Configure private integration values only
+   for features you enable. Use the trusted-proxy setting only after confirming
+   the host supplies trustworthy forwarded client addresses. Never put secrets
+   in the ZIP or under the public document root.
+4. Confirm backups (including a restore procedure) and pause incompatible old
+   app writers before migration. Make `DATABASE_URL` available in the migration
+   shell for the **same database**; Passenger variables may not reach that shell.
+   Review all pending SQL, then run `npm run db:migrate` once. The migrator uses
+   direct PostgreSQL TCP (`pg`), even if the runtime uses Neon over WebSockets.
+   If shared-host egress blocks TCP, run the bundled migrator from an authorized
+   machine that can reach the same database, then verify readiness on the host.
+5. Register the private app root, with **`app.js`** as Passenger's startup file
+   (it loads the prebuilt `server.js`). For a direct process use `node app.js`,
+   not `npm start`. Leave listener selection to Passenger; do not set a fixed
+   `PORT`. `BIND_HOST` is only needed for a direct process requiring a different
+   bind address (default `127.0.0.1`). Restart through the panel.
+
+### Verified co-host migration
+
+Migration `0009_verified_co_hosts.sql` removes legacy email-only co-host grants.
+Before migrating, retain any contact list needed for re-inviting securely, and
+prevent older app instances from writing grants during the cutover. Owners and
+guest RSVP links remain usable; existing co-hosts need a fresh emailed invite.
+Before rollout, verify a test recipient can accept and a former co-host cannot
+manage the invitation without an accepted grant. Ensure outgoing email is
+configured and redact `/co-host/*` and auth continuation URLs from access and
+support logs.
+
+## Verify before promotion
+
+- Require HTTPS `GET /api/health` to return `200` with `status: ok`,
+  `database: up` and `schema: current`. A `503` with `reason: schema` means the
+  DB is reachable but lacks one or more required filenames in `schema_migrations`.
+  Check that the migration ran against the actual app DB; never insert ledger
+  rows to bypass the gate. `reason: unset`, `auth`, `timeout`, `dns`, `refused`,
+  `ssl`, or `error` are redacted connection or query diagnostics.
+- Load `/`, check a `/_next/static/` asset referenced by the page, and exercise
+  a staging invitation flow. Verify routing, HTTPS headers and real integrations
+  on the intended host; a local ZIP smoke doesn't prove Passenger or DB egress.
+- If verification fails, keep traffic off the new release. Repointing to old
+  code is safe only if the migrated DB is backward compatible; otherwise use
+  the documented database recovery procedure.
+
+## Browser protections and disclosure
+
+On the staging host, check that the public HTTPS responses include HSTS,
+`X-Content-Type-Options`, and anti-framing headers. `/signin`, `/reset`, `/i/`,
+and `/co-host/` should use `Referrer-Policy: no-referrer`. Avoid duplicate or
+contradictory policies in Passenger, Apache, or a CDN. Confirm the domain is
+permanently HTTPS-only before releasing HSTS; this build does not request
+preloading or opt subdomains in.
+
+The full Content Security Policy is report-only. The enforced production
+policy blocks framing and cross-origin scripts, but currently permits the
+framework’s inline bootstrap code. Review candidate violations on staging, including the home demo,
+editor, invitation photos and fonts, phone QR camera, and Polar sandbox checkout.
+Next's inline bootstrap requires a reviewed nonce/hash strategy before the full
+policy is enforced. No remote violation collector is configured; check browser
+console output on staging. Keep any future collector from retaining secrets in
+URL query strings.
+
+For `withgatherly.com`, set these values in the managed app environment:
+
+```dotenv
+SECURITY_CONTACT_EMAIL=security@withgatherly.com
+SECURITY_CONTACT_EXPIRES=2027-06-02
+```
+
+Use that address only once it is provisioned and monitored. The expiration is
+midnight UTC on the stated date; if deploying later, choose a new future
+`YYYY-MM-DD` and set a renewal reminder. Verify `/.well-known/security.txt`
+returns plain text with `Contact: mailto:security@withgatherly.com` and the
+intended `Expires`. Without valid values it returns 404. The outer web server
+must pass this path to Next rather than answering with its own `.well-known`
+fallback.

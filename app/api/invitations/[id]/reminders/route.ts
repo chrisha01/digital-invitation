@@ -5,6 +5,8 @@ import { smsAllowed } from '@/lib/plan-caps';
 import { REMINDER_AUDIENCES } from '@/lib/reminder-audience';
 import { makeReminder, runDueReminders } from '@/lib/reminders';
 import { getInvitation, mutateInvitation, ownerPlan } from '@/lib/store';
+import { smsSetup } from '@/lib/sms';
+import { SMS_DISABLED_MESSAGE } from '@/lib/text-allowance';
 import type { ReminderAudience } from '@/lib/types';
 
 export const dynamic = 'force-dynamic';
@@ -55,6 +57,9 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
         },
         { status: 403 },
       );
+    }
+    if (!smsSetup().provider) {
+      return NextResponse.json({ error: SMS_DISABLED_MESSAGE, reason: 'sms-disabled' }, { status: 503 });
     }
   }
 

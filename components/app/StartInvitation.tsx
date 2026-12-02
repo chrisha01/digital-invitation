@@ -1,7 +1,7 @@
 'use client';
 
-import { useRouter } from 'next/navigation';
 import { useState, type ReactNode } from 'react';
+import { NEW_DRAFT_KEY } from '@/lib/workspace-draft';
 
 export default function StartInvitation({
   design,
@@ -14,7 +14,6 @@ export default function StartInvitation({
   busyLabel?: string;
   children: ReactNode;
 }) {
-  const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -35,7 +34,13 @@ export default function StartInvitation({
         throw new Error(body?.error ?? 'Could not start that invitation.');
       }
       const id = body.invitation.id;
-      router.push(`/app/i/${id}/edit`);
+      try {
+        window.sessionStorage.setItem(NEW_DRAFT_KEY, id);
+      } catch {
+        // Storage can be blocked; the fresh-document path still works.
+      }
+      // Give browser Back a document boundary for the editor's save warning.
+      window.location.assign(`/app/i/${encodeURIComponent(id)}/edit`);
     } catch (problem) {
       setError(problem instanceof Error ? problem.message : 'Could not start that invitation.');
       setBusy(false);

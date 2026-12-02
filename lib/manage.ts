@@ -14,6 +14,8 @@ export const AUDIENCE_LABEL: Record<ReminderAudience, string> = {
 export const REMINDER_STATUS: Record<Reminder['status'], string> = {
   scheduled: 'Scheduled',
   sent: 'Sent',
+  queued: 'Accepted by SMS provider',
+  unknown: 'Delivery could not be confirmed',
   partial: 'Partly sent',
   failed: 'Failed',
   'not-configured': 'Not sent — provider missing',

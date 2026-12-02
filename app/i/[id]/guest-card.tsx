@@ -1,8 +1,9 @@
+import { cookies } from 'next/headers';
 import QRCode from 'qrcode';
 import GuestView from '@/components/GuestView';
 import { passCode } from '@/lib/checkin';
 import { guestFacing } from '@/lib/guest-view';
-import { guestToken, verifyGuestToken } from '@/lib/guest-token';
+import { guestToken, readReplyCookie, REPLY_COOKIE, verifyGuestToken } from '@/lib/guest-token';
 import type { Invitation } from '@/lib/types';
 
 /**
@@ -23,11 +24,15 @@ export async function GuestCard({
   g?: string;
   t?: string;
 }) {
-  // A personal link made before links were signed still knows whose it is, so it
-  // gets the name on the envelope and nothing more: no pass, no prefilled reply,
-  // no contact details, and no way to claim that row when replying.
-  const linked = g ? invitation.guests.find((candidate) => candidate.id === g) ?? null : null;
-  const guest = linked && (await verifyGuestToken(id, linked.id, t)) ? linked : null;
+  // Explicit personal links take precedence, including invalid ones. Only a
+  // generic URL may use the personal proof retained in this browser.
+  const resume = g === undefined && t === undefined
+    ? readReplyCookie((await cookies()).get(REPLY_COOKIE)?.value)
+    : null;
+  const linkedId = resume?.id ?? g;
+  const proof = resume?.token ?? t;
+  const linked = linkedId ? invitation.guests.find((candidate) => candidate.id === linkedId) ?? null : null;
+  const guest = linked && (await verifyGuestToken(id, linked.id, proof)) ? linked : null;
 
   // The door team scans this pass; the code also works typed in by hand.
   let passSvg: string | null = null;

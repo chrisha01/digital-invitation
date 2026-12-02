@@ -53,56 +53,11 @@ const invitation = (over: Partial<Invitation> = {}): Invitation => ({
 });
 
 describe('§4.2 reply identity', () => {
-  it('prefers the row a signed personal link names', () => {
+  it('selects only the existing row a signed personal link names', () => {
     const signed = guest({ id: 'guest_signed', name: 'Grace Hopper' });
-    const byEmail = guest({ id: 'guest_email', email: 'ada@example.com' });
-    const found = guestForReply([byEmail, signed], {
-      name: 'Ada Lovelace',
-      email: 'ada@example.com',
-      signedId: 'guest_signed',
-    });
-    expect(found?.id).toBe('guest_signed');
-  });
-
-  it('matches one row by email, ignoring case', () => {
-    const row = guest({ id: 'guest_email', email: 'Ada@Example.com' });
-    const found = guestForReply([row, guest({ id: 'other' })], {
-      name: 'Someone Else',
-      email: 'ada@example.com',
-      signedId: null,
-    });
-    expect(found?.id).toBe('guest_email');
-  });
-
-  it('matches nobody when an address appears twice', () => {
-    const first = guest({ id: 'a', email: 'shared@example.com' });
-    const second = guest({ id: 'b', email: 'shared@example.com' });
-    expect(
-      guestForReply([first, second], { name: 'Ada', email: 'shared@example.com', signedId: null }),
-    ).toBeUndefined();
-  });
-
-  it('fills a host-started row that has only a name', () => {
-    const row = guest({ id: 'blank', name: 'Ada Lovelace', email: '' });
-    expect(guestForReply([row], { name: '  ada lovelace ', email: '', signedId: null })?.id).toBe(
-      'blank',
-    );
-  });
-
-  it('never claims a row that already carries an email', () => {
-    const row = guest({ id: 'known', name: 'Ada Lovelace', email: 'ada@example.com' });
-    expect(guestForReply([row], { name: 'Ada Lovelace', email: '', signedId: null })).toBeUndefined();
-  });
-
-  it('never claims a row that has already replied', () => {
-    const row = guest({
-      id: 'answered',
-      name: 'Ada Lovelace',
-      email: '',
-      status: 'yes',
-      respondedAt: '2026-02-01T10:00:00.000Z',
-    });
-    expect(guestForReply([row], { name: 'Ada Lovelace', email: '', signedId: null })).toBeUndefined();
+    expect(guestForReply([guest(), signed], signed.id)).toBe(signed);
+    expect(guestForReply([signed], 'removed_guest')).toBeUndefined();
+    expect(guestForReply([signed], null)).toBeUndefined();
   });
 });
 

@@ -71,7 +71,7 @@ export default function AppTabs({ always = false, desktop = false }: { always?: 
   // order. CSS exposes only the one that fits the viewport.
   return desktop ? (
     <div className="m-sidebar">
-      <span className="brand"><BrandMark /></span>
+      <Link href="/" className="brand" aria-label="Gatherly home"><BrandMark /></Link>
       <span className="m-sidebar-caption">Workspace</span>
       <nav className="m-sidebar-nav" aria-label="App sections">{links}</nav>
     </div>

@@ -1,6 +1,8 @@
+import { randomUUID } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { newId } from '@/lib/defaults';
-import { guestToken, verifyGuestToken } from '@/lib/guest-token';
+import { guestToken, REPLY_COOKIE, verifyGuestToken } from '@/lib/guest-token';
+import { replyCompanions } from '@/lib/guest-view';
 import { guestsOnPlan } from '@/lib/plan-caps';
 import { rateGate } from '@/lib/rate-limit';
 import { clampCount, fitsCapacity, guestForReply, rsvpClosedReason } from '@/lib/rsvp-rules';
@@ -75,7 +77,7 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
   // The guest id is printed on every pass and was in the public page, so on its
   // own it names nobody: only a link this server signed may speak for a row.
   const signedGuestId =
-    body?.guestId && (await verifyGuestToken(id, body.guestId, body.guestToken))
+    typeof body?.guestId === 'string' && body.guestId && (await verifyGuestToken(id, body.guestId, body.guestToken))
       ? body.guestId
       : null;
 
@@ -105,11 +107,14 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
           .map(([key, value]) => [key, String(value).slice(0, 500)]),
       );
 
-      let guest = guestForReply(invitation.guests, { name, email, signedId: signedGuestId });
+      let guest = guestForReply(invitation.guests, signedGuestId);
+      if (signedGuestId && !guest) {
+        throw new RsvpError('This personal link is no longer on the guest list.', 404);
+      }
 
       if (!guest) {
         guest = {
-          id: newId('guest'),
+          id: `guest_${randomUUID()}`,
           name,
           email,
           tag: '',
@@ -134,14 +139,29 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
       guest.phone = phone;
       guest.smsConsent = phone ? Boolean(body?.smsConsent) : false;
 
+      const status = attending as RsvpStatus;
+      const alreadyAttending = signedGuestId === guest.id && guest.status === 'yes' && status === 'yes';
+      const preserveParty = alreadyAttending && body?.plusOnes === undefined && body?.adults === undefined && body?.children === undefined &&
+        body?.companions === undefined;
+      guest.status = status;
+      guest.answers = answers;
+      guest.message = (body?.message ?? '').slice(0, 2000);
+      guest.respondedAt = new Date().toISOString();
+      savedGuestId = guest.id;
+      if (preserveParty) return;
+
       const headcount = invitation.settings.headcount;
+      const companions = invitation.guests.filter((row) => row.companionOf === guest!.id);
+      const savedCount = Math.max(companions.length, guest.plusOnes);
+      // The form can show an existing count above a newly lowered limit. A
+      // name-only change must not turn that displayed count into a reduction.
+      const keepsSavedCount = alreadyAttending && body?.plusOnes === savedCount;
       const plusOnes = invitation.settings.allowPlusOnes
-        ? clampCount(body?.plusOnes, 0, invitation.settings.maxPlusOnes)
+        ? keepsSavedCount ? savedCount : clampCount(body?.plusOnes, 0, invitation.settings.maxPlusOnes)
         : 0;
       const adults = headcount ? clampCount(body?.adults, 1, 20) : 1;
       const children = headcount ? clampCount(body?.children, 0, 20) : 0;
 
-      const status = attending as RsvpStatus;
       // Each named companion becomes their own guest row, so a plus-one can be
       // renamed and seated in a chair of their own.
       const size = status === 'yes' ? (headcount ? Math.max(1, adults + children) : 1 + plusOnes) : 0;
@@ -156,10 +176,9 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
       // A reply may add this guest's row and the plus-one rows they name. The
       // owner's plan caps every row on the invitation, so a free invitation
       // cannot be grown past it by replying instead of by the guest screen.
-      const companionsNow = invitation.guests.filter((row) => row.companionOf === guest!.id).length;
       const wantedCompanions =
         status === 'yes' && !headcount && invitation.settings.allowPlusOnes ? plusOnes : 0;
-      const addedRows = Math.max(0, wantedCompanions - companionsNow);
+      const addedRows = Math.max(0, wantedCompanions - companions.length);
       if (invitation.guests.length + addedRows > room) {
         throw new RsvpError(
           'Sorry — this invitation has reached its guest limit. Please contact the host directly.',
@@ -167,22 +186,16 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
         );
       }
 
-      guest.status = status;
       guest.plusOnes = 0;
       guest.adults = status === 'yes' ? adults : 0;
       guest.children = status === 'yes' ? children : 0;
-      guest.answers = answers;
-      guest.message = (body?.message ?? '').slice(0, 2000);
-      guest.respondedAt = new Date().toISOString();
-
-      const companions = invitation.guests.filter((row) => row.companionOf === guest!.id);
       if (status === 'yes' && !headcount && invitation.settings.allowPlusOnes) {
         const wanted = plusOnes;
         const names = Array.from({ length: wanted }, (_, index) => {
-          const given = String(body?.companions?.[index] ?? '')
-            .trim()
-            .slice(0, 120);
-          return given || `Guest of ${guest!.name}`;
+          const supplied = body?.companions?.[index];
+          return typeof supplied === 'string'
+            ? supplied.trim().slice(0, 120) || `Guest of ${guest!.name}`
+            : companions[index]?.name ?? `Guest of ${guest!.name}`;
         });
 
         for (const stale of companions.slice(wanted)) {
@@ -191,14 +204,12 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
 
         companions.slice(0, wanted).forEach((row, index) => {
           row.name = names[index];
+          // Keep the same row, including its own answers, contact and check-in.
+          if (row.status !== 'yes') row.respondedAt = guest!.respondedAt;
           row.status = 'yes';
           row.adults = 1;
           row.children = 0;
           row.plusOnes = 0;
-          row.answers = {};
-          row.respondedAt = new Date().toISOString();
-          row.companionOf = guest!.id;
-          if (!row.tag) row.tag = `Plus one of ${guest!.name}`;
         });
 
         for (let index = companions.length; index < wanted; index += 1) {
@@ -220,8 +231,6 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
       } else {
         invitation.guests = invitation.guests.filter((row) => row.companionOf !== guest!.id);
       }
-
-      savedGuestId = guest.id;
     });
 
     if (!updated) return NextResponse.json({ error: 'Invitation not found' }, { status: 404 });
@@ -231,7 +240,23 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
     // later in the same visit is recognised as that guest rather than starting a
     // second row. It grants nothing beyond the row the caller just wrote.
     const token = saved ? await guestToken(id, saved.id) : null;
-    return gate.applyCookie(NextResponse.json({ guest: saved, guestToken: token }));
+    const response = NextResponse.json({
+      guest: saved,
+      guestToken: token,
+      replyCompanions: saved ? replyCompanions(updated.guests, saved) : [],
+    }, { headers: { 'cache-control': 'private, no-store' } });
+    if (!signedGuestId && saved && token) {
+      // Only a new reply on the generic flow sets the browser's default.
+      // Visiting or replying on a different personal link must not replace it.
+      response.cookies.set(REPLY_COOKIE, `${saved.id}.${token}`, {
+        path: `/i/${encodeURIComponent(id)}`,
+        httpOnly: true,
+        sameSite: 'lax',
+        secure: process.env.NODE_ENV === 'production',
+        maxAge: 60 * 60 * 24 * 365,
+      });
+    }
+    return gate.applyCookie(response);
   } catch (error) {
     if (error instanceof RsvpError) {
       return gate.applyCookie(

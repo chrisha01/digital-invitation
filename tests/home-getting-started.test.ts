@@ -40,6 +40,12 @@ describe('getting started from the homepage', () => {
     expect(html.indexOf('id="how"')).toBeLessThan(html.indexOf('id="works"'));
   });
 
+  it('points readers without JavaScript to the static sample rather than an interactive demo', async () => {
+    const fallback = (await renderHome()).match(/<noscript>[\s\S]*?<\/noscript>/)?.[0] ?? '';
+    expect(fallback).toContain('JavaScript is needed to try the interactive sample.');
+    expect(fallback).toContain('href="/sample">View the sample invitation');
+  });
+
   it('links returning hosts to their dashboard without reading or rendering their invitations', async () => {
     vi.mocked(currentUser).mockResolvedValueOnce({
       id: 'host', email: 'host@example.invalid', name: 'Sample Host', plan: 'note',
@@ -58,7 +64,16 @@ describe('getting started from the homepage', () => {
   });
 });
 
-const polarSettings = ['POLAR_ACCESS_TOKEN', 'POLAR_WEBHOOK_SECRET', 'POLAR_PRODUCT_LETTER', 'POLAR_PRODUCT_SUITE'];
+const polarSettings = {
+  POLAR_ACCESS_TOKEN: 'unit-test-placeholder',
+  POLAR_WEBHOOK_SECRET: 'unit-test-placeholder',
+  POLAR_ORGANIZATION_ID: '00000000-0000-4000-8000-000000000010',
+  POLAR_PRODUCT_LETTER: '00000000-0000-4000-8000-000000000011',
+  POLAR_PRODUCT_SUITE: '00000000-0000-4000-8000-000000000012',
+  POLAR_SERVER: 'sandbox',
+  POLAR_CHECKOUT_ENABLED: '1',
+  POLAR_API_BASE: '',
+};
 const renderPlans = async () => (await renderHome()).match(/<section class="section pricing"[^]*?<\/section>/)?.[0] ?? '';
 
 describe('comparing plans on the homepage', () => {
@@ -78,16 +93,26 @@ describe('comparing plans on the homepage', () => {
     expect(plans.includes('USD · One-time payment')).toBe(true);
   });
 
-  it('only offers paid-plan links when the existing Polar configuration is complete', async () => {
+  it('only offers paid-plan links when the Polar configuration is complete', async () => {
     try {
-      for (const key of polarSettings) vi.stubEnv(key, '');
+      for (const key of Object.keys(polarSettings)) vi.stubEnv(key, '');
       let plans = await renderPlans();
       expect(plans.match(/Paid checkout is currently unavailable/g)).toHaveLength(2);
       expect(plans.includes('Choose Letter')).toBe(false);
-      for (const key of polarSettings) vi.stubEnv(key, 'unit-test-placeholder');
+      for (const [key, value] of Object.entries(polarSettings)) vi.stubEnv(key, value);
       plans = await renderPlans();
       expect(plans.includes('Paid checkout is currently unavailable')).toBe(false);
-      expect(plans.match(/href="\/signin\?next=%2Fapp%2Faccount"/g)).toHaveLength(2);
+      for (const [key, name] of [['letter', 'Letter'], ['suite', 'Suite']]) {
+        expect(plans).toContain(`href="/signin?next=%2Fapp%2Fcheckout%2F${key}">Choose ${name}`);
+      }
+      vi.mocked(currentUser).mockResolvedValueOnce({
+        id: 'host', email: 'host@example.invalid', name: 'Host', plan: 'letter',
+        createdAt: '2026-01-01T00:00:00.000Z', sessionVersion: '1',
+      });
+      plans = await renderPlans();
+      expect(plans).toContain('Choose Suite</button>');
+      expect(plans).toContain('Current plan');
+      expect(plans).not.toContain('Choose Letter');
     } finally {
       vi.unstubAllEnvs();
     }

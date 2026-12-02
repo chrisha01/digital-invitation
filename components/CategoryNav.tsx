@@ -33,31 +33,53 @@ export default function CategoryNav({
     };
 
     reveal();
-    // Chip widths settle once the webfont lands.
-    document.fonts.ready.then(reveal);
+    // Chip widths settle once the webfont lands. Don’t pull the row away
+    // from a different chip that the reader has since tabbed to.
+    let cancelled = false;
+    void document.fonts.ready.then(() => {
+      if (!cancelled && (!nav.contains(document.activeElement) || document.activeElement === chip)) reveal();
+    });
+    return () => { cancelled = true; };
   }, [active]);
 
   return (
-    <nav className="cat-nav" aria-label="Design categories" ref={navRef}>
-      <Link
-        className={active ? 'cat-chip' : 'cat-chip is-on'}
-        aria-current={active === null ? 'true' : undefined}
-        href="/#designs"
-        scroll={false}
+    <>
+      <p className="cat-nav-hint" id="design-category-hint">Scroll for more categories <span aria-hidden="true">→</span></p>
+      <nav
+        className="cat-nav"
+        aria-label="Design categories"
+        aria-describedby="design-category-hint"
+        ref={navRef}
+        onFocus={({ currentTarget: nav, target }) => {
+          // Browsers can leave a partly visible link clipped after Tab. Only
+          // move the gallery’s horizontal scroller, not the document.
+          if (!(target instanceof HTMLAnchorElement) || nav.scrollWidth <= nav.clientWidth) return;
+          const row = nav.getBoundingClientRect();
+          const link = target.getBoundingClientRect();
+          if (link.left < row.left) nav.scrollLeft += link.left - row.left;
+          else if (link.right > row.right) nav.scrollLeft += link.right - row.right;
+        }}
       >
-        All
-      </Link>
-      {categories.map((name) => (
         <Link
-          key={name}
-          className={active === name ? 'cat-chip is-on' : 'cat-chip'}
-          aria-current={active === name ? 'true' : undefined}
-          href={`/?category=${encodeURIComponent(name)}#designs`}
+          className={active ? 'cat-chip' : 'cat-chip is-on'}
+          aria-current={active === null ? 'true' : undefined}
+          href="/#designs"
           scroll={false}
         >
-          {name}
+          All
         </Link>
-      ))}
-    </nav>
+        {categories.map((name) => (
+          <Link
+            key={name}
+            className={active === name ? 'cat-chip is-on' : 'cat-chip'}
+            aria-current={active === name ? 'true' : undefined}
+            href={`/?category=${encodeURIComponent(name)}#designs`}
+            scroll={false}
+          >
+            {name}
+          </Link>
+        ))}
+      </nav>
+    </>
   );
 }

@@ -29,9 +29,11 @@ Thumbs.db
 
 # design-review screenshots
 shots/
+dogfood-output/
 gatherly-deploy/
 
 # Deploy bundles
+gatherly-app.zip
 gatherly-app.tar.gz
 gatherly-app-deploy.tar.gz
 gatherly-app-deploy-slim.tar.gz

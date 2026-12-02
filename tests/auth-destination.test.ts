@@ -30,13 +30,15 @@ describe('post-auth destinations', () => {
     async (next) => { await expect(signIn(next)).rejects.toThrow(/^\/app$/); },
   );
 
-  it.each(['/create', '/create?design=gilded-arch', '/create?id=inv_123', '/app/i/inv_123', '/app/account', '/host/inv_123/checkin/report'])('preserves the task destination %s', async (next) => {
+  it.each(['/create', '/create?design=gilded-arch', '/create?id=inv_123', '/app/i/inv_123', '/app/account', '/app/checkout/letter', '/app/checkout/suite', '/host/inv_123/checkin/report'])('preserves the task destination %s', async (next) => {
     await expect(signIn(next)).rejects.toThrow(new Error(next));
   });
 
   it('keeps the plan destination in the forgot-password link', async () => {
     vi.mocked(currentUser).mockResolvedValueOnce(null);
-    expect(renderToStaticMarkup(await signIn('/app/account'))).toContain('href="/reset?next=%2Fapp%2Faccount"');
+    const html = renderToStaticMarkup(await signIn('/app/checkout/letter'));
+    expect(html).toContain('Sign in to continue to Letter checkout');
+    expect(html).toContain('href="/reset?next=%2Fapp%2Fcheckout%2Fletter"');
   });
 
   it('keeps the selected design in the back-to-sign-in link', async () => {
@@ -77,9 +79,16 @@ describe('post-auth destinations', () => {
     expect(html).not.toContain('the editor opens');
   });
 
-  it('omits an invalid destination from the local reset link', async () => {
-    vi.mocked(emailSetup).mockReturnValueOnce({ provider: null, from: '' });
-    const response = await requestReset(resetRequest('/\\elsewhere.example.invalid'));
-    expect(await response.json()).toEqual({ ok: true, url: '/reset?token=local-test-token' });
+  it('does not put an invalid destination into the emailed reset link', async () => {
+    vi.mocked(emailSetup).mockReturnValueOnce({ provider: 'resend', from: 'gatherly@example.invalid' });
+    vi.stubEnv('APP_URL', 'https://configured.example.invalid');
+    try {
+      const response = await requestReset(resetRequest('//elsewhere.example.invalid'));
+      expect(await response.json()).toEqual({ ok: true });
+      const link = vi.mocked(sendEmail).mock.lastCall?.[1].text.split('\n')[3];
+      expect(link).toBe('https://configured.example.invalid/reset?token=local-test-token');
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 });

@@ -1,6 +1,7 @@
 'use client';
 
-import { useState } from 'react';
+import { useId, useLayoutEffect, useRef, useState } from 'react';
+import { focusSampleTarget } from './sample-focus';
 
 const replies = [
   ['yes', 'Joyfully accept'],
@@ -12,20 +13,36 @@ export type SampleReplyChoice = (typeof replies)[number][0];
 
 export default function SampleReply({
   onReply,
+  preserveScroll = false,
 }: {
   onReply?: (choice: SampleReplyChoice) => void;
+  preserveScroll?: boolean;
 }) {
   const [choice, setChoice] = useState<SampleReplyChoice>('yes');
   const [confirmed, setConfirmed] = useState(false);
+  const confirmationNote = useId();
+  const target = useRef<HTMLElement | null>(null);
+  const moveFocus = useRef(false);
+
+  useLayoutEffect(() => {
+    if (!moveFocus.current || !target.current) return;
+    moveFocus.current = false;
+    focusSampleTarget(target.current, preserveScroll);
+  }, [confirmed, preserveScroll]);
+
+  function showConfirmation(show: boolean) {
+    moveFocus.current = true;
+    setConfirmed(show);
+  }
 
   if (confirmed) {
     return (
       <div className="rsvp-thanks">
-        <div role="status">
-          <h3>Sample reply: {replies.find(([value]) => value === choice)?.[1]}.</h3>
-          <p>Nothing was sent or saved.</p>
-        </div>
-        <button type="button" className="btn btn-ghost btn-small" onClick={() => setConfirmed(false)}>
+        <h3 tabIndex={-1} ref={(node) => { target.current = node; }} aria-describedby={confirmationNote}>
+          Sample reply: {replies.find(([value]) => value === choice)?.[1]}.
+        </h3>
+        <p id={confirmationNote}>Nothing was sent or saved.</p>
+        <button type="button" className="btn btn-ghost btn-small" onClick={() => showConfirmation(false)}>
           Change my sample reply
         </button>
       </div>
@@ -45,6 +62,7 @@ export default function SampleReply({
             key={value}
             className={choice === value ? 'is-on' : ''}
             aria-pressed={choice === value}
+            ref={choice === value ? (node) => { target.current = node; } : undefined}
             onClick={() => setChoice(value)}
           >
             {label}
@@ -56,7 +74,7 @@ export default function SampleReply({
         className="btn btn-primary btn-wide"
         onClick={() => {
           onReply?.(choice);
-          setConfirmed(true);
+          showConfirmation(true);
         }}
       >
         Try this reply

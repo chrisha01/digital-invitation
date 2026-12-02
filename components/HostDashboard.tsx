@@ -169,6 +169,7 @@ export default function HostDashboard({
     sendTexts,
     sendEmails,
     collaborators,
+    pendingCollaborators,
     coHostEmail,
     setCoHostEmail,
     coHostBusy,
@@ -566,9 +567,10 @@ export default function HostDashboard({
                     }
                   />
                 )}
-          <Link className="btn btn-ghost" href={`/app/i/${inv.id}/edit`}>
+          {/* Keep the editor in its own document so Back runs its unload guard. */}
+          <a className="btn btn-ghost" href={`/app/i/${inv.id}/edit`}>
             Edit design
-          </Link>
+          </a>
           <Link className="btn btn-primary" href={sharePath} target="_blank" rel="noreferrer">
             View invitation
           </Link>
@@ -1134,7 +1136,7 @@ export default function HostDashboard({
             <ul className="share-list">
               {collaborators.map((email) => (
                 <li key={email}>
-                  <span>{email}</span>
+                  <span>{email}{pendingCollaborators.includes(email) ? ' — pending acceptance' : ''}</span>
                   {isOwner ? (
                     <button
                       className="btn btn-ghost btn-small"
@@ -1161,14 +1163,14 @@ export default function HostDashboard({
                 required
               />
               <button className="btn btn-primary" disabled={coHostBusy}>
-                Add co-host
+                Invite co-host
               </button>
             </form>
           ) : null}
           {isOwner ? (
             <p className="muted small">
-              They get access as soon as they sign in with that email. We email them a note with the
-              link when you add them.
+              They get access only after opening the link we email them, signing in with that
+              address, and accepting the invitation.
             </p>
           ) : null}
           {coHostNotice ? (
@@ -1600,7 +1602,9 @@ export default function HostDashboard({
                         {blast.detail && (blast.status === 'failed' || blast.status === 'partial') ? (
                           <div className="co-host-detail">{blast.detail}</div>
                         ) : null}
-                        {canRetryEmail(blast, mail.configured) ? (
+                        {(blast.kind === 'co-host'
+                          ? isOwner && mail.configured && pendingCollaborators.includes(blast.recipient ?? '')
+                          : canRetryEmail(blast, mail.configured)) ? (
                           <button
                             className="btn btn-ghost btn-small co-host-retry"
                             onClick={() => retryEmail(blast.id)}

@@ -24,6 +24,11 @@ describe('workspace navigation', () => {
     }
   });
 
+  it('links the desktop Gatherly logo to the public homepage', () => {
+    pathname.mockReturnValue('/app');
+    expect(shell()).toMatch(/<a[^>]*aria-label="Gatherly home"[^>]*href="\/"/);
+  });
+
   it.each(['', '/edit', '/guests', '/manage', '/seating', '/guest'])('keeps invitation%s focused without section navigation', (suffix) => {
     pathname.mockReturnValue(`/app/i/invitation${suffix}`);
     expect(shell()).not.toContain('aria-label="App sections"');

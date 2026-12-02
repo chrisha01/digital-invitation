@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server';
 import type { PoolClient } from 'pg';
 import { getPool } from '@/lib/db';
+// Packer and CI require this embedded list to match db/migrations exactly.
+import requiredMigrations from './required-migrations.json';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -63,53 +65,54 @@ function classifyFailure(error: unknown): DbFailureReason {
 
   const code = (error as { code?: unknown } | null | undefined)?.code;
   if (typeof code === 'string') {
-    const reason = NETWORK_REASONS[code] ?? POSTGRES_REASONS[code];
-    if (reason) return reason;
+    if (Object.hasOwn(NETWORK_REASONS, code)) return NETWORK_REASONS[code];
+    if (Object.hasOwn(POSTGRES_REASONS, code)) return POSTGRES_REASONS[code];
   }
 
   return 'error';
 }
 
-/**
- * Probe the database with a hard timeout. Returns latency in ms when the DB
- * responds in time, otherwise throws so the GET handler returns 503.
- */
-async function probeDatabase(): Promise<number> {
+/** Use a single query and include both acquisition and SQL in the deadline. */
+async function probeDatabase(): Promise<{ schemaCurrent: boolean; latencyMs: number }> {
   const started = Date.now();
   let timer: NodeJS.Timeout | undefined;
+  let client: PoolClient | undefined;
+  let discard = false;
 
   const deadline = new Promise<never>((_, reject) => {
     timer = setTimeout(() => reject(new ProbeTimeoutError()), PROBE_TIMEOUT_MS);
     timer.unref?.();
   });
-  // The deadline can lose the race to a connection error; keep that rejection
-  // from surfacing as an unhandled one.
-  deadline.catch(() => undefined);
-
-  const connecting = getPool().connect();
-  let client: PoolClient;
-  try {
-    client = await Promise.race([connecting, deadline]);
-  } catch (error) {
-    // The deadline won but the socket may still complete its handshake later;
-    // hand that connection back rather than leaking one per timed-out probe.
-    connecting.then((late) => late.release()).catch(() => undefined);
-    throw error;
-  }
 
   try {
-    await client.query('begin');
+    const connecting = getPool().connect();
     try {
-      await Promise.race([client.query('select 1'), deadline]);
-      await client.query('rollback');
-      return Date.now() - started;
+      client = await Promise.race([connecting, deadline]);
     } catch (error) {
-      await client.query('rollback').catch(() => undefined);
+      // A socket that completes its handshake after the deadline still belongs
+      // to the pool; give it back rather than leaking a slot.
+      void connecting.then((late) => late.release()).catch(() => undefined);
+      throw error;
+    }
+
+    try {
+      const { rows } = await Promise.race([
+        client.query<{ version: string }>('select version from schema_migrations'), deadline,
+      ]);
+      const applied = new Set(rows.map(({ version }) => version));
+      return { schemaCurrent: requiredMigrations.every((name) => applied.has(name)), latencyMs: Date.now() - started };
+    } catch (error) {
+      const code = (error as { code?: unknown } | null)?.code;
+      // Undefined table: reachable database, but migrations have not started.
+      if (code === '42P01') return { schemaCurrent: false, latencyMs: Date.now() - started };
+      // Never return a client that still has an in-flight query to the pool.
+      discard = error instanceof ProbeTimeoutError;
       throw error;
     }
   } finally {
-    client.release();
-    if (timer) clearTimeout(timer);
+    clearTimeout(timer);
+    if (discard) client?.release(true);
+    else client?.release();
   }
 }
 
@@ -117,13 +120,17 @@ export async function GET() {
   const headers = { 'cache-control': 'no-store' };
 
   try {
-    const latencyMs = await probeDatabase();
-    return NextResponse.json({ status: 'ok', database: 'up', latencyMs }, { headers });
+    const { schemaCurrent, latencyMs } = await probeDatabase();
+    if (!schemaCurrent) {
+      return NextResponse.json(
+        { status: 'degraded', database: 'up', schema: 'pending', reason: 'schema' },
+        { status: 503, headers },
+      );
+    }
+    return NextResponse.json({ status: 'ok', database: 'up', schema: 'current', latencyMs }, { headers });
   } catch (error) {
     const reason = classifyFailure(error);
-    // Log the real reason, answer with something that cannot leak the connection
-    // string to whoever can reach this route.
-    console.error('health: database probe failed:', error instanceof Error ? error.message : error);
+    console.error('health: database probe failed:', reason);
     return NextResponse.json(
       { status: 'degraded', database: 'down', reason },
       { status: 503, headers },

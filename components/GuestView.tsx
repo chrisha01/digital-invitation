@@ -1,9 +1,10 @@
 'use client';
 
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import EnvelopeCard from './EnvelopeCard';
 import InvitationCard from './InvitationCard';
 import RsvpForm from './RsvpForm';
+import { focusSampleTarget } from './home/sample-focus';
 import { readableOn, withAlpha } from '@/lib/color';
 import { envelopeAnimation } from '@/lib/envelope-animations';
 import { resolveEnvelope } from '@/lib/designs';
@@ -54,6 +55,7 @@ export default function GuestView({
   sampleReply,
   readOnly = false,
   embeddedSample = false,
+  preserveSampleScroll = false,
 }: {
   inv: GuestFacingInvitation;
   viewer: GuestPageViewer;
@@ -63,6 +65,8 @@ export default function GuestView({
   readOnly?: boolean;
   /** The landing-page preview is compact and stays silent without storing a preference. */
   embeddedSample?: boolean;
+  /** A sticky sample should not move the page when its internal focus changes. */
+  preserveSampleScroll?: boolean;
 }) {
   const [stage, setStage] = useState<Stage>(inv.envelope.enabled ? 'closed' : 'card');
   const [guest, setGuest] = useState<Guest | null>(viewer.guest);
@@ -74,7 +78,8 @@ export default function GuestView({
   const [leavingEnvelope, setLeavingEnvelope] = useState(false);
   const [soundOn, setSoundOn] = useState(!embeddedSample);
   const stageTarget = useRef<HTMLElement | null>(null);
-  const moveFocus = useRef(false);
+  const focusFrom = useRef<Element | null>(null);
+  const isSample = Boolean(sampleReply);
   const timers = useRef<number[]>([]);
   const opening = envelopeAnimation(
     resolveEnvelope(inv.envelope, inv.designSlug).openAnimation,
@@ -91,11 +96,18 @@ export default function GuestView({
     }
   }, [embeddedSample]);
 
-  useEffect(() => {
-    if (!embeddedSample || !moveFocus.current || !['closed', 'card', 'page'].includes(stage)) return;
-    moveFocus.current = false;
-    stageTarget.current?.focus();
-  }, [embeddedSample, stage]);
+  useLayoutEffect(() => {
+    if (!focusFrom.current || !['closed', 'card', 'page'].includes(stage)) return;
+    const from = focusFrom.current;
+    focusFrom.current = null;
+    const target = stageTarget.current;
+    if (!target || (document.activeElement !== from && document.activeElement !== document.body)) return;
+    focusSampleTarget(target, preserveSampleScroll, target.closest('.card-stage, .guest-page'));
+  }, [preserveSampleScroll, stage]);
+
+  function rememberSampleFocus() {
+    if (isSample) focusFrom.current = document.activeElement;
+  }
 
   function toggleSound() {
     const next = !soundOn;
@@ -111,7 +123,7 @@ export default function GuestView({
   function openEnvelope() {
     if (stage !== 'closed') return;
     if (soundOn) playPaperOpen();
-    moveFocus.current = true;
+    rememberSampleFocus();
     const still =
       typeof window !== 'undefined' &&
       window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
@@ -145,6 +157,7 @@ export default function GuestView({
   return (
     <div
       className={`guest-stage${embeddedSample ? ' is-embedded-sample' : ''}`}
+      data-sample={isSample || undefined}
       style={{
         ...backdropStyle(inv.backdrop),
         ['--hint-ink' as string]: withAlpha(readableOn(inv.backdrop.color1), 0.62),
@@ -155,9 +168,11 @@ export default function GuestView({
           <button
             type="button"
             className="envelope-open"
-            ref={stage === 'closed' ? (node) => { stageTarget.current = node; } : undefined}
+            ref={isSample && stage === 'closed' ? (node) => { stageTarget.current = node; } : undefined}
             onClick={openEnvelope}
-            disabled={stage !== 'closed'}
+            disabled={!isSample && stage !== 'closed'}
+            aria-disabled={isSample && stage !== 'closed' ? true : undefined}
+            tabIndex={isSample && stage !== 'closed' ? -1 : undefined}
             aria-label={`Open the invitation to ${inv.event.title}`}
           >
             <EnvelopeCard
@@ -222,8 +237,8 @@ export default function GuestView({
             <button
               type="button"
               className="btn btn-primary"
-              ref={(node) => { stageTarget.current = node; }}
-              onClick={() => { moveFocus.current = true; setStage('page'); }}
+              ref={isSample ? (node) => { stageTarget.current = node; } : undefined}
+              onClick={() => { rememberSampleFocus(); setStage('page'); }}
             >
               Open the invitation
             </button>
@@ -231,7 +246,16 @@ export default function GuestView({
               <button
                 type="button"
                 className="btn btn-ghost"
-                onClick={() => { moveFocus.current = true; setStage('closed'); }}
+                onClick={() => {
+                  rememberSampleFocus();
+                  if (isSample) {
+                    timers.current.forEach(window.clearTimeout);
+                    timers.current = [];
+                    setLeavingEnvelope(false);
+                    setSettling(false);
+                  }
+                  setStage('closed');
+                }}
               >
                 Back to envelope
               </button>
@@ -256,7 +280,11 @@ export default function GuestView({
             {embeddedSample ? (
               <h4 className="guest-title" tabIndex={-1} ref={(node) => { stageTarget.current = node; }}
                 style={{ fontFamily: inv.page.fontHeading }}>{inv.event.title}</h4>
-            ) : <h1 style={{ fontFamily: inv.page.fontHeading }}>{inv.event.title}</h1>}
+            ) : <h1
+              tabIndex={isSample ? -1 : undefined}
+              ref={isSample ? (node) => { stageTarget.current = node; } : undefined}
+              style={{ fontFamily: inv.page.fontHeading }}
+            >{inv.event.title}</h1>}
             <p className="guest-when">{formatWhen(inv)}</p>
             <p className="guest-where">
               {inv.event.location}

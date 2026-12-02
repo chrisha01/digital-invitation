@@ -30,26 +30,17 @@ export function withRoles(
   ];
 }
 
-/** Both halves in one round trip; the role is added on the way out. */
-export async function myInvitations(userId: string, email: string): Promise<MyInvitation[]> {
-  const [owned, shared] = await Promise.all([
-    listInvitations(userId),
-    listSharedInvitations(email),
-  ]);
-  return withRoles(owned, shared);
-}
-
-/**
- * The list, kept in Next's data cache.
- *
- * The pages are `force-dynamic` because they depend on who is signed in, and
- * without this every visit re-ran two summary queries per person. Both
- * arguments are part of the cache key, so one person's list can never be served
- * to another. Every write to an invitation clears the tag from lib/store.ts, so
- * the next view after a change — including a co-host being added or removed —
- * re-queries.
- */
-export const cachedMyInvitations = unstable_cache(myInvitations, ['my-invitations'], {
+/** Only owner rows are cached. Shared rows are read live so revoking an
+ * account grant cannot leave invitation summaries visible from the cache. */
+const cachedOwned = unstable_cache(listInvitations, ['owned-invitations'], {
   tags: [INVITATION_LIST_TAG],
   revalidate: CACHE_SECONDS,
 });
+
+export async function cachedMyInvitations(userId: string): Promise<MyInvitation[]> {
+  const [owned, shared] = await Promise.all([
+    cachedOwned(userId),
+    listSharedInvitations(userId),
+  ]);
+  return withRoles(owned, shared);
+}

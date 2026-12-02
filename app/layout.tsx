@@ -84,14 +84,6 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,300..700;1,9..40,300..700&family=Jost:ital,wght@0,300..700;1,300..700&family=Playfair+Display:ital,wght@0,400..800;1,400..800&family=Space+Mono:ital,wght@0,400;0,700;1,400&display=swap"
           rel="stylesheet"
         />
-        {/* Hackathon tracker: must load on every page, so it lives in the root
-            head rather than on individual screens. `defer` keeps it off the
-            critical path. */}
-        <script
-          defer
-          src="https://www.ship-or-die.com/hackathon/verify.js"
-          data-site="74e8f054d6c99651409772c941c8dfd07b381be7"
-        />
       </head>
       <body>{children}</body>
     </html>

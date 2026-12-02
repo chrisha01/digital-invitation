@@ -1,7 +1,6 @@
 'use client';
 
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import EditorSaveFeedback from './EditorSaveFeedback';
 import saveStyles from './EditorSaveFeedback.module.css';
@@ -281,11 +280,10 @@ export default function Editor({
   plan: PlanKey;
 }) {
   const { inv, update: set, status, retry, leaving, afterSave } = useInvitationEditor(initial, 650);
-  const router = useRouter();
   const invitationHref = `/app/i/${inv.id}`;
   const guestsHref = `/host/${inv.id}`;
   const previewHref = `${invitationHref}/guest?from=${explicitFullEditor ? 'full-editor' : 'editor'}`;
-  const leaveFor = (href: string) => void afterSave(() => router.push(href));
+  const leaveFor = (href: string) => void afterSave(href);
   const envelopeLook = resolveEnvelope(inv.envelope, inv.designSlug);
   const [section, setSection] = useState<Section>('design');
   const [selectedId, setSelectedId] = useState<string | null>(
@@ -509,7 +507,7 @@ export default function Editor({
           <button
             type="button"
             className="btn btn-primary"
-            onClick={() => leaveFor(invitationHref)}
+            onClick={() => leaveFor(`${invitationHref}?guide=open`)}
             disabled={leaving}
           >
             Done

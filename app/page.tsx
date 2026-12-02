@@ -2,6 +2,8 @@ import type { Metadata, ResolvingMetadata } from 'next';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import BrandMark from '@/components/BrandMark';
+import CheckoutButton from '@/components/CheckoutButton';
+import { authPageHref, checkoutDestination } from '@/lib/auth-destination';
 import CategoryNav from '@/components/CategoryNav';
 import SignOutButton from '@/components/SignOutButton';
 import StartInvitation from '@/components/app/StartInvitation';
@@ -21,6 +23,8 @@ import {
   PLAN_CURRENCY,
   designAllowed,
   isPremiumFeature,
+  planKey,
+  planRank,
 } from '@/lib/plan-caps';
 import { PLANS } from '@/lib/plans';
 import { sampleInvitation, sampleViewer } from '@/lib/sample-invitation';
@@ -273,6 +277,11 @@ export default async function HomePage({
           <h2 id="tour-title">How it works</h2>
           <span className="muted small">Try it with a sample invitation</span>
         </div>
+        <noscript>
+          <p className="sample-no-script">
+            JavaScript is needed to try the interactive sample. <Link href="/sample">View the sample invitation</Link> without it.
+          </p>
+        </noscript>
         <GuideSteps
           sample={sampleInvitation}
           viewer={sampleViewer}
@@ -307,11 +316,11 @@ export default async function HomePage({
               <GalleryLink
                 key={design.slug}
                 className="gallery-item"
-                href={canStart ? `/create?design=${design.slug}` : '#pricing'}
+                href={canStart ? `/create?design=${design.slug}` : '#paid-plans'}
                 aria-label={
                   canStart
                     ? `Start with ${design.name} (${availability})`
-                    : `${design.name} (${availability}): See plans`
+                    : `${design.name} (${availability}): See paid plans`
                 }
               >
                 <div className="gallery-card">
@@ -320,7 +329,7 @@ export default async function HomePage({
                 <div className="gallery-meta">
                   <span className="gallery-tag">{design.category}</span>
                   <strong>{design.name}</strong>
-                  <span className="muted small">{availability} · {design.blurb}</span>
+                  <span className="muted small">{canStart ? availability : 'See paid plans'} · {design.blurb}</span>
                 </div>
               </GalleryLink>
             );
@@ -453,17 +462,31 @@ export default async function HomePage({
         <p className="pricing-lede muted small">
           <strong>Start free with Note.</strong> Create {PLAN_CAPS.note} invitation, invite up to {NOTE_GUEST_LIMIT}{' '}
           guests and track replies. No credit card required.
+          {!checkoutReady && planKey(user?.plan) !== 'suite' ? ' Paid plans aren’t available to purchase right now.' : null}
         </p>
 
         <div className="pricing-grid">
           {PLANS.map((plan) => {
             const [dollars, cents] = plan.amount.split('.');
+            const firstPaid = plan.key === 'letter';
+            const checkoutUnavailable = !checkoutReady && planRank(user?.plan) < planRank(plan.key);
             return (
-              <article key={plan.key} className="price-card">
+              <article
+                key={plan.key}
+                className="price-card"
+                id={firstPaid ? 'paid-plans' : undefined}
+                tabIndex={firstPaid ? -1 : undefined}
+                aria-labelledby={firstPaid ? 'first-paid-plan-title' : undefined}
+              >
                 <div className="price-head">
-                  <h3>{plan.name}</h3>
+                  <h3 id={firstPaid ? 'first-paid-plan-title' : undefined}>{plan.name}</h3>
                   <p className="price-audience">{plan.audience}</p>
                 </div>
+                {firstPaid && checkoutUnavailable ? (
+                  <p className="price-unavailable muted small">
+                    Paid checkout is currently unavailable. <Link href="/#designs">Browse free designs</Link>.
+                  </p>
+                ) : null}
                 <p className="price-figure">
                   {cents ? (
                     <>
@@ -490,15 +513,20 @@ export default async function HomePage({
                     </li>
                   ))}
                 </ul>
-                {plan.key === 'note' || checkoutReady ? (
-                  <Link
-                    className={`btn ${plan.key === 'note' ? 'btn-primary' : 'btn-ghost'} btn-small`}
-                    href={plan.key === 'note' ? '/create' : user ? '/app/account' : '/signin?next=%2Fapp%2Faccount'}
-                  >
+                {plan.key === 'note' ? (
+                  <Link className="btn btn-primary btn-small" href="/create">{plan.cta}</Link>
+                ) : user && planRank(user.plan) >= planRank(plan.key) ? (
+                  <p className="price-unavailable muted small">
+                    {planKey(user.plan) === plan.key ? 'Current plan' : 'Your plan already includes these features.'}
+                  </p>
+                ) : !checkoutReady ? (
+                  firstPaid ? null : <p className="price-unavailable muted small">Paid checkout is currently unavailable.</p>
+                ) : user ? (
+                  <CheckoutButton plan={plan.key} label={plan.cta} className="btn btn-ghost btn-small" />
+                ) : (
+                  <Link className="btn btn-ghost btn-small" href={authPageHref('/signin', checkoutDestination(plan.key))}>
                     {plan.cta}
                   </Link>
-                ) : (
-                  <p className="price-unavailable muted small">Paid checkout is currently unavailable.</p>
                 )}
               </article>
             );

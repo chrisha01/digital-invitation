@@ -38,3 +38,19 @@ describe('sendEmail', () => {
     expect(body).not.toHaveProperty('reply_to');
   });
 });
+
+it('preserves the generic gateway reply_to wire contract for reminders', async () => {
+  const fetchMock = capture();
+  vi.stubEnv('EMAIL_API_URL', 'https://gateway.example.test/messages');
+  vi.stubEnv('EMAIL_API_KEY', 'fixture-gateway-key');
+  try {
+    await sendEmail({ ...setup, provider: 'webhook' }, {
+      to: 'guest@example.test', subject: 'Reminder', text: 'Please reply.', replyTo: 'host@example.test',
+    });
+    const body = JSON.parse(fetchMock.mock.calls[0][1].body as string);
+    expect(body).toMatchObject({ to: 'guest@example.test', reply_to: 'host@example.test' });
+    expect(body).not.toHaveProperty('replyTo');
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});

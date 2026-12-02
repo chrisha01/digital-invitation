@@ -1,4 +1,4 @@
-import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // Next's data cache only exists inside a request; the store clears it after a
 // write. Everything here happens before that call.
@@ -17,7 +17,7 @@ vi.mock('@/lib/auth', async (importOriginal) => {
   };
 });
 
-import { POST as addGuest } from '@/app/api/invitations/[id]/guests/route';
+import { DELETE as removeGuest, PATCH as editGuest, POST as addGuest } from '@/app/api/invitations/[id]/guests/route';
 import { POST as addReminder, PUT as sendDueReminders } from '@/app/api/invitations/[id]/reminders/route';
 import { POST as sendTexts } from '@/app/api/invitations/[id]/texts/route';
 import { PUT as putSeating } from '@/app/api/invitations/[id]/seating/route';
@@ -26,9 +26,11 @@ import { PUT as saveInvitation } from '@/app/api/invitations/[id]/route';
 import { POST as rsvp } from '@/app/api/invitations/[id]/rsvp/route';
 import { POST } from '@/app/api/invitations/route';
 import { currentUser, type SessionUser } from '@/lib/auth';
+import { acceptCoHostGrant, addCoHostGrant } from '@/lib/co-host-grants';
 import { getPool } from '@/lib/db';
 import { buildInvitation } from '@/lib/defaults';
 import { DESIGNS } from '@/lib/designs';
+import { guestToken } from '@/lib/guest-token';
 import {
   LETTER_GUEST_LIMIT,
   NOTE_DESIGN_LIMIT,
@@ -42,9 +44,9 @@ import {
   getInvitation,
   mutateInvitation,
   putInvitationWithinCap,
-  releaseTexts,
+  settleTextSlot,
   reserveTexts,
-  textsSentThisMonth,
+  textUsageThisMonth,
 } from '@/lib/store';
 import type { Guest, Invitation } from '@/lib/types';
 
@@ -82,6 +84,13 @@ async function makeUser(plan: PlanKey): Promise<SessionUser> {
   );
 
   return { id, name: 'Plan Test', email, createdAt: now, sessionVersion: now, plan };
+}
+
+/** These tests start after acceptance; the acceptance route is covered in co-hosts.test.ts. */
+async function grantCoHost(id: string, owner: SessionUser, cohost: SessionUser) {
+  const added = await addCoHostGrant(id, owner.id, cohost.email);
+  if (!added || !('grant' in added)) throw new Error('Could not create pending co-host fixture');
+  expect(await acceptCoHostGrant(id, cohost, added.grant.nonce, Date.now() + 60_000)).toBe(true);
 }
 
 /** One create, the way the route does it. Null means the cap refused it. */
@@ -358,9 +367,7 @@ describe('the free-plan guest limit', () => {
     const owner = await makeUser('note');
     const helper = await makeUser('letter');
     const invitation = await seedOwned(owner, NOTE_GUEST_LIMIT);
-    await mutateInvitation(invitation.id, (current) => {
-      current.collaborators = [helper.email];
-    });
+    await grantCoHost(invitation.id, owner, helper);
     vi.mocked(currentUser).mockResolvedValue(helper);
 
     const response = await addGuest(
@@ -477,6 +484,8 @@ describe('the free-plan guest limit', () => {
         name: 'Guest 2',
         email: 'guest2@plan-test.invalid',
         attending: 'no',
+        guestId: invitation.guests[1].id,
+        guestToken: await guestToken(invitation.id, invitation.guests[1].id),
       }),
       { params: Promise.resolve({ id: invitation.id }) },
     );
@@ -518,6 +527,84 @@ describe('the text allowance', () => {
 
   const textPath = (id: string) => `/api/invitations/${id}/texts`;
   const reminderPath = (id: string) => `/api/invitations/${id}/reminders`;
+  const blast = (id: string) => sendTexts(
+    jsonRequest(textPath(id), { body: 'Doors at six', audience: 'all' }),
+    { params: Promise.resolve({ id }) },
+  );
+
+  function stubTwilio(enabled: boolean) {
+    vi.stubEnv('SMS_ENABLED', enabled ? 'true' : 'false');
+    vi.stubEnv('TWILIO_ACCOUNT_SID', 'test-account');
+    vi.stubEnv('TWILIO_AUTH_TOKEN', 'test-token');
+    vi.stubEnv('TWILIO_FROM_NUMBER', '+15005550006');
+    const fetchStub = vi.fn().mockImplementation(async () =>
+      Response.json({ sid: 'SMfixture', status: 'queued' }),
+    );
+    vi.stubGlobal('fetch', fetchStub);
+    return fetchStub;
+  }
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+
+  it('does not call the provider or write history for a paid account while disabled', async () => {
+    const user = await makeUser('letter');
+    const invitation = await seedOwned(user, 2);
+    await makeTextable(invitation);
+    vi.mocked(currentUser).mockResolvedValue(user);
+    const provider = stubTwilio(false);
+
+    const response = await blast(invitation.id);
+
+    expect(response.status).toBe(503);
+    expect(await response.json()).toMatchObject({ reason: 'sms-disabled' });
+    expect(provider).not.toHaveBeenCalled();
+    expect((await textUsageThisMonth(user.id)).used).toBe(0);
+    expect((await getInvitation(invitation.id))?.texts ?? []).toHaveLength(0);
+  });
+
+  it('keeps queued quota after invitation history is capped and the invitation is deleted', async () => {
+    const user = await makeUser('letter');
+    const invitation = await seedOwned(user, 1);
+    await makeTextable(invitation, 1);
+    vi.mocked(currentUser).mockResolvedValue(user);
+    const provider = stubTwilio(true);
+
+    for (let i = 0; i < 31; i += 1) expect((await blast(invitation.id)).status).toBe(200);
+
+    expect(provider).toHaveBeenCalledTimes(31);
+    expect((await getInvitation(invitation.id))?.texts).toHaveLength(30);
+    expect((await textUsageThisMonth(user.id)).used).toBe(31);
+    await deleteInvitation(invitation.id);
+    expect((await textUsageThisMonth(user.id)).used).toBe(31);
+  });
+
+  it('charges accepted and ambiguous submissions but not definitive rejections', async () => {
+    const user = await makeUser('letter');
+    const invitation = await seedOwned(user, 3);
+    await makeTextable(invitation, 3);
+    vi.mocked(currentUser).mockResolvedValue(user);
+    const provider = stubTwilio(true);
+    provider.mockResolvedValueOnce(Response.json({ sid: 'SMaccepted' }))
+      .mockResolvedValueOnce(new Response(null, { status: 400 }))
+      .mockRejectedValueOnce(new Error('lost connection'));
+
+    const response = await blast(invitation.id);
+
+    expect(await response.json()).toMatchObject({ queued: 1, failed: 1, unknown: 1 });
+    expect((await textUsageThisMonth(user.id)).used).toBe(2);
+    const { rows } = await getPool().query(
+      'select outcome, provider, provider_id from sms_dispatch_slots where owner_id = $1 order by slot',
+      [user.id],
+    );
+    expect(rows).toEqual([
+      { outcome: 'accepted', provider: 'twilio', provider_id: 'SMaccepted' },
+      { outcome: 'rejected', provider: 'twilio', provider_id: null },
+      { outcome: 'unknown', provider: 'twilio', provider_id: null },
+    ]);
+  });
 
   it('refuses a text blast on a Note invitation and stores nothing', async () => {
     const user = await makeUser('note');
@@ -549,32 +636,23 @@ describe('the text allowance', () => {
     const passed = [first, second].filter((claim) => claim.ok);
     expect(passed).toHaveLength(1);
     // The winner's claim counts against the month while it is live.
-    expect(await textsSentThisMonth(user.id)).toBe(60);
+    expect((await textUsageThisMonth(user.id)).used).toBe(60);
 
-    await releaseTexts(passed[0].id as string);
-    // Releasing hands the allowance back; the recorded send takes over instead.
-    expect(await textsSentThisMonth(user.id)).toBe(0);
+    const id = passed[0].id as string;
+    await settleTextSlot(id, 1, { outcome: 'accepted', provider: 'twilio', providerId: 'SMreserved' });
+    expect((await textUsageThisMonth(user.id)).used).toBe(60);
+    await settleTextSlot(id, 2, { outcome: 'rejected', provider: 'twilio', reason: 'fixture' });
+    expect((await textUsageThisMonth(user.id)).used).toBe(59);
+    expect((await reserveTexts(user.id, 41, PLAN_TEXT_ALLOWANCE.letter)).ok).toBe(true);
   });
 
   it('refuses a send that would pass the month’s allowance', async () => {
     const user = await makeUser('letter');
     const invitation = await seedOwned(user, 2);
     await makeTextable(invitation);
-    // The whole allowance was already delivered this month.
-    await mutateInvitation(invitation.id, (current) => {
-      current.texts = [
-        {
-          id: 'text_spent',
-          body: 'An earlier message',
-          audience: 'all',
-          sentAt: new Date().toISOString(),
-          recipients: PLAN_TEXT_ALLOWANCE.letter,
-          delivered: PLAN_TEXT_ALLOWANCE.letter,
-          failed: 0,
-          status: 'sent',
-        },
-      ];
-    });
+    // The ledger already has the entire allowance committed or held.
+    expect((await reserveTexts(user.id, PLAN_TEXT_ALLOWANCE.letter, PLAN_TEXT_ALLOWANCE.letter)).ok).toBe(true);
+    const provider = stubTwilio(true);
     vi.mocked(currentUser).mockResolvedValue(user);
 
     const response = await sendTexts(
@@ -591,7 +669,66 @@ describe('the text allowance', () => {
     expect(refusal.reason).toBe('allowance');
     expect(refusal.remaining).toBe(0);
     expect(refusal.limit).toBe(PLAN_TEXT_ALLOWANCE.letter);
-    expect((await getInvitation(invitation.id))?.texts).toHaveLength(1);
+    expect(provider).not.toHaveBeenCalled();
+    expect((await getInvitation(invitation.id))?.texts ?? []).toHaveLength(0);
+  });
+
+  it('does not schedule text reminders for a paid account while SMS is disabled', async () => {
+    const user = await makeUser('letter');
+    const invitation = await seedOwned(user, 2);
+    vi.mocked(currentUser).mockResolvedValue(user);
+    const provider = stubTwilio(false);
+
+    const response = await addReminder(
+      jsonRequest(reminderPath(invitation.id), {
+        sendAt: new Date(Date.now() + 60_000).toISOString(), channel: 'text',
+      }),
+      { params: Promise.resolve({ id: invitation.id }) },
+    );
+
+    expect(response.status).toBe(503);
+    expect((await getInvitation(invitation.id))?.reminders ?? []).toHaveLength(0);
+    expect(provider).not.toHaveBeenCalled();
+  });
+
+  it('charges a due text reminder to the same ledger as blasts', async () => {
+    const user = await makeUser('letter');
+    const invitation = await seedOwned(user, 2);
+    await makeTextable(invitation);
+    vi.mocked(currentUser).mockResolvedValue(user);
+    const provider = stubTwilio(true);
+    expect((await reserveTexts(user.id, 98, PLAN_TEXT_ALLOWANCE.letter)).ok).toBe(true);
+
+    const response = await addReminder(
+      jsonRequest(reminderPath(invitation.id), { sendNow: true, channel: 'text', audience: 'all' }),
+      { params: Promise.resolve({ id: invitation.id }) },
+    );
+    expect(response.status).toBe(200);
+    expect((await response.json()).reminders[0]).toMatchObject({ status: 'queued', queued: 2 });
+    expect(provider).toHaveBeenCalledTimes(2);
+    expect((await blast(invitation.id)).status).toBe(429);
+    expect((await textUsageThisMonth(user.id)).used).toBe(100);
+  });
+
+  it('does not automatically replay a stale SMS reminder claim', async () => {
+    const user = await makeUser('letter');
+    const invitation = await seedOwned(user, 2);
+    await makeTextable(invitation);
+    vi.mocked(currentUser).mockResolvedValue(user);
+    const provider = stubTwilio(true);
+    const old = new Date(Date.now() - 4 * 60 * 60_000).toISOString();
+    await mutateInvitation(invitation.id, (current) => {
+      current.reminders = [{
+        id: 'stale_text', channel: 'text', audience: 'all', status: 'scheduled',
+        createdAt: old, sendAt: old, claimedAt: old, sendingId: 'abandoned-claim',
+      }];
+    });
+
+    await sendDueReminders(new Request(`http://localhost${reminderPath(invitation.id)}`, { method: 'PUT' }),
+      { params: Promise.resolve({ id: invitation.id }) });
+
+    expect((await getInvitation(invitation.id))?.reminders?.[0]).toMatchObject({ status: 'unknown' });
+    expect(provider).not.toHaveBeenCalled();
   });
 
   it('refuses to schedule a text reminder on Note', async () => {
@@ -692,5 +829,69 @@ describe('the seating plan gate', () => {
     const saved = await getInvitation(invitation.id);
     expect(saved?.seating?.finalized).toBe(true);
     expect(saved?.seating?.tables[0]?.name).toBe('Top table');
+  });
+});
+
+describe('workspace guest management', () => {
+  it('edits, removes, and restores the saved row with the same personal link', async () => {
+    const owner = await makeUser('note');
+    const cohost = await makeUser('note');
+    const invitation = await seedOwned(owner, 1);
+    await grantCoHost(invitation.id, owner, cohost);
+    const { id } = invitation;
+    const ctx = { params: Promise.resolve({ id }) };
+    const path = `/api/invitations/${id}/guests`;
+    const guestId = invitation.guests[0].id;
+    const patch = () => new Request(`http://localhost${path}`, {
+      method: 'PATCH', body: JSON.stringify({ guestId, patch: { name: 'Edited guest', household: 'Edited household' } }),
+    });
+    vi.mocked(currentUser).mockResolvedValue(null);
+    expect((await editGuest(patch(), ctx)).status).toBe(404);
+    vi.mocked(currentUser).mockResolvedValue(cohost);
+    expect((await editGuest(patch(), ctx)).status).toBe(200);
+    const removed = await removeGuest(new Request(`http://localhost${path}?guestId=${guestId}`), ctx);
+    expect(removed.status).toBe(200);
+    const result = await removed.json();
+    expect(result.removed).toMatchObject({ id: guestId, name: 'Edited guest', household: 'Edited household' });
+    expect((await getInvitation(id))?.guests).toEqual([]);
+    const restored = await addGuest(jsonRequest(path, { restore: result.removed }), ctx);
+    expect(restored.status).toBe(200);
+    expect((await getInvitation(id))?.guests[0]).toMatchObject({
+      id: guestId, name: 'Edited guest', household: 'Edited household',
+    });
+  });
+
+  it('refuses host status changes and undo that would exceed event capacity', async () => {
+    const owner = await makeUser('note');
+    const { id } = await seedOwned(owner, 2);
+    vi.mocked(currentUser).mockResolvedValue(owner);
+    await mutateInvitation(id, (current) => {
+      current.settings.capacity = 1;
+      current.guests[0].status = 'yes';
+    });
+    const ctx = { params: Promise.resolve({ id }) };
+    const path = `/api/invitations/${id}/guests`;
+    const patch = new Request(`http://localhost${path}`, {
+      method: 'PATCH', body: JSON.stringify({ guestId: 'guest_2', patch: { status: 'yes' } }),
+    });
+    expect((await editGuest(patch, ctx)).status).toBe(409);
+    const removed = await removeGuest(new Request(`http://localhost${path}?guestId=guest_1`), ctx);
+    const { removed: row } = await removed.json();
+    await mutateInvitation(id, (current) => { current.guests[0].status = 'yes'; });
+    expect((await addGuest(jsonRequest(path, { restore: row }), ctx)).status).toBe(409);
+    expect((await getInvitation(id))?.guests.map(({ id, status }) => [id, status])).toEqual([['guest_2', 'yes']]);
+  });
+
+  it('refuses undo after someone fills the plan slot freed by removal', async () => {
+    const owner = await makeUser('note');
+    const { id, guests } = await seedOwned(owner, NOTE_GUEST_LIMIT);
+    vi.mocked(currentUser).mockResolvedValue(owner);
+    const ctx = { params: Promise.resolve({ id }) };
+    const path = `/api/invitations/${id}/guests`;
+    const [first] = guests;
+    expect((await removeGuest(new Request(`http://localhost${path}?guestId=${first.id}`), ctx)).status).toBe(200);
+    expect((await addGuest(jsonRequest(path, { name: 'New guest' }), ctx)).status).toBe(200);
+    expect((await addGuest(jsonRequest(path, { restore: first }), ctx)).status).toBe(403);
+    expect((await getInvitation(id))?.guests).toHaveLength(NOTE_GUEST_LIMIT);
   });
 });

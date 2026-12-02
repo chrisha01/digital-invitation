@@ -1,0 +1,14 @@
+[
+  "0001_invitations.sql",
+  "0002_users.sql",
+  "0003_job_runs.sql",
+  "0004_plans.sql",
+  "0005_purchases.sql",
+  "0006_purchases_external_id.sql",
+  "0006_text_reservations.sql",
+  "0007_checkout_intents.sql",
+  "0008_sms_accounting.sql",
+  "0009_verified_co_hosts.sql",
+  "0010_admin_access.sql",
+  "0011_admin_audit.sql"
+]

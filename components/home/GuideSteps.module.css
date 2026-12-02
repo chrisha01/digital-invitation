@@ -33,6 +33,7 @@
   --tour-ink: #2e271f;
   --tour-paper: #f3ebdd;
   position: relative;
+  scroll-margin-block-start: 16px;
   min-width: 0;
   background: #fffcf7;
   border: 1px solid var(--line-strong);
@@ -62,7 +63,7 @@
   margin-bottom: 10px;
 }
 
-.picker button, .swatches button, .follow {
+.picker button, .swatches button {
   cursor: pointer;
   min-height: 44px;
   padding: 5px 4px;
@@ -79,8 +80,6 @@
 .picker button[aria-pressed='true'] { background: var(--tour-ink); color: #fff9ed; }
 .swatches button[aria-pressed='true'] { border-color: #9b7a4f; background: #fffaf2; }
 .preview :is(button, a):focus-visible { outline: 2px solid #725022; outline-offset: 2px; }
-
-.follow { display: none; }
 
 .stage {
   min-width: 0;
@@ -207,7 +206,4 @@
   }
   .chapters[data-scroll-reveal='true'] .chapter:focus-within .chapterContent > * { transition: none; }
   .chapter h3 { font-size: clamp(1.65rem, 3vw, 2.5rem); }
-  .follow { display: inline-block; min-height: 32px; padding-inline: 8px; font-size: .78rem; }
-  .follow[aria-pressed='true'] { background: #f3ebdd; }
-  .follow:hover { text-decoration: underline; text-underline-offset: .2em; }
 }

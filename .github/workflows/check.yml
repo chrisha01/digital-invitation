@@ -2,7 +2,7 @@ name: Check
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'staging/**']
   pull_request:
 
 permissions:
@@ -45,7 +45,7 @@ jobs:
           --health-timeout 5s
           --health-retries 10
     env:
-      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/gatherly_test
+      DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/gatherly_test
     steps:
       - uses: actions/checkout@v4
 

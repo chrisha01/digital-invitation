@@ -1,12 +1,12 @@
 'use client';
 
 import { useState } from 'react';
-import type { GuestFacingInvitation } from '@/lib/guest-view';
+import type { GuestFacingInvitation, SavedReplyGuest } from '@/lib/guest-view';
 import type { Guest } from '@/lib/types';
 
 type Props = {
   inv: GuestFacingInvitation;
-  guest: Guest | null;
+  guest: SavedReplyGuest | null;
   /** Signature from this guest's personal link, when they arrived on one. */
   guestToken?: string | null;
   /** The name on the envelope, for an unsigned link that knows no more. */
@@ -31,10 +31,11 @@ export default function RsvpForm({
   const [attending, setAttending] = useState<'yes' | 'no' | 'maybe'>(
     guest && guest.status !== 'invited' ? guest.status : 'yes',
   );
-  const [plusOnes, setPlusOnes] = useState(guest?.plusOnes ?? 0);
-  // The server already picked out this guest's plus-ones; the guest list itself
-  // is not in the page.
-  const [companions, setCompanions] = useState<string[]>(() => (guest ? inv.companions : []));
+  // Prefer the latest saved projection when reopening in the same visit.
+  const savedCompanions = guest ? guest.replyCompanions ?? inv.companions : [];
+  const savedPlusOnes = Math.max(savedCompanions.length, guest?.plusOnes ?? 0);
+  const [plusOnes, setPlusOnes] = useState(savedPlusOnes);
+  const [companions, setCompanions] = useState<string[]>(savedCompanions);
   const [adults, setAdults] = useState(Math.max(1, guest?.adults ?? 1));
   const [children, setChildren] = useState(guest?.children ?? 0);
   const [answers, setAnswers] = useState<Record<string, string>>(guest?.answers ?? {});
@@ -56,10 +57,19 @@ export default function RsvpForm({
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    if (busy) return;
     if (!name.trim()) {
       setError('Please tell us your name.');
       return;
     }
+    // Omitting party fields keeps the signed, attending party intact, even
+    // if the host changed the RSVP settings since the original reply.
+    const names = Array.from({ length: plusOnes }, (_, index) => companions[index] ?? '');
+    const partyChanged = inv.settings.headcount
+      ? adults !== Math.max(1, guest?.adults ?? 1) || children !== (guest?.children ?? 0)
+      : inv.settings.allowPlusOnes && (plusOnes !== savedPlusOnes ||
+        names.some((name, index) => name !== (savedCompanions[index] ?? '')));
+    const preserveParty = Boolean(guestToken && guest?.status === 'yes' && attending === 'yes' && !partyChanged);
     setBusy(true);
     setError(null);
     try {
@@ -75,10 +85,12 @@ export default function RsvpForm({
           phone: phone.trim(),
           smsConsent: phone.trim() ? smsConsent : false,
           attending,
-          plusOnes: inv.settings.allowPlusOnes ? plusOnes : 0,
-          adults: inv.settings.headcount ? Math.max(1, adults) : Math.max(1, attending === 'yes' ? 1 : 0),
-          children: inv.settings.headcount ? children : 0,
-          companions: Array.from({ length: plusOnes }, (_, index) => companions[index] ?? ''),
+          ...(preserveParty ? {} : {
+            plusOnes: inv.settings.allowPlusOnes ? plusOnes : 0,
+            adults: inv.settings.headcount ? Math.max(1, adults) : 1,
+            children: inv.settings.headcount ? children : 0,
+            companions: names,
+          }),
           answers,
           message,
           guestId: guest?.id,
@@ -89,7 +101,8 @@ export default function RsvpForm({
       if (!res.ok) {
         setError(data?.error ?? 'That did not save. Please try again.');
       } else {
-        onSaved(data.guest as Guest, (data.guestToken as string | null) ?? null);
+        const saved: SavedReplyGuest = { ...data.guest, replyCompanions: data.replyCompanions };
+        onSaved(saved, (data.guestToken as string | null) ?? null);
       }
     } catch {
       setError('Network problem — please try again.');
@@ -110,11 +123,12 @@ export default function RsvpForm({
 
       <div className="field">
         <span className="field-label">Reply</span>
-        <div className="seg seg-wrap">
+        <div className="seg seg-wrap" role="group" aria-label="Reply">
           {(['yes', 'no', 'maybe'] as const).map((option) => (
             <button
               type="button"
               key={option}
+              aria-pressed={attending === option}
               className={attending === option ? 'is-on' : ''}
               onClick={() => setAttending(option)}
             >
@@ -128,6 +142,9 @@ export default function RsvpForm({
         <label className="field">
           <span className="field-label">Bringing anyone?</span>
           <select className="input" value={plusOnes} onChange={(e) => setPlusOnes(Number(e.target.value))}>
+            {plusOnes > inv.settings.maxPlusOnes ? (
+              <option value={plusOnes}>{plusOnes} guests (saved)</option>
+            ) : null}
             {Array.from({ length: inv.settings.maxPlusOnes + 1 }, (_, i) => (
               <option key={i} value={i}>
                 {i === 0 ? 'Just me' : `${i} guest${i > 1 ? 's' : ''}`}
@@ -304,7 +321,7 @@ export default function RsvpForm({
         </p>
       ) : null}
 
-      <button className="btn btn-primary btn-wide">Send reply</button>
+      <button className="btn btn-primary btn-wide" disabled={busy}>Send reply</button>
     </form>
   );
 }
