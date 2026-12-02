@@ -162,6 +162,15 @@ function upsertValues(inv: Invitation) {
   ];
 }
 
+/** Read just enough to choose the homepage's primary action. */
+export async function hasManageableInvitation(accountId: string): Promise<boolean> {
+  const { rows: [row] } = await getPool().query<{ found: boolean }>(`
+    select exists (select 1 from invitations where owner_id = $1)
+        or exists (select 1 from invitations where owner_id is not null and co_host_grants @> $2::jsonb) as found`,
+    [accountId, JSON.stringify([{ accountId }])]);
+  return row.found;
+}
+
 export async function listInvitations(ownerId?: string): Promise<InvitationSummary[]> {
   const pool = getPool();
   const sql = `select ${SUMMARY_COLUMNS} from invitations ${SUMMARY_GUESTS}`;

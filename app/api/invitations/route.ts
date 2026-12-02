@@ -1,5 +1,5 @@
-import { NextResponse } from 'next/server';
-import { currentUser } from '@/lib/auth';
+import { NextResponse, type NextRequest } from 'next/server';
+import { currentUser, readSession, SESSION_COOKIE } from '@/lib/auth';
 import { buildInvitation } from '@/lib/defaults';
 import { DESIGNS } from '@/lib/designs';
 import {
@@ -21,8 +21,8 @@ export async function GET() {
   return NextResponse.json({ invitations: await cachedMyInvitations(user.id) });
 }
 
-export async function POST(request: Request) {
-  const user = await currentUser();
+export async function POST(request: NextRequest) {
+  const user = await readSession(request.cookies.get(SESSION_COOKIE)?.value);
   if (!user) return NextResponse.json({ error: 'Sign in first.' }, { status: 401 });
 
   const plan = planKey(user.plan);

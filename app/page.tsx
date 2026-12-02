@@ -10,6 +10,7 @@ import HeroMail from '@/components/home/HeroMail';
 import SignOutButton from '@/components/SignOutButton';
 import StartInvitation from '@/components/app/StartInvitation';
 import { currentUser } from '@/lib/auth';
+import { hasManageableInvitation } from '@/lib/store';
 import DesignFonts from '@/components/DesignFonts';
 import EnvelopeCard from '@/components/EnvelopeCard';
 import GuideSteps from '@/components/home/GuideSteps';
@@ -99,7 +100,7 @@ const EXTRAS: { title: string; body: string }[] = [
 ];
 
 /**
- * The create button in the hero and the free band.
+ * The create button for a first draft in the hero.
  *
  * Signed in, the card is made on the spot and opens in the editor. Signed out
  * there is nobody to own it yet, so the create page starts it after sign-in,
@@ -135,6 +136,8 @@ export default async function HomePage({
 }) {
   const { category, page: pageParam } = await searchParams;
   const user = await currentUser();
+  // If the check is unavailable, open the workspace rather than starting a draft.
+  const showWorkspace = user ? await hasManageableInvitation(user.id).catch(() => true) : false;
   // Use the real invitation and envelope, without the invitation’s optional particles.
   const hero = buildInvitation('gilded-arch');
   const heroCard = { ...hero, card: { ...hero.card, drift: null } };
@@ -223,9 +226,11 @@ export default async function HomePage({
               Send a personalized invitation by link and see who’s coming in one guest list.
             </p>
             <div className="hero-actions">
-              <CreateCta signedIn={Boolean(user)} className="btn btn-primary btn-large">
-                Create an invitation
-              </CreateCta>
+              {showWorkspace ? (
+                <Link href="/app" className="btn btn-primary btn-large">Your invitations</Link>
+              ) : (
+                <CreateCta signedIn={Boolean(user)} className="btn btn-primary btn-large">Create an invitation</CreateCta>
+              )}
             </div>
           </div>
           <p className="hero-trust">
@@ -482,7 +487,9 @@ export default async function HomePage({
                   ))}
                 </ul>
                 {plan.key === 'note' ? (
-                  <Link className="btn btn-primary btn-small" href="/create">{plan.cta}</Link>
+                  showWorkspace
+                    ? <Link className="btn btn-primary btn-small" href="/app">Your invitations</Link>
+                    : <Link className="btn btn-primary btn-small" href="/create">{plan.cta}</Link>
                 ) : user && planRank(user.plan) >= planRank(plan.key) ? (
                   <p className="price-unavailable muted small">
                     {planKey(user.plan) === plan.key ? 'Current plan' : 'Your plan already includes these features.'}
@@ -527,7 +534,7 @@ export default async function HomePage({
         </nav>
         <nav className="footer-col" aria-label="Get started">
           <h3>Get started</h3>
-          <Link href="/create">Create an invitation</Link>
+          {!showWorkspace && <Link href="/create">Create an invitation</Link>}
           {user ? <Link href="/app">Your invitations</Link> : <Link href="/sample">Sample invitation</Link>}
           {user ? <SignOutButton /> : <Link href="/signin">Sign in</Link>}
         </nav>

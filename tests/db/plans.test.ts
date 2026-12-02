@@ -1,3 +1,4 @@
+import { NextRequest } from 'next/server';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // Next's data cache only exists inside a request; the store clears it after a
@@ -13,6 +14,7 @@ vi.mock('@/lib/auth', async (importOriginal) => {
   return {
     ...actual,
     currentUser: vi.fn(),
+    readSession: vi.fn(() => currentUser()),
     sessionSecret: async () => 'plan-test-session-secret',
   };
 });
@@ -47,6 +49,7 @@ import {
   settleTextSlot,
   reserveTexts,
   textUsageThisMonth,
+  hasManageableInvitation,
 } from '@/lib/store';
 import type { Guest, Invitation } from '@/lib/types';
 
@@ -109,8 +112,8 @@ async function owned(user: SessionUser): Promise<number> {
   return rows[0].total;
 }
 
-function createRequest(body: Record<string, unknown> = {}): Request {
-  return new Request('http://localhost/api/invitations', {
+function createRequest(body: Record<string, unknown> = {}): NextRequest {
+  return new NextRequest('http://localhost/api/invitations', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(body),
@@ -171,6 +174,7 @@ describe('the invitation cap', () => {
     expect(await attempt(user)).not.toBeNull();
     expect(await attempt(user)).toBeNull();
     expect(await owned(user)).toBe(1);
+    expect(await hasManageableInvitation(user.id)).toBe(true);
   });
 
   it('frees a slot when an invitation is deleted', async () => {
@@ -229,6 +233,7 @@ describe('the create route', () => {
     const user = await makeUser('note');
     vi.mocked(currentUser).mockResolvedValue(user);
 
+    expect(await hasManageableInvitation(user.id)).toBe(false);
     const first = await POST(createRequest());
     expect(first.status).toBe(201);
     // One request, one row: the cap check and the insert are the same call.

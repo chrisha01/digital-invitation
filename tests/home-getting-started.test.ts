@@ -2,11 +2,14 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import HomePage from '@/app/page';
 import { currentUser } from '@/lib/auth';
+import { hasManageableInvitation } from '@/lib/store';
 import { cachedMyInvitations } from '@/lib/my-invitations';
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({}) }));
 vi.mock('@/lib/auth', () => ({ currentUser: vi.fn(async () => null) }));
 vi.mock('@/lib/my-invitations', () => ({ cachedMyInvitations: vi.fn(async () => []) }));
+
+vi.mock('@/lib/store', () => ({ hasManageableInvitation: vi.fn(async () => false) }));
 
 const renderHome = async () => renderToStaticMarkup(await HomePage({ searchParams: Promise.resolve({}) }));
 
@@ -77,6 +80,18 @@ describe('getting started from the homepage', () => {
     expect(html).not.toContain('Your events');
     expect(html).not.toContain('Shared with you');
     expect(html).toMatch(/<button[^>]*btn-primary[^>]*>Create an invitation<\/button>/);
+  });
+
+  it.each(['existing', 'unavailable'])('opens the workspace instead of starting a draft when invitations are %s', async (status) => {
+    vi.mocked(currentUser).mockResolvedValueOnce({ id: 'host', name: 'Host', email: 'host@example.invalid',
+      plan: 'suite', createdAt: '2026-01-01T00:00:00.000Z', sessionVersion: '1' });
+    if (status === 'existing') vi.mocked(hasManageableInvitation).mockResolvedValueOnce(true);
+    else vi.mocked(hasManageableInvitation).mockRejectedValueOnce(new Error('offline'));
+    const html = await renderHome();
+    const hero = html.match(/<section class="hero">[^]*?<\/section>/)?.[0] ?? '';
+    expect(hasManageableInvitation).toHaveBeenCalledWith('host');
+    expect(hero).toMatch(/<a[^>]*btn-primary[^>]*href="\/app">Your invitations<\/a>/);
+    expect(html).not.toContain('>Create an invitation<');
   });
 
   it('explains that Gatherly works in a browser without a download', async () => {
