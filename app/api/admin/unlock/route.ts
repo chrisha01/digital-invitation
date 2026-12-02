@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { ADMIN_COOKIE, adminCookieOptions, unlockAdmin } from '@/lib/admin-access';
+import { ADMIN_COOKIE, adminCookieOptions, unlockAdmin, type AdminUnlockStage } from '@/lib/admin-access';
 import { authEmailOrigin } from '@/lib/auth-origin';
 
 export const dynamic = 'force-dynamic';
@@ -52,8 +52,10 @@ export async function POST(request: Request) {
 
   const code = await readCode(request);
   if (!code) return reply(400);
+  let stage: AdminUnlockStage = 'operator-check';
   try {
-    const result = await unlockAdmin(code);
+    const result = await unlockAdmin(code, (nextStage) => { stage = nextStage; });
+    stage = 'response';
     switch (result.status) {
       case 'unlocked': {
         const response = NextResponse.redirect(new URL('/admin', origin), { status: 303, headers: noStore });
@@ -67,7 +69,11 @@ export async function POST(request: Request) {
       case 'invalid': return reply(400);
       case 'locked': return reply(429, result.retryAfter);
     }
-  } catch {
+  } catch (error) {
+    // Do not log the exception itself: driver details may contain customer or credential data.
+    const code = (error as { code?: unknown } | null)?.code;
+    const sqlState = typeof code === 'string' && code.length === 5 && /^[0-9FHPX][0-9A-Z]{4}$/.test(code) ? code : null;
+    console.error('admin unlock failed', { stage, sqlState });
     return reply(503);
   }
 }

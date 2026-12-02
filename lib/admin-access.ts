@@ -78,47 +78,64 @@ export async function adminAccess(): Promise<AdminAccess> {
 type UnlockResult = { status: 'disabled' | 'signed-out' | 'forbidden' | 'invalid' | 'rejected' } |
   { status: 'locked'; retryAfter: number } | { status: 'unlocked'; token: string };
 
-export async function unlockAdmin(code: string): Promise<UnlockResult> {
+export type AdminUnlockStage = 'operator-check' | 'db-connect' | 'transaction-begin' |
+  'account-lock' | 'state-init' | 'state-lock' | 'db-clock' | 'code-check' |
+  'attempt-write' | 'grant-write' | 'transaction-commit' | 'transaction-rollback' | 'response';
+
+export async function unlockAdmin(code: string, onStage?: (stage: AdminUnlockStage) => void): Promise<UnlockResult> {
   if (!isAdminTotpCode(code)) return { status: 'invalid' };
+  onStage?.('operator-check');
   const operator = await currentOperator();
   if (operator.status !== 'eligible') return { status: operator.status };
   const { user, session, secret } = operator;
+  onStage?.('db-connect');
   const client = await getPool().connect();
   let discard = false;
   try {
+    onStage?.('transaction-begin');
     await client.query('begin');
     // Hold the account version stable until the grant is committed. A concurrent
     // password reset either retires the session first, or invalidates this grant.
+    onStage?.('account-lock');
     const current = await client.query(
       `select 1 from users where id = $1 and date_trunc('milliseconds', password_changed_at) = $2::timestamptz for share`,
       [user.id, user.sessionVersion],
     );
     if (!current.rowCount) {
+      onStage?.('transaction-rollback');
       await client.query('rollback');
       return { status: 'signed-out' };
     }
+    onStage?.('state-init');
     await client.query('insert into admin_access_state (user_id) values ($1) on conflict do nothing', [user.id]);
+    onStage?.('state-lock');
     const { rows: [state] } = await client.query<{
       attempt_window_at: Date | null; failed_attempts: number; last_totp_step: string | null;
     }>(`select attempt_window_at, failed_attempts, last_totp_step from admin_access_state where user_id = $1 for update`, [user.id]);
+    onStage?.('db-clock');
     const { rows: [{ now }] } = await client.query<{ now: Date }>('select clock_timestamp() as now');
+    onStage?.('code-check');
     const remaining = Math.ceil(((state.attempt_window_at?.getTime() ?? 0) - now.getTime()) / 1000 + ATTEMPT_SECONDS);
     const failures = remaining > 0 ? state.failed_attempts : 0;
     if (failures >= MAX_FAILURES) {
+      onStage?.('transaction-commit');
       await client.query('commit');
       return { status: 'locked', retryAfter: remaining };
     }
 
     const step = matchingTotpStep(secret, code, Math.floor(now.getTime() / (1000 * TOTP_STEP_SECONDS)));
     if (step === null || (state.last_totp_step !== null && step <= Number(state.last_totp_step))) {
+      onStage?.('attempt-write');
       await client.query(
         'update admin_access_state set attempt_window_at = $2, failed_attempts = $3 where user_id = $1',
         [user.id, remaining > 0 ? state.attempt_window_at : now, failures + 1],
       );
+      onStage?.('transaction-commit');
       await client.query('commit');
       return { status: 'rejected' };
     }
 
+    onStage?.('grant-write');
     const token = randomBytes(32).toString('base64url');
     const digest = grantDigest(session, token);
     await client.query(
@@ -126,6 +143,7 @@ export async function unlockAdmin(code: string): Promise<UnlockResult> {
         grant_expires_at = $5, attempt_window_at = null, failed_attempts = 0 where user_id = $1`,
       [user.id, step, digest, secretTag(secret, digest), new Date(now.getTime() + GRANT_SECONDS * 1000)],
     );
+    onStage?.('transaction-commit');
     await client.query('commit');
     return { status: 'unlocked', token };
   } catch (error) {
