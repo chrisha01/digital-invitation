@@ -6,6 +6,18 @@ export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 const MAX_BODY_BYTES = 64;
 const noStore = { 'cache-control': 'no-store' };
+const connectionErrorCodes = new Set(['ECONNRESET', 'ECONNREFUSED', 'EPIPE', 'ETIMEDOUT', 'EAI_AGAIN', 'ENOTFOUND']);
+
+function unlockErrorKind(stage: AdminUnlockStage, error: unknown, code: unknown) {
+  // Match a fixed framework diagnostic, but never print its message or stack.
+  if (stage === 'operator-cookies' && error instanceof Error &&
+    error.message.includes('called outside a request scope')) return 'request-context';
+  if (typeof code === 'string' && connectionErrorCodes.has(code)) return 'db-connection';
+  if (stage === 'operator-session' && (code === 'ERR_INVALID_ARG_TYPE' || code === 'ERR_CRYPTO_INVALID_KEY_OBJECT_TYPE')) {
+    return 'session-signing';
+  }
+  return null;
+}
 
 function reply(status: number, retryAfter?: number) {
   const headers = new Headers(noStore);
@@ -73,7 +85,8 @@ export async function POST(request: Request) {
     // Do not log the exception itself: driver details may contain customer or credential data.
     const code = (error as { code?: unknown } | null)?.code;
     const sqlState = typeof code === 'string' && code.length === 5 && /^[0-9FHPX][0-9A-Z]{4}$/.test(code) ? code : null;
-    console.error('admin unlock failed', { stage, sqlState });
+    const kind = unlockErrorKind(stage, error, code);
+    console.error('admin unlock failed', { stage, sqlState, ...(kind && { kind }) });
     return reply(503);
   }
 }

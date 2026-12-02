@@ -28,16 +28,19 @@ export type AdminAccess = { status: 'disabled' | 'signed-out' | 'forbidden' | 'm
 type Operator = { status: 'eligible'; user: SessionUser; session: string; secret: Buffer; token?: string } |
   { status: 'disabled' | 'signed-out' | 'forbidden' };
 
-async function currentOperator(): Promise<Operator> {
+async function currentOperator(onStage?: (stage: AdminUnlockStage) => void): Promise<Operator> {
   const operators = parseAdminTotpSecrets(process.env.ADMIN_TOTP_SECRETS);
   if (!operators || !authEmailOrigin()) return { status: 'disabled' };
+  onStage?.('operator-cookies');
   const jar = await cookies();
   const session = jar.get(SESSION_COOKIE)?.value;
   if (!session) return { status: 'signed-out' };
+  onStage?.('operator-session');
   const user = await readSession(session, { fresh: true });
   if (!user) return { status: 'signed-out' };
   const secret = operators.get(user.id);
   if (!secret) return { status: 'forbidden' };
+  onStage?.('operator-cookies');
   return { status: 'eligible', user, session, secret, token: jar.get(ADMIN_COOKIE)?.value };
 }
 
@@ -78,14 +81,14 @@ export async function adminAccess(): Promise<AdminAccess> {
 type UnlockResult = { status: 'disabled' | 'signed-out' | 'forbidden' | 'invalid' | 'rejected' } |
   { status: 'locked'; retryAfter: number } | { status: 'unlocked'; token: string };
 
-export type AdminUnlockStage = 'operator-check' | 'db-connect' | 'transaction-begin' |
+export type AdminUnlockStage = 'operator-check' | 'operator-cookies' | 'operator-session' | 'db-connect' | 'transaction-begin' |
   'account-lock' | 'state-init' | 'state-lock' | 'db-clock' | 'code-check' |
   'attempt-write' | 'grant-write' | 'transaction-commit' | 'transaction-rollback' | 'response';
 
 export async function unlockAdmin(code: string, onStage?: (stage: AdminUnlockStage) => void): Promise<UnlockResult> {
   if (!isAdminTotpCode(code)) return { status: 'invalid' };
   onStage?.('operator-check');
-  const operator = await currentOperator();
+  const operator = await currentOperator(onStage);
   if (operator.status !== 'eligible') return { status: operator.status };
   const { user, session, secret } = operator;
   onStage?.('db-connect');
