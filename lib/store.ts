@@ -1,5 +1,4 @@
 import { randomUUID } from 'node:crypto';
-import { revalidateTag } from 'next/cache';
 import type { Pool, PoolClient } from 'pg';
 import type { CoHostGrant } from './co-host-grants';
 import { getPool } from './db';
@@ -25,17 +24,6 @@ function withCoHosts({ document, co_host_grants }: DocumentRow): Invitation {
     pendingCollaborators: grants.filter(({ accountId }) => !accountId).map(({ email }) => email),
     collaboratorAccountIds: grants.flatMap(({ accountId }) => accountId ? [accountId] : []),
   };
-}
-
-/** The tag that holds the cached dashboard lists; see lib/invitation-cache.ts. */
-export const INVITATION_LIST_TAG = 'invitations';
-
-/**
- * Drops the cached per-owner lists after a change, so the next dashboard view
- * re-reads them. Safe to call for every write: with nothing cached it is a no-op.
- */
-function forgetLists() {
-  revalidateTag(INVITATION_LIST_TAG);
 }
 
 /**
@@ -191,7 +179,6 @@ export async function getInvitation(id: string): Promise<Invitation | null> {
 
 export async function putInvitation(invitation: Invitation): Promise<Invitation> {
   await getPool().query(UPSERT, upsertValues(invitation));
-  forgetLists();
   return invitation;
 }
 
@@ -228,7 +215,6 @@ export async function putInvitationWithinCap(
 
     await client.query(UPSERT, upsertValues(invitation));
     await client.query('commit');
-    forgetLists();
     return true;
   } catch (error) {
     await client.query('rollback').catch(() => undefined);
@@ -240,7 +226,6 @@ export async function putInvitationWithinCap(
 
 export async function deleteInvitation(id: string): Promise<void> {
   await getPool().query('delete from invitations where id = $1', [id]);
-  forgetLists();
 }
 
 /**
@@ -272,7 +257,6 @@ export async function mutateInvitation(
     await client.query(UPSERT, values);
     await client.query('commit');
     // Only after the commit: a change that rolled back never happened.
-    forgetLists();
     return withCoHosts({ ...rows[0], document: existing });
   } catch (error) {
     await client.query('rollback').catch(() => undefined);
@@ -378,7 +362,6 @@ export async function claimOrphanInvitations(ownerId: string): Promise<number> {
       returning id`,
     [ownerId],
   );
-  if (rows.length) forgetLists();
   return rows.length;
 }
 

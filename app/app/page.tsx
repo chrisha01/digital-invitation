@@ -5,7 +5,7 @@ import Loading from '@/components/Loading';
 import DeleteInvitationButton from '@/components/DeleteInvitationButton';
 import RefreshDraftList from '@/components/app/RefreshDraftList';
 import { requireUser } from '@/lib/auth';
-import { cachedMyInvitations } from '@/lib/my-invitations';
+import { myInvitations } from '@/lib/my-invitations';
 import { formatWhen } from '@/lib/dates';
 
 export const dynamic = 'force-dynamic';
@@ -31,7 +31,7 @@ export default async function AppHomePage() {
 }
 
 async function InvitationList({ userId }: { userId: string }) {
-  const saved = await cachedMyInvitations(userId);
+  const saved = await myInvitations(userId);
   const now = Date.now();
   // Nearest first, then the archive newest-first.
   const invitations = [...saved].sort((a, b) => {

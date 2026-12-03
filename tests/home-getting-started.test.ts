@@ -3,11 +3,11 @@ import { describe, expect, it, vi } from 'vitest';
 import HomePage from '@/app/page';
 import { currentUser } from '@/lib/auth';
 import { hasManageableInvitation } from '@/lib/store';
-import { cachedMyInvitations } from '@/lib/my-invitations';
+import { myInvitations } from '@/lib/my-invitations';
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({}) }));
 vi.mock('@/lib/auth', () => ({ currentUser: vi.fn(async () => null) }));
-vi.mock('@/lib/my-invitations', () => ({ cachedMyInvitations: vi.fn(async () => []) }));
+vi.mock('@/lib/my-invitations', () => ({ myInvitations: vi.fn(async () => []) }));
 
 vi.mock('@/lib/store', () => ({ hasManageableInvitation: vi.fn(async () => false) }));
 
@@ -76,7 +76,7 @@ describe('getting started from the homepage', () => {
     expect(hero).toMatch(/class="env-name"[^>]*>Sample Host<\/span>/);
     expect(hero).not.toContain('Sample Guest');
     expect(html).toContain('href="/app">Your invitations');
-    expect(cachedMyInvitations).not.toHaveBeenCalled();
+    expect(myInvitations).not.toHaveBeenCalled();
     expect(html).not.toContain('Your events');
     expect(html).not.toContain('Shared with you');
     expect(html).toMatch(/<button[^>]*btn-primary[^>]*>Create an invitation<\/button>/);

@@ -6,7 +6,7 @@ import AppCreatePage from '@/app/app/create/page';
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({}) }));
 vi.mock('@/lib/auth', () => ({ requireUser: async () => ({ id: 'host', email: 'host@example.invalid' }) }));
-vi.mock('@/lib/my-invitations', () => ({ cachedMyInvitations: async () => [] }));
+vi.mock('@/lib/my-invitations', () => ({ myInvitations: async () => [] }));
 
 it('offers one first-invitation action that opens the design or blank-card choice', async () => {
   const page = await AppHomePage();

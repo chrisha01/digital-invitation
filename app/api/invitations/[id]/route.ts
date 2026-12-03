@@ -1,6 +1,6 @@
-import { NextResponse } from 'next/server';
+import { NextResponse, type NextRequest } from 'next/server';
 import { canManage, isOwner } from '@/lib/access';
-import { currentUser } from '@/lib/auth';
+import { currentUser, readSession, SESSION_COOKIE } from '@/lib/auth';
 import { DESIGNS } from '@/lib/designs';
 import { discardImages, imageUrls } from '@/lib/images';
 import { designAllowed, designsOnPlan, PLAN_LABELS } from '@/lib/plan-caps';
@@ -93,8 +93,11 @@ export async function PUT(request: Request, ctx: { params: Promise<{ id: string 
   return NextResponse.json({ invitation: updated });
 }
 
-export async function DELETE(_request: Request, ctx: { params: Promise<{ id: string }> }) {
-  const user = await currentUser();
+export async function DELETE(request: NextRequest, ctx: { params: Promise<{ id: string }> }) {
+  const user = await readSession(request.cookies.get(SESSION_COOKIE)?.value);
+  if (!user) {
+    return NextResponse.json({ error: 'Only the owner can delete this invitation.' }, { status: 403 });
+  }
   const { id } = await ctx.params;
   const existing = await getInvitation(id);
   if (!existing || !isOwner(existing, user)) {
@@ -109,7 +112,7 @@ export async function DELETE(_request: Request, ctx: { params: Promise<{ id: str
   } catch (error) {
     console.error('Error deleting invitation:', error instanceof Error ? error.stack : error);
     return NextResponse.json(
-      { error: 'Failed to delete invitation. Please try again.', detail: error instanceof Error ? error.message : String(error) },
+      { error: 'Failed to delete invitation. Please try again.' },
       { status: 500 }
     );
   }

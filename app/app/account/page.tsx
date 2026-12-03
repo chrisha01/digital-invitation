@@ -14,7 +14,7 @@ import {
   planKey,
   withinGuestLimit,
 } from '@/lib/plan-caps';
-import { cachedMyInvitations } from '@/lib/my-invitations';
+import { myInvitations } from '@/lib/my-invitations';
 
 export const dynamic = 'force-dynamic';
 
@@ -28,7 +28,7 @@ export default async function AppAccountPage({
   let user = await requireUser(paymentId ? `/app/account?paid=1&checkout_id=${paymentId}` : '/app/account');
   // The plan counts only what this account owns: co-hosting somebody else's
   // invitation does not spend a slot of your own.
-  const saved = (await cachedMyInvitations(user.id)).filter(
+  const saved = (await myInvitations(user.id)).filter(
     (invitation) => invitation.role === 'owner',
   );
 

@@ -9,7 +9,7 @@ import { requireUser } from '@/lib/auth';
 const user = { id: 'host', name: 'Host', email: 'host@example.invalid', plan: 'note' as const, createdAt: '', emailVerified: true, sessionVersion: '1' };
 vi.mock('@/lib/auth', () => ({ requireUser: vi.fn(), getUserById: vi.fn(), forgetUser: vi.fn() }));
 vi.mock('@/lib/checkout-return', () => ({ confirmCheckoutReturn: vi.fn() }));
-vi.mock('@/lib/my-invitations', () => ({ cachedMyInvitations: vi.fn(async () => []) }));
+vi.mock('@/lib/my-invitations', () => ({ myInvitations: vi.fn(async () => []) }));
 vi.mock('@/lib/billing', () => ({ checkoutConfigured: vi.fn(), polarConfig: () => null }));
 vi.mock('@/lib/polar-checkout', () => ({ accountCheckoutStatus: vi.fn() }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({}) }));

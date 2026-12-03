@@ -9,7 +9,7 @@ vi.mock('@/lib/auth', () => ({
   readSession: vi.fn(), SESSION_COOKIE: 'envelope_session',
 }));
 vi.mock('@/lib/store', () => ({ putInvitationWithinCap: vi.fn(async () => true) }));
-vi.mock('@/lib/my-invitations', () => ({ cachedMyInvitations: vi.fn() }));
+vi.mock('@/lib/my-invitations', () => ({ myInvitations: vi.fn() }));
 
 it('creates a draft for the verified request session without ambient cookies', async () => {
   vi.mocked(readSession).mockResolvedValue({ id: 'owner', name: 'Owner', email: 'owner@example.invalid',
