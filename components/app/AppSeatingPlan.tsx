@@ -940,101 +940,39 @@ export default function AppSeatingPlan({ initial }: { initial: Invitation }) {
             {copyOutcome && copyOutcome.outcome === 'copied' ? 'Seating plan copied' : ''}
           </span>
         </section>
-      </div>
-      </div>
-      </div>
+            </div>
+    </div>
+  </div>
 
-      <section className="m-panel">
-        <div className="m-panel-head">
-          <h2>Tables</h2>
-          <span className="m-table-load">{totalSeats} chairs</span>
-        </div>
-
-        <label className="field">
-          <span className="field-label">Venue item</span>
-          <select
-            className="m-select"
-            aria-label="Add a venue item"
-            value=""
-            onChange={(e) => {
-              const preset = VENUE_PRESETS.find((option) => option.label === e.target.value);
-              if (preset) addItem(preset);
-              e.currentTarget.value = '';
-            }}
-          >
-            <option value="">Add a venue item…</option>
-            {VENUE_PRESETS.map((preset) => (
-              <option key={preset.label} value={preset.label}>
-                {preset.label}
-              </option>
-            ))}
-          </select>
-        </label>
-
-        {plan.tables.length === 0 ? (
-          <p>No tables yet. Add a table, then send each party to it.</p>
-        ) : (
-          plan.tables.map((table) => {
-            const names = tableParties(table)
-              .map((id) => byId.get(id)?.name)
-              .filter(Boolean);
-            return (
-              <div
-                className={`m-table-card${selected?.kind === 'table' && selected.id === table.id ? ' is-selected' : ''}`}
-                key={table.id}
-              >
-                <div className="m-table-head">
-                  <strong>{table.name}</strong>
-                  <span className="m-table-load">
-                    {tableLoad(table)} / {table.seats}
-                  </span>
-                </div>
-                <p className="m-table-names">{names.length ? names.join(', ') : 'Every chair free'}</p>
-                <div className="m-table-tools">
-                  <button
-                    type="button"
-                    className="m-step"
-                    aria-label={`One fewer chair at ${table.name}`}
-                    disabled={table.seats <= 2}
-                    onClick={() => changeSeats(table.id, -1)}
-                  >
-                    −
-                  </button>
-                  <span className="m-table-seats">{table.seats} chairs</span>
-                  <button
-                    type="button"
-                    className="m-step"
-                    aria-label={`One more chair at ${table.name}`}
-                    disabled={table.seats >= 20}
-                    onClick={() => changeSeats(table.id, 1)}
-                  >
-                    +
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-ghost btn-small"
-                    onClick={() => editFromList(table.id)}
-                  >
-                    Edit
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-ghost btn-small"
-                    onClick={() => {
-                      setPlan((prev) => removeTable(prev, table.id));
-                      if (selected?.kind === 'table' && selected.id === table.id) setSelected(null);
-                    }}
-                  >
-                    Remove
-                  </button>
-                </div>
-              </div>
-            );
-          })
-        )}
-
-      </section>
-
+      {items.length > 0 ? (
+        <section className="m-panel">
+          <div className="m-panel-head">
+            <h2>Venue items</h2>
+          </div>
+
+          <label className="field">
+            <span className="field-label">Add a venue item</span>
+            <select
+              className="m-select"
+              aria-label="Add a venue item"
+              value=""
+              onChange={(e) => {
+                const preset = VENUE_PRESETS.find((option) => option.label === e.target.value);
+                if (preset) addItem(preset);
+                e.currentTarget.value = '';
+              }}
+            >
+              <option value="">Add a venue item…</option>
+              {VENUE_PRESETS.map((preset) => (
+                <option key={preset.label} value={preset.label}>
+                  {preset.label}
+                </option>
+              ))}
+            </select>
+          </label>
+        </section>
+      ) : null}
+
       <section className="m-panel">
         <h2>{plan.finalized ? 'Seating is final' : 'Seats hidden from guests'}</h2>
         <p>
