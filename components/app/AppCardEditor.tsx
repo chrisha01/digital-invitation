@@ -58,6 +58,9 @@ export default function AppCardEditor({
   const { inv, update, status, retry, leaving, afterSave } = useInvitationEditor(initial, 700);
   const [zoom, setZoom] = useState(false);
   const [section, setSection] = useState<Section | ''>('');
+  const [adjustingLayerId, setAdjustingLayerId] = useState<string | null>(null);
+  const [activeLayerId, setActiveLayerId] = useState<string | null>(null);
+  const [designFilter, setDesignFilter] = useState('');
   const invitationHref = `/app/i/${inv.id}`;
   const done = () => void afterSave(`${invitationHref}?guide=open`);
   const fullEditorHref = `/create?id=${encodeURIComponent(inv.id)}`;
@@ -93,6 +96,8 @@ export default function AppCardEditor({
   // to land (and the keyboard opening doesn't cancel the scroll).
   function jumpToLayer(layerId: string) {
     const input = layerInputs.current[layerId];
+    setActiveLayerId(layerId);
+    setAdjustingLayerId(layerId);
     setZoom(false);
     if (!input) return;
     input.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -200,7 +205,8 @@ export default function AppCardEditor({
       <header className="m-head">
         <p className="m-eyebrow">Card editor</p>
         <h1 className="m-title">Edit the card</h1>
-        <p className="m-sub">Replace the sample words and event details before sharing. Changes save as you type.</p>
+        <p className={`m-sub ${styles.desktopSub}`}>Replace the sample words and event details before sharing. Changes save as you type.</p>
+        <p className={`m-sub ${styles.mobileSub}`}>Changes save as you type. Preview the card any time.</p>
       </header>
 
       <div className={styles.workspace}>
@@ -211,7 +217,17 @@ export default function AppCardEditor({
             </div>
             <button
               type="button"
-              className="btn btn-ghost"
+              className={styles.miniPreview}
+              aria-label="Preview card"
+              aria-haspopup="dialog"
+              onClick={() => setZoom(true)}
+            >
+              <InvitationCard inv={inv} />
+              Preview
+            </button>
+            <button
+              type="button"
+              className={`btn btn-ghost ${styles.desktopPreview}`}
               aria-haspopup="dialog"
               onClick={() => setZoom(true)}
             >
@@ -243,6 +259,19 @@ export default function AppCardEditor({
               Go
             </button>
           </form>
+          <select
+            className={`${styles.jump} ${styles.mobileJump}`}
+            aria-label="Jump to editor section"
+            value={section}
+            onChange={(event) => {
+              const next = sections.find(([key]) => key === event.target.value)?.[0] ?? '';
+              setSection(next);
+              if (next) jumpTo(next);
+            }}
+          >
+            <option value="" disabled>Jump to a section…</option>
+            {sections.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+          </select>
           <div className={styles.preview}>
             <h2>Live card preview</h2>
             <InvitationCard inv={inv} />
@@ -284,10 +313,25 @@ export default function AppCardEditor({
 
           <section className="m-panel">
             <h2 tabIndex={-1} ref={(node) => { headings.current.words = node; }}>The words</h2>
-            <p>These lines appear on the card itself. Changing the names above doesn’t change them.</p>
+            <p className={styles.mobileHelper}>Edit a line here or tap it in the preview.</p>
+            <p className={styles.desktopHelper}>These lines appear on the card itself. Changing the names above doesn’t change them.</p>
             {inv.card.layers.map((layer) => (
-              <div className="m-layer-edit" key={layer.id}>
-                <label className="m-layer-name" htmlFor={`${fieldId}-${layer.id}`}>{layer.name}</label>
+              <div className={`m-layer-edit ${styles.layerEdit} ${activeLayerId === layer.id ? styles.activeLayer : ''}`} key={layer.id}>
+                <div className={styles.layerTitle}>
+                  <label className="m-layer-name" htmlFor={`${fieldId}-${layer.id}`}>{layer.name}</label>
+                  <button
+                    type="button"
+                    className={styles.adjustButton}
+                    aria-expanded={adjustingLayerId === layer.id}
+                    aria-controls={`${fieldId}-${layer.id}-tools`}
+                    onClick={() => {
+                      setActiveLayerId(layer.id);
+                      setAdjustingLayerId((current) => current === layer.id ? null : layer.id);
+                    }}
+                  >
+                    {adjustingLayerId === layer.id ? 'Done' : 'Adjust'}
+                  </button>
+                </div>
                 <input
                   className="input"
                   id={`${fieldId}-${layer.id}`}
@@ -295,6 +339,7 @@ export default function AppCardEditor({
                     layerInputs.current[layer.id] = el;
                   }}
                   value={layer.text}
+                  onFocus={() => setActiveLayerId(layer.id)}
                   onChange={(e) =>
                     update((draft) => {
                       const target = draft.card.layers.find((row) => row.id === layer.id);
@@ -302,7 +347,7 @@ export default function AppCardEditor({
                     })
                   }
                 />
-                <div className="m-layer-tools">
+                <div id={`${fieldId}-${layer.id}-tools`} className={`m-layer-tools ${styles.layerTools} ${adjustingLayerId === layer.id ? styles.layerToolsOpen : ''}`}>
                   <label className="m-inline-range">
                     <span>Size</span>
                     <input
@@ -364,8 +409,19 @@ export default function AppCardEditor({
                 ? `The Note plan opens the first ${designsOnPlan(plan)} designs; the ◆ mark picks out the rest, which a larger plan opens.`
                 : 'Restyle the card. Your words and event details are kept.'}
             </p>
+            <label className={styles.designSearch}>
+              <span>Find a design</span>
+              <input
+                className="input"
+                type="search"
+                value={designFilter}
+                onChange={(event) => setDesignFilter(event.target.value)}
+                placeholder="Search designs"
+              />
+            </label>
             <div className="design-grid">
               {DESIGNS.map((design, index) => {
+                if (designFilter.trim() && !design.name.toLowerCase().includes(designFilter.trim().toLowerCase())) return null;
                 // The design already on the card stays pickable, so a downgraded
                 // account is never locked out of its own invitation.
                 const locked = !designAllowed(plan, index) && inv.designSlug !== design.slug;
@@ -379,6 +435,7 @@ export default function AppCardEditor({
                     }}
                     disabled={locked}
                     aria-disabled={locked}
+                    aria-pressed={inv.designSlug === design.slug}
                     title={locked ? `${design.name} — available on Letter` : design.blurb}
                   >
                     <span
@@ -397,6 +454,9 @@ export default function AppCardEditor({
                 );
               })}
             </div>
+            {designFilter && !DESIGNS.some((design) => design.name.toLowerCase().includes(designFilter.trim().toLowerCase())) ? (
+              <p className={styles.noDesigns}>No designs match “{designFilter}”.</p>
+            ) : null}
           </section>
 
           <section className="m-panel">

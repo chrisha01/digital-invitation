@@ -28,6 +28,42 @@
   gap: 6px;
 }
 
+.miniPreview {
+  display: none;
+}
+
+.desktopPreview {
+  display: none;
+}
+
+.desktopSub {
+  display: block;
+}
+
+.mobileSub,
+.mobileHelper {
+  display: none;
+}
+
+.layerTitle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.adjustButton {
+  display: none;
+}
+
+.designSearch {
+  display: none;
+}
+
+.noDesigns {
+  margin: 4px 0 8px;
+}
+
 .actions > button,
 .toolbar > button,
 .jump {
@@ -133,6 +169,139 @@
 }
 
 @media (max-width: 1023px) {
+  .desktopSub {
+    display: none;
+  }
+
+  .mobileSub {
+    display: block;
+    margin: 0;
+  }
+
+  .fields .mobileHelper {
+    display: block;
+  }
+
+  .fields .desktopHelper {
+    display: none;
+  }
+
+  .miniPreview {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    flex: none;
+    min-width: 90px;
+    min-height: 44px;
+    padding: 5px 12px;
+    border: 1px solid var(--line-strong);
+    border-radius: 999px;
+    background: var(--surface);
+    color: var(--ink);
+    font: inherit;
+    font-size: 12px;
+  }
+
+  .miniPreview :global(.inv-card) {
+    width: 18px;
+    pointer-events: none;
+  }
+
+  .actions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: nowrap;
+  }
+
+  .actions .save {
+    min-width: 0;
+  }
+
+  .toolbar {
+    display: none;
+  }
+
+  .mobileJump {
+    display: block;
+    width: 100%;
+    min-height: 44px;
+    padding-inline: 12px;
+  }
+
+  .fields .layerTitle {
+    min-height: 28px;
+  }
+
+  .fields .activeLayer {
+    border-radius: 10px;
+    background: color-mix(in srgb, var(--accent) 7%, transparent);
+    padding-inline: 10px;
+  }
+
+  .fields .adjustButton {
+    display: inline-flex;
+    align-items: center;
+    min-height: 32px;
+    padding: 4px 9px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: var(--surface);
+    color: var(--ink);
+    font: inherit;
+    font-size: 12px;
+  }
+
+  .fields .layerTools {
+    display: none;
+  }
+
+  .fields .layerToolsOpen {
+    display: flex;
+  }
+
+  .fields :global(.design-grid) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 7px;
+  }
+
+  .fields :global(.design-chip) {
+    min-height: 72px;
+    gap: 7px;
+    padding: 6px;
+  }
+
+  .fields :global(.design-swatch) {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 34px;
+    height: 48px;
+    border-width: 2px;
+    border-style: solid;
+    font-size: 11px;
+  }
+
+  .fields :global(.design-name) {
+    min-height: 0;
+    font-size: 11px;
+  }
+
+  .designSearch {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    color: var(--muted);
+    font-size: 12px;
+  }
+
+  .designSearch :global(.input) {
+    min-height: 44px;
+    font-size: 16px;
+  }
+
   .fields :global(.input) {
     min-height: 44px;
     font-size: 16px;
@@ -190,5 +359,13 @@
 
   .preview :global(.inv-card) {
     width: min(100%, 350px, max(120px, calc((100svh - 235px) / 1.4)));
+  }
+
+  .desktopPreview {
+    display: inline-flex;
+  }
+
+  .fields .layerTools {
+    display: flex;
   }
 }
