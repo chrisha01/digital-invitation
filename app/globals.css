@@ -5385,6 +5385,12 @@ input[type='range'] {
   background: var(--paper);
 }
 
+/* The table being edited on the floor is marked in the list too. */
+.m-table-card.is-selected {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
 .m-table-head {
   display: flex;
   align-items: baseline;
@@ -5464,8 +5470,18 @@ input[type='range'] {
   height: 540px;
 }
 
-.m-floor .seat-table {
-  cursor: default;
+/* A table or a venue item on the phone floor is dragged to move it, so the
+   finger moves it instead of scrolling the room underneath. */
+.m-floor .seat-table,
+.m-floor .venue-item {
+  cursor: grab;
+  touch-action: none;
+}
+
+.m-floor .seat-table.is-moving,
+.m-floor .venue-item.is-moving {
+  cursor: grabbing;
+  z-index: 3;
 }
 
 .m-floor .seat-chair {
