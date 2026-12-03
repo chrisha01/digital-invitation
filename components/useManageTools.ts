@@ -235,11 +235,11 @@ export default function useManageTools({
         setEmailArmed(false);
         if (Array.isArray(data?.emails)) setEmails(data.emails);
       } else {
-        const { sent = 0, recipients = 0, failed = 0 } = data ?? {};
+        const { sent = 0, recipients = 0, failed = 0, unknown = 0 } = data ?? {};
         setEmailResult(
           `Sent ${sent} of ${recipients} email${recipients === 1 ? '' : 's'}${
             failed ? ` · ${failed} failed` : ''
-          }.`,
+          }${unknown ? ` · ${unknown} unconfirmed. Check Resend before sending again` : ''}.`,
         );
         setEmails(data?.emails ?? []);
         setEmailArmed(false);

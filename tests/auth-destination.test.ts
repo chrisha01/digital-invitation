@@ -53,7 +53,10 @@ describe('post-auth destinations', () => {
     try {
       const response = await requestReset(resetRequest('/create?design=gilded-arch'));
       expect(await response.json()).toEqual({ ok: true });
-      expect(vi.mocked(sendEmail).mock.lastCall?.[1].text).toContain('https://configured.example.invalid/reset?token=local-test-token&next=%2Fcreate%3Fdesign%3Dgilded-arch');
+      const link = 'https://configured.example.invalid/reset?token=local-test-token&next=%2Fcreate%3Fdesign%3Dgilded-arch';
+      const email = vi.mocked(sendEmail).mock.lastCall?.[1];
+      expect(email?.text).toContain(link);
+      expect(email?.template).toEqual({ env: 'RESEND_TEMPLATE_PASSWORD_RESET', variables: { RESET_URL: link } });
     } finally {
       vi.unstubAllEnvs();
     }

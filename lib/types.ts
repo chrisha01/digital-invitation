@@ -225,6 +225,8 @@ export type EmailBlast = {
   recipient?: string;
   /** whether the original send appended each guest's personal link */
   includeLinks?: boolean;
+  /** Submissions the provider may have accepted; never included in the retry list. */
+  unknown?: number;
   /** the guests still owed this message; absent on a send that reached everyone */
   failures?: EmailFailure[];
   sentAt: string;

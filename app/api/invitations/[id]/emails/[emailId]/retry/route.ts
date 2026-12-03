@@ -1,11 +1,13 @@
 import { NextResponse } from 'next/server';
+import { appOrigin } from '@/lib/app-origin';
 import { canManage, isOwner } from '@/lib/access';
 import { currentUser, getUserById } from '@/lib/auth';
 import { authEmailOrigin } from '@/lib/auth-origin';
 import { pendingCoHostNonce } from '@/lib/co-host-grants';
-import { coHostNoticeText, sendCoHostNotice } from '@/lib/co-host-notice';
+import { coHostNotice, coHostNoticeText, sendCoHostNotice } from '@/lib/co-host-notice';
 import { coHostAcceptLink } from '@/lib/co-host-token';
-import { emailSetup, looksLikeEmail, sendEmail, type EmailSetup } from '@/lib/email';
+import { emailSetup, emailSubmissionUncertain, looksLikeEmail, sendEmail, type EmailSetup } from '@/lib/email';
+import { guestUpdateEmail } from '@/lib/email-templates';
 import { guestLink } from '@/lib/guest-token';
 import { getInvitation, mutateInvitation } from '@/lib/store';
 import type { EmailBlast, EmailFailure, Guest } from '@/lib/types';
@@ -23,7 +25,7 @@ const sendingOff: Refusal = {
 /** Sends the note to its one co-host again. */
 async function retryCoHost(
   blast: EmailBlast,
-  input: { invitationId: string; replyTo?: string; ownerId: string },
+  input: { invitationId: string; replyTo?: string; ownerId: string; hostName: string; title: string },
 ): Promise<EmailBlast | Refusal> {
   const recipient = blast.recipient;
   if (!recipient) {
@@ -38,17 +40,15 @@ async function retryCoHost(
   const origin = authEmailOrigin();
   if (!origin) return { status: 503, error: 'Co-host invitations are unavailable until the site URL is configured.' };
 
-  const text = coHostNoticeText({
-    intro: blast.body,
-    link: await coHostAcceptLink(origin, input.invitationId, nonce),
-    email: recipient,
+  const link = await coHostAcceptLink(origin, input.invitationId, nonce);
+  const notice = coHostNotice({
+    email: recipient, link, hostName: input.hostName, hostEmail: input.replyTo ?? '', title: input.title,
   });
   const outcome = await sendCoHostNotice({
-    recipient,
-    replyTo: input.replyTo,
+    ...notice,
     subject: blast.subject,
     intro: blast.body,
-    text,
+    text: coHostNoticeText({ intro: blast.body, link, email: recipient }),
   });
 
   // A successful retry replaces the old reason rather than leaving it behind.
@@ -72,7 +72,6 @@ async function retryGuests(
   blast: EmailBlast,
   input: {
     setup: EmailSetup;
-    origin: string;
     invitationId: string;
     guests: Guest[];
     replyTo?: string;
@@ -93,22 +92,29 @@ async function retryGuests(
   }
   if (!input.setup.provider) return sendingOff;
 
+  const origin = blast.includeLinks === false ? undefined : appOrigin()?.origin;
+  if (blast.includeLinks !== false && !origin) {
+    return { status: 503, error: 'Invitation links are unavailable until the site URL is configured.' };
+  }
   let delivered = 0;
+  let unknown = blast.unknown ?? 0;
   const stillFailed: EmailFailure[] = [];
   for (const { guest } of targets) {
-    const text =
-      blast.includeLinks === false
-        ? blast.body
-        : `${blast.body}\n\nYour invitation: ${await guestLink(input.origin, input.invitationId, guest.id)}`;
+    const link = origin ? await guestLink(origin, input.invitationId, guest.id) : undefined;
     try {
-      await sendEmail(input.setup, {
+      await sendEmail(input.setup, guestUpdateEmail({
         to: (guest.email ?? '').trim(),
         subject: blast.subject,
-        text,
+        body: blast.body,
+        link,
         replyTo: input.replyTo,
-      });
+      }));
       delivered += 1;
     } catch (error) {
+      if (emailSubmissionUncertain(error)) {
+        unknown += 1;
+        continue;
+      }
       stillFailed.push({
         guestId: guest.id,
         name: guest.name,
@@ -124,10 +130,12 @@ async function retryGuests(
     sentAt: new Date().toISOString(),
     delivered: sent,
     failed: stillFailed.length,
-    status: stillFailed.length ? (sent ? 'partial' : 'failed') : 'sent',
+    status: stillFailed.length || unknown ? (sent ? 'partial' : 'failed') : 'sent',
+    ...(unknown ? { unknown } : {}),
     failures: stillFailed,
-    ...(stillFailed.length
-      ? { detail: stillFailed.slice(0, 3).map((f) => `${f.name}: ${f.reason}`).join(' · ') }
+    ...(stillFailed.length || unknown
+      ? { detail: [unknown ? `${unknown} submission(s) unconfirmed; check Resend before sending again.` : '',
+        ...stillFailed.slice(0, 3).map((f) => `${f.name}: ${f.reason}`)].filter(Boolean).join(' · ') }
       : {}),
   };
 }
@@ -136,7 +144,7 @@ async function retryGuests(
  * Sends a recorded row again, updating that row in place so a retried send does
  * not leave a duplicate in the history.
  */
-export async function POST(request: Request, ctx: { params: Promise<{ id: string; emailId: string }> }) {
+export async function POST(_request: Request, ctx: { params: Promise<{ id: string; emailId: string }> }) {
   const { id, emailId } = await ctx.params;
   const user = await currentUser();
   const invitation = await getInvitation(id);
@@ -150,7 +158,6 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
     return NextResponse.json({ error: 'Only the owner can send co-host invitations.' }, { status: 403 });
   }
 
-  const origin = request.headers.get('origin') ?? new URL(request.url).origin;
   // Same as the first send: a reply reaches the host, not the shared mailbox.
   const owner = invitation.ownerId ? await getUserById(invitation.ownerId) : null;
   const replyTo = owner && looksLikeEmail(owner.email) ? owner.email : undefined;
@@ -161,10 +168,11 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
           invitationId: id,
           replyTo,
           ownerId: user.id,
+          hostName: owner?.name ?? user.name,
+          title: invitation.title.trim() || 'an invitation',
         })
       : await retryGuests(blast, {
           setup: emailSetup(),
-          origin,
           invitationId: id,
           guests: invitation.guests,
           replyTo,
@@ -182,7 +190,9 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
     email: retried,
     emails: updated?.emails ?? [retried],
     notice:
-      retried.status === 'sent'
+      retried.unknown
+        ? 'Some submissions could not be confirmed. Check Resend before sending again.'
+        : retried.status === 'sent'
         ? `The email went to ${retried.kind === 'co-host' ? retried.recipient : `${retried.delivered} ${retried.delivered === 1 ? 'guest' : 'guests'}`}.`
         : retried.status === 'partial'
           ? 'Some guests still could not be reached.'

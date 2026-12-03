@@ -1,8 +1,10 @@
 import { NextResponse } from 'next/server';
+import { appOrigin } from '@/lib/app-origin';
 import { canManage } from '@/lib/access';
 import { currentUser, getUserById } from '@/lib/auth';
 import { newId } from '@/lib/defaults';
-import { emailRecipients, emailSetup, looksLikeEmail, sendEmail } from '@/lib/email';
+import { emailRecipients, emailSetup, emailSubmissionUncertain, looksLikeEmail, sendEmail } from '@/lib/email';
+import { guestUpdateEmail } from '@/lib/email-templates';
 import { guestLink } from '@/lib/guest-token';
 import { getInvitation, mutateInvitation } from '@/lib/store';
 import type { EmailBlast, EmailFailure, TextAudience } from '@/lib/types';
@@ -41,9 +43,10 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
     );
   }
 
-  // The Origin header is ours on a same-origin fetch; the request URL covers
-  // everything else, so links in the email always point back at this host.
-  const origin = request.headers.get('origin') ?? new URL(request.url).origin;
+  const origin = includeLink ? appOrigin()?.origin : undefined;
+  if (includeLink && !origin) {
+    return NextResponse.json({ error: 'Invitation links are unavailable until the site URL is configured.' }, { status: 503 });
+  }
 
   // A guest replying should reach the host, not the shared sending mailbox —
   // and the owner, even when a co-host pressed send.
@@ -83,16 +86,19 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
   }
 
   let delivered = 0;
+  let unknown = 0;
   // Which guests failed, not just how many: that list is what a retry sends to.
   const failures: EmailFailure[] = [];
   for (const guest of recipients) {
-    const text = includeLink
-      ? `${body}\n\nYour invitation: ${await guestLink(origin, id, guest.id)}`
-      : body;
+    const link = origin ? await guestLink(origin, id, guest.id) : undefined;
     try {
-      await sendEmail(setup, { to: guest.email.trim(), subject, text, replyTo });
+      await sendEmail(setup, guestUpdateEmail({ to: guest.email.trim(), subject, body, link, replyTo }));
       delivered += 1;
     } catch (error) {
+      if (emailSubmissionUncertain(error)) {
+        unknown += 1;
+        continue;
+      }
       failures.push({
         guestId: guest.id,
         name: guest.name,
@@ -112,9 +118,11 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
     failed: failures.length,
     status: delivered === recipients.length ? 'sent' : delivered ? 'partial' : 'failed',
     includeLinks: includeLink,
-    ...(failures.length
+    ...(unknown ? { unknown } : {}),
+    ...(failures.length || unknown
       ? {
-          detail: failures.slice(0, 3).map((f) => `${f.name}: ${f.reason}`).join(' · '),
+          detail: [unknown ? `${unknown} submission(s) unconfirmed; check Resend before sending again.` : '',
+            ...failures.slice(0, 3).map((f) => `${f.name}: ${f.reason}`)].filter(Boolean).join(' · '),
           failures: failures.slice(0, 50),
         }
       : {}),
@@ -125,6 +133,7 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
   return NextResponse.json({
     blast,
     sent: delivered,
+    unknown,
     failed: failures.length,
     recipients: recipients.length,
     failures: failures.slice(0, 5).map((f) => ({ guest: f.name, reason: f.reason })),

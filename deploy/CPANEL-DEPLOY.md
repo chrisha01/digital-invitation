@@ -155,3 +155,32 @@ returns plain text with `Contact: mailto:security@withgatherly.com` and the
 intended `Expires`. Without valid values it returns 404. The outer web server
 must pass this path to Next rather than answering with its own `.well-known`
 fallback.
+
+
+### Optional Resend templates
+
+Keep the existing `RESEND_API_KEY` and verified `EMAIL_FROM`. After deploying,
+set any of the following in the cPanel Node.js application's environment and
+restart it. Each value must be a published template ID or alias in the same
+Resend account. Leaving a setting blank keeps the existing plain-text send;
+a generic email gateway always uses plain text. Messages that exceed Resend's
+2,000-character limit for any template variable also use plain text, without
+truncation. Link-bearing updates and reminders use the canonical `APP_URL`.
+If a guest update times out or its submission is otherwise uncertain,
+check Resend before manually sending it again; it is not included in app retries.
+
+| Environment variable | Published alias |
+| --- | --- |
+| `RESEND_TEMPLATE_EMAIL_CONFIRMATION` | `gatherly-email-confirmation` |
+| `RESEND_TEMPLATE_PASSWORD_RESET` | `gatherly-password-reset` |
+| `RESEND_TEMPLATE_CO_HOST` | `gatherly-co-host-invitation` |
+| `RESEND_TEMPLATE_GUEST_UPDATE` | `gatherly-guest-update` |
+| `RESEND_TEMPLATE_RSVP_REMINDER` | `gatherly-rsvp-reminder` |
+
+Before enabling each setting, confirm that the published template does not set
+its own Reply-To default, uses the supplied link variables, and renders optional
+content correctly. In Guest Update, render escaped host copy as text (preserve
+line breaks), and render `INVITATION_BUTTON_HTML` as app-generated markup with no
+fallback button. In RSVP Reminder, leave the `REPLY_TO_NOTE` fallback empty.
+Use an inbox and account you control to verify each live send, links, and replies.
+To roll back one flow, clear only its template setting and restart the app.

@@ -36,6 +36,7 @@ export async function sendVerification(
       {
         to: email.trim().toLowerCase(),
         subject: 'Confirm your Gatherly email',
+        template: { env: 'RESEND_TEMPLATE_EMAIL_CONFIRMATION', variables: { CONFIRMATION_URL: link.href } },
         text: [
           `Hi ${created.name},`,
           '',

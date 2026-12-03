@@ -28,6 +28,7 @@ vi.mock('@/lib/email', async (importOriginal) => ({
 }));
 
 import { POST } from '@/app/api/invitations/[id]/emails/[emailId]/retry/route';
+import { POST as sendUpdates } from '@/app/api/invitations/[id]/emails/route';
 
 const guest = (over: Partial<Guest> = {}): Guest => ({
   id: 'guest_1',
@@ -219,6 +220,10 @@ describe('retrying a guest blast', () => {
     const [, message] = mocks.sendEmail.mock.calls[0];
     expect(message.to).toBe('bo@example.com');
     expect(message.text).toContain('/i/inv_1?g=guest_2&t=');
+    expect(message.template).toEqual({ env: 'RESEND_TEMPLATE_GUEST_UPDATE', variables: {
+      UPDATE_SUBJECT: 'Doors at six', UPDATE_MESSAGE: 'See you there.',
+      INVITATION_BUTTON_HTML: expect.stringContaining('https://gatherly.example/i/inv_1?g=guest_2&amp;t='),
+    } });
     expect(message.replyTo).toBe('owner@example.com');
 
     const body = await res.json();
@@ -279,6 +284,10 @@ describe('retrying a co-host notice', () => {
     const body = await (await post()).json();
     const [, message] = mocks.sendEmail.mock.calls[0];
     expect(message.to).toBe('sam@example.com');
+    expect(message.template).toEqual({ env: 'RESEND_TEMPLATE_CO_HOST', variables: {
+      HOST_NAME: 'Ada', INVITED_EMAIL: 'sam@example.com', INVITATION_TITLE: 'Late-summer supper',
+      ACCEPT_URL: expect.stringContaining('https://gatherly.example/co-host/inv_1?token='),
+    } });
     expect(message.text).toContain('https://gatherly.example/co-host/inv_1?token=');
     expect(message.replyTo).toBe('owner@example.com');
     expect(body.emails[0].status).toBe('sent');
@@ -294,4 +303,44 @@ it('does not allow accepted co-hosts to resend an acceptance link', async () => 
   });
   expect((await post()).status).toBe(403);
   expect(mocks.sendEmail).not.toHaveBeenCalled();
+});
+
+it('does not offer another retry when a templated guest update may already have been accepted', async () => {
+  const { EmailDeliveryError } = await import('@/lib/email');
+  mocks.sendEmail.mockRejectedValueOnce(new EmailDeliveryError('timeout'));
+  invite({ guests: [guest()], emails: [{
+    id: 'email_1', subject: 'Update', body: 'Body', recipients: 1, delivered: 0, failed: 1,
+    status: 'failed', failures: [{ guestId: 'guest_1', name: 'Ada', reason: 'Delivery failed' }],
+  }] });
+  const first = await (await post()).json();
+  expect(first.email).toMatchObject({ unknown: 1, failed: 0, failures: [] });
+  expect((await post()).status).toBe(400);
+  expect(mocks.sendEmail).toHaveBeenCalledTimes(1);
+});
+
+it('refuses a link-bearing guest retry when APP_URL is invalid', async () => {
+  vi.stubEnv('APP_URL', 'invalid');
+  invite({ guests: [guest()], emails: [{
+    id: 'email_1', subject: 'Update', body: 'Body', recipients: 1, delivered: 0, failed: 1,
+    status: 'failed', failures: [{ guestId: 'guest_1', name: 'Ada', reason: 'Delivery failed' }],
+  }] });
+  expect((await post()).status).toBe(503);
+  expect(mocks.sendEmail).not.toHaveBeenCalled();
+});
+
+it('uses one canonical guest URL for text and templates and does not queue uncertain submissions for retry', async () => {
+  const { EmailDeliveryError } = await import('@/lib/email');
+  mocks.sendEmail.mockRejectedValueOnce(new EmailDeliveryError('transport'));
+  invite({ guests: [guest()] });
+  const res = await sendUpdates(new Request('https://proxy.example/api/invitations/inv_1/emails', {
+    method: 'POST', headers: { origin: 'https://request-origin.example' },
+    body: JSON.stringify({ subject: 'Update', body: 'Body', audience: 'all' }),
+  }), { params: Promise.resolve({ id: 'inv_1' }) });
+  expect(res.status).toBe(200);
+  expect(await res.json()).toMatchObject({ unknown: 1, failed: 0, blast: { unknown: 1 } });
+  expect(invitation.emails?.[0]?.failures ?? []).toEqual([]);
+  const [, message] = mocks.sendEmail.mock.calls[0];
+  const link = message.text.split('Your invitation: ')[1];
+  expect(link).toMatch(/^https:\/\/gatherly\.example\/i\/inv_1\?g=guest_1&t=/);
+  expect(message.template.variables.INVITATION_BUTTON_HTML).toContain(link.replace('&', '&amp;'));
 });

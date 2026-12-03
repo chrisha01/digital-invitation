@@ -54,6 +54,7 @@ export async function POST(request: Request) {
     await sendEmail(setup, {
       to: email,
       subject: 'Reset your Gatherly password',
+      template: { env: 'RESEND_TEMPLATE_PASSWORD_RESET', variables: { RESET_URL: link.href } },
       text: [
         'Someone asked to reset the password for this address on Gatherly.',
         '',

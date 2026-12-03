@@ -1,6 +1,8 @@
+import { appOrigin } from './app-origin';
 import { getUserById } from './auth';
 import { newId } from './defaults';
 import { emailSetup, looksLikeEmail, sendEmail } from './email';
+import { escapeEmailHtml } from './email-templates';
 import { guestLink } from './guest-token';
 import { smsAllowed } from './plan-caps';
 import { reminderRecipients } from './reminder-audience';
@@ -23,7 +25,7 @@ export function reminderSubject(inv: Invitation): string {
   return `A quick RSVP nudge — ${inv.title}`;
 }
 
-export function reminderBody(inv: Invitation, guest: Guest, link: string): string {
+export function reminderBody(inv: Invitation, guest: Guest, link: string, replyTo?: string): string {
   const firstName = guest.name.split(' ')[0] || 'there';
   return [
     `Hello ${firstName},`,
@@ -32,8 +34,7 @@ export function reminderBody(inv: Invitation, guest: Guest, link: string): strin
     `Could you let us know whether you can make it? It only takes a moment:`,
     link,
     '',
-    'Just reply to this email to reach the host.',
-    '',
+    ...(replyTo ? ['Just reply to this email to reach the host.', ''] : []),
     `Thank you — ${inv.event.host}`,
   ].join('\n');
 }
@@ -192,15 +193,33 @@ export async function runDueReminders(invitation: Invitation, origin = ''): Prom
       continue;
     }
 
+    const emailOrigin = appOrigin()?.origin;
+    if (!emailOrigin) {
+      outcomes.push({ id: reminder.id, status: 'failed', recipients: recipients.length,
+        delivered: 0, failed: 0, detail: 'Invitation links are unavailable until the site URL is configured.' });
+      continue;
+    }
     let delivered = 0;
     const failures: string[] = [];
     for (const guest of recipients) {
-      const link = await guestLink(origin, invitation.id, guest.id);
+      const link = await guestLink(emailOrigin, invitation.id, guest.id);
       try {
         await sendEmail(mail, {
           to: (guest.email ?? '').trim(),
           subject: reminderSubject(invitation),
-          text: reminderBody(invitation, guest, link),
+          text: reminderBody(invitation, guest, link, replyTo),
+          template: {
+            env: 'RESEND_TEMPLATE_RSVP_REMINDER',
+            variables: {
+              EVENT_DATE: when(invitation),
+              EVENT_TITLE: escapeEmailHtml(invitation.event.title || invitation.title),
+              GUEST_FIRST_NAME: escapeEmailHtml(guest.name.split(' ')[0] || 'there'),
+              HOST_NAME: escapeEmailHtml(invitation.event.host),
+              INVITATION_TITLE: escapeEmailHtml(invitation.title),
+              REPLY_TO_NOTE: replyTo ? 'Just reply to this email to reach the host.' : '',
+              RSVP_URL: link,
+            },
+          },
           replyTo,
         });
         delivered += 1;

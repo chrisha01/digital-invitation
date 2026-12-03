@@ -7,10 +7,16 @@ export type EmailSetup = {
   from: string;
 };
 
+export type ResendTemplate = {
+  env: `RESEND_TEMPLATE_${string}`;
+  variables: Record<string, string>;
+};
+
 export type OutgoingEmail = {
   to: string;
   subject: string;
   text: string;
+  template?: ResendTemplate;
   /** where a reply should go; without it replies land on the shared sender */
   replyTo?: string;
 };
@@ -62,6 +68,16 @@ export class EmailDeliveryError extends Error {
   }
 }
 
+function uncertainEmailStatus(status: number): boolean {
+  return status === 408 || status >= 500;
+}
+
+/** A timed-out or interrupted submission may already have reached the provider. */
+export function emailSubmissionUncertain(error: unknown): boolean {
+  return error instanceof EmailDeliveryError &&
+    (error.reason !== 'rejected' || uncertainEmailStatus(error.status ?? 0));
+}
+
 export async function sendEmail(
   setup: EmailSetup,
   email: OutgoingEmail,
@@ -72,7 +88,13 @@ export async function sendEmail(
   const resend = setup.provider === 'resend';
   const endpoint = resend ? 'https://api.resend.com/emails' : process.env.EMAIL_API_URL as string;
   const apiKey = resend ? process.env.RESEND_API_KEY : process.env.EMAIL_API_KEY;
-  const signal = options ? AbortSignal.timeout(options.timeoutMs) : undefined;
+  const templateId = resend && email.template ? process.env[email.template.env]?.trim() : undefined;
+  // Resend caps string substitutions at 2,000 characters. Preserve the full
+  // message in the rendered path instead of truncating or retrying a send.
+  const template = templateId && email.template && Object.values(email.template.variables).every((value) => value.length <= 2000)
+    ? { id: templateId, variables: email.template.variables }
+    : undefined;
+  const signal = options || template ? AbortSignal.timeout(options?.timeoutMs ?? 10_000) : undefined;
   let res: Response;
   try {
     res = await fetch(endpoint, {
@@ -85,18 +107,17 @@ export async function sendEmail(
         from: setup.from,
         to: resend ? [email.to] : email.to,
         subject: email.subject,
-        text: email.text,
+        ...(template ? { template } : { text: email.text }),
         ...(email.replyTo ? { reply_to: email.replyTo } : {}),
       }),
       ...(signal ? { signal, redirect: 'error' as const } : {}),
     });
-  } catch (error) {
-    if (!signal) throw error;
-    throw new EmailDeliveryError(signal.aborted ? 'timeout' : 'transport');
+  } catch {
+    throw new EmailDeliveryError(signal?.aborted ? 'timeout' : 'transport');
   }
 
-  if (signal) {
-    // The reset request needs only the status. Avoid hanging on a response
+  if (signal || uncertainEmailStatus(res.status)) {
+    // Timed sends and uncertain responses need only the status. Avoid hanging on a response
     // body or propagating any recipient, message text, or credentials in it.
     void res.body?.cancel().catch(() => {});
     if (!res.ok) throw new EmailDeliveryError('rejected', res.status);

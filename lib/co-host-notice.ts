@@ -1,4 +1,6 @@
 import { emailSetup, looksLikeEmail, sendEmail } from './email';
+import { escapeEmailHtml } from './email-templates';
+import type { ResendTemplate } from './email';
 import type { EmailBlast } from './types';
 
 export type CoHostNotice = {
@@ -9,6 +11,7 @@ export type CoHostNotice = {
   /** the first line, stored as the blast body */
   intro: string;
   text: string;
+  template?: ResendTemplate;
 };
 
 export type CoHostOutcome = Pick<EmailBlast, 'status' | 'detail'>;
@@ -39,6 +42,15 @@ export function coHostNotice(input: {
     subject: `You're invited to co-host ${input.title}`,
     intro,
     text: coHostNoticeText({ intro, link: input.link, email: input.email }),
+    template: {
+      env: 'RESEND_TEMPLATE_CO_HOST',
+      variables: {
+        ACCEPT_URL: input.link,
+        HOST_NAME: escapeEmailHtml(input.hostName),
+        INVITATION_TITLE: escapeEmailHtml(input.title),
+        INVITED_EMAIL: escapeEmailHtml(input.email),
+      },
+    },
   };
 }
 
@@ -57,6 +69,7 @@ export async function sendCoHostNotice(notice: CoHostNotice): Promise<CoHostOutc
       to: notice.recipient,
       subject: notice.subject,
       text: notice.text,
+      template: notice.template,
       ...(notice.replyTo ? { replyTo: notice.replyTo } : {}),
     }, { timeoutMs: 5_000 });
     return { status: 'sent' };
