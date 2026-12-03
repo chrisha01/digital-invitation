@@ -100,9 +100,17 @@ export async function DELETE(_request: Request, ctx: { params: Promise<{ id: str
   if (!existing || !isOwner(existing, user)) {
     return NextResponse.json({ error: 'Only the owner can delete this invitation.' }, { status: 403 });
   }
-  const removed = imageUrls(existing);
-  await deleteInvitation(id);
-  // Deleting the row first means the reference check cannot see this invitation.
-  await discardImages(removed);
-  return NextResponse.json({ ok: true });
-}
+  try {
+    const removed = imageUrls(existing);
+    await deleteInvitation(id);
+    // Deleting the row first means the reference check cannot see this invitation.
+    await discardImages(removed);
+    return NextResponse.json({ ok: true });
+  } catch (error) {
+    console.error('Error deleting invitation:', error);
+    return NextResponse.json(
+      { error: 'Failed to delete invitation. Please try again.' },
+      { status: 500 }
+    );
+  }
+}

@@ -43,50 +43,58 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
   if (!origin) {
     return NextResponse.json({ error: 'Co-host invitations are unavailable until the site URL is configured.' }, { status: 503 });
   }
-  const added = await addCoHostGrant(id, check.user.id, email);
-  if (!added) return NextResponse.json({ error: 'Not found' }, { status: 404 });
-  if ('error' in added) {
-    return added.error === 'duplicate'
-      ? NextResponse.json({ error: 'That address already has a co-host invitation.' }, { status: 409 })
-      : NextResponse.json({ error: 'That is enough co-hosts for one invitation.' }, { status: 400 });
+  try {
+    const added = await addCoHostGrant(id, check.user.id, email);
+    if (!added) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+    if ('error' in added) {
+      return added.error === 'duplicate'
+        ? NextResponse.json({ error: 'That address already has a co-host invitation.' }, { status: 409 })
+        : NextResponse.json({ error: 'That is enough co-hosts for one invitation.' }, { status: 400 });
+    }
+
+    const notice = coHostNotice({
+      link: await coHostAcceptLink(origin, id, added.grant.nonce),
+      email,
+      hostName: check.user.name,
+      hostEmail: check.user.email,
+      title: check.invitation.title.trim() || 'an invitation',
+    });
+    const outcome = await sendCoHostNotice(notice);
+    const blast: EmailBlast = {
+      id: newId('email'),
+      kind: 'co-host',
+      recipient: email,
+      subject: notice.subject,
+      body: notice.intro,
+      sentAt: new Date().toISOString(),
+      recipients: 1,
+      delivered: outcome.status === 'sent' ? 1 : 0,
+      failed: outcome.status === 'failed' ? 1 : 0,
+      status: outcome.status,
+      ...(outcome.detail ? { detail: outcome.detail } : {}),
+    };
+
+    const withNotice = await mutateInvitation(id, (invitation) => {
+      invitation.emails = [...(invitation.emails ?? []), blast].slice(-30);
+    });
+
+    return NextResponse.json({
+      collaborators: withNotice?.collaborators ?? [],
+      pendingCollaborators: withNotice?.pendingCollaborators ?? [],
+      emails: withNotice?.emails ?? [blast],
+      emailDetail: blast.detail ?? null,
+      notice: blast.status === 'sent'
+        ? `Invitation sent to ${email}. They will have access after accepting.`
+        : 'The invitation is pending. Email delivery was not confirmed. They need the email link to accept.',
+      pending: true,
+    });
+  } catch (error) {
+    console.error('Error adding co-host grant:', error);
+    return NextResponse.json(
+      { error: 'Failed to add co-host. Please try again.' },
+      { status: 500 }
+    );
   }
-
-  const notice = coHostNotice({
-    link: await coHostAcceptLink(origin, id, added.grant.nonce),
-    email,
-    hostName: check.user.name,
-    hostEmail: check.user.email,
-    title: check.invitation.title.trim() || 'an invitation',
-  });
-  const outcome = await sendCoHostNotice(notice);
-  const blast: EmailBlast = {
-    id: newId('email'),
-    kind: 'co-host',
-    recipient: email,
-    subject: notice.subject,
-    body: notice.intro,
-    sentAt: new Date().toISOString(),
-    recipients: 1,
-    delivered: outcome.status === 'sent' ? 1 : 0,
-    failed: outcome.status === 'failed' ? 1 : 0,
-    status: outcome.status,
-    ...(outcome.detail ? { detail: outcome.detail } : {}),
-  };
-
-  const withNotice = await mutateInvitation(id, (invitation) => {
-    invitation.emails = [...(invitation.emails ?? []), blast].slice(-30);
-  });
-
-  return NextResponse.json({
-    collaborators: withNotice?.collaborators ?? [],
-    pendingCollaborators: withNotice?.pendingCollaborators ?? [],
-    emails: withNotice?.emails ?? [blast],
-    emailDetail: blast.detail ?? null,
-    notice: blast.status === 'sent'
-      ? `Invitation sent to ${email}. They will have access after accepting.`
-      : 'The invitation is pending. Email delivery was not confirmed. They need the email link to accept.',
-    pending: true,
-  });
 }
 
 export async function DELETE(request: Request, ctx: { params: Promise<{ id: string }> }) {
@@ -97,7 +105,15 @@ export async function DELETE(request: Request, ctx: { params: Promise<{ id: stri
   const email = (new URL(request.url).searchParams.get('email') ?? '').trim().toLowerCase();
   if (!email) return NextResponse.json({ error: 'Missing email.' }, { status: 400 });
 
-  const roster = await removeCoHostGrant(id, check.user.id, email);
-  if (!roster) return NextResponse.json({ error: 'Not found' }, { status: 404 });
-  return NextResponse.json(roster);
-}
+  try {
+    const roster = await removeCoHostGrant(id, check.user.id, email);
+    if (!roster) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+    return NextResponse.json(roster);
+  } catch (error) {
+    console.error('Error removing co-host grant:', error);
+    return NextResponse.json(
+      { error: 'Failed to remove co-host. Please try again.' },
+      { status: 500 }
+    );
+  }
+}
