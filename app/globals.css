@@ -342,6 +342,11 @@ button {
   line-height: 1.4;
 }
 
+/* A hint that reports trouble (two password boxes that differ) is said in red. */
+.field-hint.is-error {
+  color: var(--danger);
+}
+
 .grid-2 {
   display: grid;
   grid-template-columns: 1fr 1fr;

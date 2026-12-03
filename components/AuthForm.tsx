@@ -65,6 +65,7 @@ export default function AuthForm({
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [confirm, setConfirm] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   // Set once signing up needs the address confirmed; nothing signs in until
@@ -72,6 +73,9 @@ export default function AuthForm({
   const [verifyFor, setVerifyFor] = useState<{ email: string; sent: boolean } | null>(null);
   const [resent, setResent] = useState(false);
   const intro = introCopy(next, mode);
+  // Two boxes catch a mistyped password on sign-up, before the account is
+  // made; the check waits until something is typed in the second box.
+  const mismatch = mode === 'signup' && confirm.length > 0 && confirm !== password;
 
   async function resendConfirmation(target: string) {
     setError(null);
@@ -96,6 +100,10 @@ export default function AuthForm({
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (busy) return;
+    if (mode === 'signup' && password !== confirm) {
+      setError('Those passwords are not the same. Type the same one in both boxes.');
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
@@ -186,6 +194,31 @@ export default function AuthForm({
       {google ? (
         <>
           <a className="btn btn-ghost btn-wide" href={`/api/auth/google?${new URLSearchParams({ next })}`}>
+            <svg
+              className="google-mark"
+              viewBox="0 0 18 18"
+              width="18"
+              height="18"
+              aria-hidden="true"
+              focusable="false"
+            >
+              <path
+                fill="#4285f4"
+                d="M17.64 9.2c0-.63-.06-1.25-.16-1.84H9v3.48h4.84a4.14 4.14 0 0 1-1.8 2.72v2.26h2.91c1.7-1.57 2.69-3.88 2.69-6.62z"
+              />
+              <path
+                fill="#34a853"
+                d="M9 18c2.43 0 4.47-.8 5.96-2.18l-2.91-2.26c-.81.54-1.84.86-3.05.86-2.34 0-4.33-1.58-5.04-3.71H.96v2.33A9 9 0 0 0 9 18z"
+              />
+              <path
+                fill="#fbbc05"
+                d="M3.96 10.71a5.41 5.41 0 0 1 0-3.42V4.96H.96a9 9 0 0 0 0 8.08l3-2.33z"
+              />
+              <path
+                fill="#ea4335"
+                d="M9 3.58c1.32 0 2.51.45 3.44 1.35l2.58-2.58C13.46.89 11.43 0 9 0A9 9 0 0 0 .96 4.96l3 2.33C4.67 5.16 6.66 3.58 9 3.58z"
+              />
+            </svg>
             Continue with Google
           </a>
           <p className="muted small">or use your email and password</p>
@@ -208,6 +241,7 @@ export default function AuthForm({
           className={mode === 'signin' ? 'is-on' : ''}
           onClick={() => {
             setMode('signin');
+            setConfirm('');
             setError(null);
           }}
         >
@@ -218,6 +252,7 @@ export default function AuthForm({
           className={mode === 'signup' ? 'is-on' : ''}
           onClick={() => {
             setMode('signup');
+            setConfirm('');
             setError(null);
           }}
         >
@@ -269,6 +304,30 @@ export default function AuthForm({
           <span className="field-hint">At least 8 characters.</span>
         ) : null}
       </label>
+
+      {mode === 'signup' ? (
+        <label className="field">
+          <span className="field-label">Verify password</span>
+          <input
+            className="input"
+            type="password"
+            value={confirm}
+            onChange={(e) => setConfirm(e.target.value)}
+            autoComplete="new-password"
+            minLength={8}
+            required
+            id="confirm-password"
+            name="confirm-password"
+            aria-invalid={mismatch}
+            aria-describedby={mismatch ? 'confirm-password-hint' : undefined}
+          />
+          {mismatch ? (
+            <span className="field-hint is-error" id="confirm-password-hint">
+              Both boxes need the same password.
+            </span>
+          ) : null}
+        </label>
+      ) : null}
 
       {error ? (
         <p className="form-error" role="alert">
