@@ -6,7 +6,7 @@ import AccountPage from '@/app/app/account/page';
 import { confirmCheckoutReturn } from '@/lib/checkout-return';
 import { requireUser } from '@/lib/auth';
 
-const user = { id: 'host', name: 'Host', email: 'host@example.invalid', plan: 'note' as const, createdAt: '', sessionVersion: '1' };
+const user = { id: 'host', name: 'Host', email: 'host@example.invalid', plan: 'note' as const, createdAt: '', emailVerified: true, sessionVersion: '1' };
 vi.mock('@/lib/auth', () => ({ requireUser: vi.fn(), getUserById: vi.fn(), forgetUser: vi.fn() }));
 vi.mock('@/lib/checkout-return', () => ({ confirmCheckoutReturn: vi.fn() }));
 vi.mock('@/lib/my-invitations', () => ({ cachedMyInvitations: vi.fn(async () => []) }));

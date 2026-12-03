@@ -8,6 +8,8 @@ import { planKey, type PlanKey } from './plan-caps';
 export const SESSION_COOKIE = 'envelope_session';
 export const SESSION_MAX_AGE = 60 * 60 * 24 * 30;
 const RESET_MINUTES = 30;
+/** A signup link is not read straight away, so it lives longer than a reset. */
+const VERIFY_MINUTES = 60 * 24;
 
 type UserRow = {
   id: string;
@@ -19,6 +21,10 @@ type UserRow = {
   password_changed_at: Date;
   reset_hash: string | null;
   reset_expires: string | null;
+  email_verified_at: Date | null;
+  google_sub: string | null;
+  verify_hash: string | null;
+  verify_expires: string | null;
   plan: string;
 };
 
@@ -26,6 +32,7 @@ export type SessionUser = {
   id: string;
   name: string;
   email: string;
+  emailVerified: boolean;
   createdAt: string;
   sessionVersion: string;
   plan: PlanKey;
@@ -38,6 +45,7 @@ function toPublic(row: UserRow): SessionUser {
     id: row.id,
     name: row.name,
     email: row.email,
+    emailVerified: row.email_verified_at !== null,
     createdAt: iso(row.created_at),
     // No plan, or one this build does not know, is the smallest plan.
     plan: planKey(row.plan),
@@ -78,6 +86,7 @@ export async function createUser(
   name: string,
   email: string,
   password: string,
+  { verified = false } = {},
 ): Promise<SessionUser | null> {
   const id = `user_${randomBytes(8).toString('hex')}`;
   const salt = randomBytes(16).toString('hex');
@@ -85,10 +94,10 @@ export async function createUser(
 
   // The unique email index is what settles a race between two signups.
   const result = await getPool().query(
-    `insert into users (id, name, email, salt, hash, created_at, password_changed_at)
-     values ($1, $2, $3, $4, $5, $6, $6)
+    `insert into users (id, name, email, salt, hash, created_at, password_changed_at, email_verified_at)
+     values ($1, $2, $3, $4, $5, $6, $6, $7)
      on conflict (email) do nothing`,
-    [id, name, email.trim().toLowerCase(), salt, digest(password, salt), now],
+    [id, name, email.trim().toLowerCase(), salt, digest(password, salt), now, verified ? now : null],
   );
   if (!result.rowCount) return null;
 
@@ -96,6 +105,7 @@ export async function createUser(
     id,
     name,
     email: email.trim().toLowerCase(),
+    emailVerified: verified,
     createdAt: now.toISOString(),
     sessionVersion: now.toISOString(),
     // The column's default, spelled out so a create cannot forget it.
@@ -171,6 +181,7 @@ export async function resetPassword(token: string, password: string): Promise<Se
      )
      update users as u
         set salt = $2, hash = $3,
+            email_verified_at = coalesce(u.email_verified_at, clock_timestamp()),
             password_changed_at = greatest(
               clock_timestamp(), date_trunc('milliseconds', u.password_changed_at) + interval '1 millisecond'
             ),
@@ -186,6 +197,94 @@ export async function resetPassword(token: string, password: string): Promise<Se
   if (!user) return null;
   forgetUser(user.id);
   return toPublic(user);
+}
+
+/**
+ * A single-use confirmation link, valid for a day. Returns null once the address
+ * is already confirmed, so a resend never repoints an old message.
+ */
+export async function createVerifyToken(email: string): Promise<{ token: string; name: string } | null> {
+  const token = randomBytes(24).toString('base64url');
+  const result = await getPool().query<{ name: string }>(
+    `update users set verify_hash = $2,
+       verify_expires = floor(extract(epoch from clock_timestamp()) * 1000)::bigint + $3
+     where email = $1 and email_verified_at is null
+     returning name`,
+    [email.trim().toLowerCase(), tokenHash(token), VERIFY_MINUTES * 60 * 1000],
+  );
+  return result.rows[0] ? { token, name: result.rows[0].name } : null;
+}
+
+/** Remove only the link this delivery attempted, never a link issued since. */
+export async function revokeVerifyToken(email: string, token: string): Promise<void> {
+  await getPool().query(
+    'update users set verify_hash = null, verify_expires = null where email = $1 and verify_hash = $2',
+    [email.trim().toLowerCase(), tokenHash(token)],
+  );
+}
+
+export async function confirmEmail(token: string): Promise<SessionUser | null> {
+  const { rows } = await getPool().query<UserRow>(
+    `update users set email_verified_at = clock_timestamp(),
+       verify_hash = null, verify_expires = null
+     where verify_hash = $1
+       and verify_expires > extract(epoch from clock_timestamp()) * 1000
+     returning *`,
+    [tokenHash(token)],
+  );
+  const user = rows[0];
+  if (!user) return null;
+  forgetUser(user.id);
+  return toPublic(user);
+}
+
+/**
+ * Signs in from a Google ID token that `verifyGoogleIdToken` already checked.
+ * Google verified the address, so the account it creates or links is confirmed.
+ */
+export async function signInWithGoogle(profile: {
+  sub: string;
+  email: string;
+  name: string;
+}): Promise<SessionUser | null> {
+  const pool = getPool();
+  const email = profile.email.trim().toLowerCase();
+  const name = profile.name.trim().slice(0, 60) || email.split('@')[0];
+  if (!profile.sub || !email || !name) return null;
+
+  // The account this Google identity already links to.
+  const linked = await pool.query<UserRow>('select * from users where google_sub = $1', [profile.sub]);
+  if (linked.rows[0]) return toPublic(linked.rows[0]);
+
+  // Google verified the address, so it also confirms a password account with it.
+  const existing = await pool.query<UserRow>(
+    `update users set google_sub = $2,
+       email_verified_at = coalesce(email_verified_at, clock_timestamp())
+     where email = $1 and google_sub is null
+     returning *`,
+    [email, profile.sub],
+  );
+  if (existing.rows[0]) {
+    forgetUser(existing.rows[0].id);
+    return toPublic(existing.rows[0]);
+  }
+
+  // The address belongs to a different Google identity: refuse rather than take
+  // the account over.
+  const taken = await pool.query('select 1 from users where email = $1', [email]);
+  if (taken.rowCount) return null;
+
+  const id = `user_${randomBytes(8).toString('hex')}`;
+  const salt = randomBytes(16).toString('hex');
+  const now = new Date();
+  const inserted = await pool.query<UserRow>(
+    `insert into users (id, name, email, salt, hash, created_at, password_changed_at, email_verified_at, google_sub)
+     values ($1, $2, $3, $4, $5, $6, $6, $6, $7)
+     on conflict (email) do nothing
+     returning *`,
+    [id, name, email, salt, digest(randomBytes(32).toString('hex'), salt), now, profile.sub],
+  );
+  return inserted.rows[0] ? toPublic(inserted.rows[0]) : null;
 }
 
 // Kept on globalThis so `next dev` reloading this module does not throw the

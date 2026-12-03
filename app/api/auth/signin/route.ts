@@ -43,6 +43,21 @@ export async function POST(request: Request) {
       );
     }
 
+    // The password matched, so naming the address reveals nothing new. The
+    // form uses the address to offer another confirmation link.
+    if (!user.emailVerified) {
+      return gate.applyCookie(
+        NextResponse.json(
+          {
+            error: 'Confirm your email address first. Check your inbox, or send the link again.',
+            code: 'unverified',
+            email: user.email,
+          },
+          { status: 403 },
+        ),
+      );
+    }
+
     const response = NextResponse.json({ user });
     response.cookies.set(
       SESSION_COOKIE,

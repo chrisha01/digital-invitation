@@ -86,7 +86,7 @@ async function makeUser(plan: PlanKey): Promise<SessionUser> {
     [id, 'Plan Test', email, now, plan],
   );
 
-  return { id, name: 'Plan Test', email, createdAt: now, sessionVersion: now, plan };
+  return { id, name: 'Plan Test', email, createdAt: now, emailVerified: true, sessionVersion: now, plan };
 }
 
 /** These tests start after acceptance; the acceptance route is covered in co-hosts.test.ts. */

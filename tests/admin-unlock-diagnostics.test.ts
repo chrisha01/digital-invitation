@@ -6,7 +6,7 @@ vi.mock('server-only', () => ({}));
 vi.mock('next/headers', () => ({ cookies: async () => { operator.cookieError(); return { get: () => ({ value: 'private-session-fixture' }) }; } }));
 vi.mock('@/lib/auth', () => ({
   SESSION_COOKIE: 'envelope_session',
-  readSession: async () => { operator.sessionError(); return { id: 'operator', sessionVersion: '2026-01-01T00:00:00.000Z' }; },
+  readSession: async () => { operator.sessionError(); return { id: 'operator', emailVerified: true, sessionVersion: '2026-01-01T00:00:00.000Z' }; },
 }));
 vi.mock('@/lib/admin-totp', () => ({ parseAdminTotpSecrets: () => new Map([['operator', Buffer.alloc(20)]]), isAdminTotpCode: () => true }));
 vi.mock('@/lib/auth-origin', () => ({ authEmailOrigin: () => 'https://example.test' }));

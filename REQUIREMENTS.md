@@ -179,12 +179,14 @@ unimplemented.
 
 | # | Requirement |
 | --- | --- |
-| A1 | Sign up, sign in, sign out and password reset (scrypt hashes, signed session cookie, 30-day expiry). |
+| A1 | Sign up, sign in (email and password, or Google), sign out and password reset (scrypt hashes, signed session cookie, 30-day expiry). |
 | A2 | Every invitation has an owner; the dashboard lists only invitations you own or co-host. |
 | A3 | Co-host management access is bound to the account that explicitly accepts the one-time emailed link while signed in as the recipient. |
 | A4 | Only the owner may delete an invitation; co-hosts may edit and manage guests. |
 | A5 | Password reset links are emailed when a mail provider is configured; with none, the link is returned only in development. |
 | A6 | Invitations created before accounts existed are adopted by the first account to sign in. |
+| A7 | A new account confirms its address from a one-time emailed link (24 hours, works once) before it signs in, and can ask for another link. With no mail provider, sign-up confirms immediately instead of locking everyone out; a password reset also counts as confirming. |
+| A8 | Google sign-in verifies the ID token's signature, issuer, audience and expiry, and creates or links a confirmed account. It refuses an address already linked to another Google identity. |
 
 ### 3.11 App shell **[built]**
 

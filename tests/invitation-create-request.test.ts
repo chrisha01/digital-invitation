@@ -13,7 +13,7 @@ vi.mock('@/lib/my-invitations', () => ({ cachedMyInvitations: vi.fn() }));
 
 it('creates a draft for the verified request session without ambient cookies', async () => {
   vi.mocked(readSession).mockResolvedValue({ id: 'owner', name: 'Owner', email: 'owner@example.invalid',
-    createdAt: '', sessionVersion: '1', plan: 'note' });
+    createdAt: '', emailVerified: true, sessionVersion: '1', plan: 'note' });
   const response = await POST(new NextRequest('https://example.invalid/api/invitations', {
     method: 'POST', headers: { cookie: 'envelope_session=fixture' }, body: JSON.stringify({ ownerId: 'other' }),
   }));

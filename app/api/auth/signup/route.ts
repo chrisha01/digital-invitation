@@ -7,8 +7,12 @@ import {
   sessionCookieOptions,
   validateSignup,
 } from '@/lib/auth';
+import { appOrigin } from '@/lib/app-origin';
+import { DEFAULT_AUTH_DESTINATION, safeAuthDestination } from '@/lib/auth-destination';
+import { emailSetup } from '@/lib/email';
 import { rateGate } from '@/lib/rate-limit';
 import { claimOrphanInvitations } from '@/lib/store';
+import { sendVerification } from '@/lib/verify-email';
 
 export const dynamic = 'force-dynamic';
 
@@ -21,15 +25,24 @@ export async function POST(request: Request) {
     if (!gate.ok) return gate.response;
 
     const body = (await request.json().catch(() => null)) as
-      | { name?: string; email?: string; password?: string }
+      | { name?: string; email?: string; password?: string; next?: unknown }
       | null;
 
     const checked = validateSignup(body ?? {});
     if ('error' in checked) {
       return gate.applyCookie(NextResponse.json({ error: checked.error }, { status: 400 }));
     }
+    const next = safeAuthDestination(body?.next, { allowCoHost: true }) ?? DEFAULT_AUTH_DESTINATION;
 
-    const user = await createUser(checked.name, checked.email, checked.password);
+    const setup = emailSetup();
+    const origin = appOrigin();
+    // Without a way to deliver a link there is nothing to confirm, so the
+    // account is usable straight away instead of locking the first signup out.
+    const canConfirm = Boolean(setup.provider && origin);
+
+    const user = await createUser(checked.name, checked.email, checked.password, {
+      verified: !canConfirm,
+    });
     if (!user) {
       return gate.applyCookie(
         NextResponse.json(
@@ -43,12 +56,28 @@ export async function POST(request: Request) {
     // the first account on this machine.
     if (await isOnlyUser(user.id)) await claimOrphanInvitations(user.id);
 
-    const response = NextResponse.json({ user }, { status: 201 });
-    response.cookies.set(
-      SESSION_COOKIE,
-      await issueSession(user.id, user.sessionVersion),
-      sessionCookieOptions(),
-    );
+    let verification: 'sent' | 'failed' | 'skipped' = 'skipped';
+    if (setup.provider && origin) {
+      try {
+        verification = (await sendVerification(setup, origin, user.email, next)) === 'sent'
+          ? 'sent'
+          : 'failed';
+      } catch (error) {
+        console.error('signup: verification email failed:', error instanceof Error ? error.message : error);
+        verification = 'failed';
+      }
+    }
+
+    const response = NextResponse.json({ user, verification }, { status: 201 });
+    // Nothing signs in until the address is confirmed; a delivery that failed
+    // can be retried from the sign-in page without losing the account.
+    if (user.emailVerified) {
+      response.cookies.set(
+        SESSION_COOKIE,
+        await issueSession(user.id, user.sessionVersion),
+        sessionCookieOptions(),
+      );
+    }
     return gate.applyCookie(response);
   } catch (error) {
     // Same temporary outage as sign-in: say so rather than failing as a 500.

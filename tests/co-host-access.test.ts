@@ -5,7 +5,7 @@ import { buildInvitation } from '@/lib/defaults';
 
 const user: SessionUser = {
   id: 'user_invited', name: 'Co-host', email: 'cohost@example.com',
-  createdAt: '', sessionVersion: '', plan: 'note',
+  createdAt: '', emailVerified: true, sessionVersion: '', plan: 'note',
 };
 
 const invitation = {

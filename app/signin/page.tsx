@@ -5,6 +5,7 @@ import AuthForm from '@/components/AuthForm';
 import BrandMark from '@/components/BrandMark';
 import { currentUser } from '@/lib/auth';
 import { DEFAULT_AUTH_DESTINATION, safeAuthDestination } from '@/lib/auth-destination';
+import { googleSetup } from '@/lib/google';
 
 export const dynamic = 'force-dynamic';
 
@@ -17,9 +18,9 @@ export const metadata: Metadata = {
 export default async function SignInPage({
   searchParams,
 }: {
-  searchParams: Promise<{ next?: string | string[] }>;
+  searchParams: Promise<{ next?: string | string[]; google?: string | string[] }>;
 }) {
-  const { next } = await searchParams;
+  const { next, google } = await searchParams;
   const target = safeAuthDestination(next, { allowCoHost: true }) ?? DEFAULT_AUTH_DESTINATION;
 
   const user = await currentUser();
@@ -33,7 +34,11 @@ export default async function SignInPage({
         </Link>
       </header>
       <main className="auth-main">
-        <AuthForm next={target} />
+        <AuthForm
+          next={target}
+          google={Boolean(googleSetup())}
+          googleFailed={typeof google === 'string' ? google : undefined}
+        />
       </main>
     </div>
   );

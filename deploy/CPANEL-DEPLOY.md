@@ -55,6 +55,15 @@ present, so a missing value looks like a broken page rather than a config error.
 
 - Core: `NODE_ENV=production`, `APP_URL` (the public origin, used for absolute
   links and origin checks), `DATABASE_URL`.
+- Email confirmation and password reset — `RESEND_API_KEY` and `EMAIL_FROM` (or
+  the `EMAIL_API_URL`, `EMAIL_API_KEY`, `EMAIL_FROM` gateway triple). Sign-up
+  emails a one-time confirmation link and nothing signs in until it is opened;
+  with no provider configured, sign-up marks the address confirmed so a fresh
+  install is still usable.
+- Google sign-in — `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` from a Google
+  OAuth client whose authorised redirect URI is exactly
+  `${APP_URL}/api/auth/google/callback`. With either unset the button is hidden
+  and the routes refuse.
 - Paid checkout — without all seven the plan cards stay hidden behind "Paid
   checkout is currently unavailable": `POLAR_CHECKOUT_ENABLED=1`,
   `POLAR_SERVER=production`, `POLAR_ORGANIZATION_ID`,

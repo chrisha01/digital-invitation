@@ -69,7 +69,7 @@ describe('getting started from the homepage', () => {
   it('addresses the hero to the signed-in host and links to their dashboard without loading their invitations', async () => {
     vi.mocked(currentUser).mockResolvedValueOnce({
       id: 'host', email: 'host@example.invalid', name: 'Sample Host', plan: 'note',
-      createdAt: '2026-01-01T00:00:00.000Z', sessionVersion: '1',
+      createdAt: '2026-01-01T00:00:00.000Z', emailVerified: true, sessionVersion: '1',
     });
     const html = await renderHome();
     const hero = html.match(/<section class="hero">[^]*?<\/section>/)?.[0] ?? '';
@@ -84,7 +84,7 @@ describe('getting started from the homepage', () => {
 
   it.each(['existing', 'unavailable'])('opens the workspace instead of starting a draft when invitations are %s', async (status) => {
     vi.mocked(currentUser).mockResolvedValueOnce({ id: 'host', name: 'Host', email: 'host@example.invalid',
-      plan: 'suite', createdAt: '2026-01-01T00:00:00.000Z', sessionVersion: '1' });
+      plan: 'suite', createdAt: '2026-01-01T00:00:00.000Z', emailVerified: true, sessionVersion: '1' });
     if (status === 'existing') vi.mocked(hasManageableInvitation).mockResolvedValueOnce(true);
     else vi.mocked(hasManageableInvitation).mockRejectedValueOnce(new Error('offline'));
     const html = await renderHome();
@@ -142,7 +142,7 @@ describe('comparing plans on the homepage', () => {
       }
       vi.mocked(currentUser).mockResolvedValueOnce({
         id: 'host', email: 'host@example.invalid', name: 'Host', plan: 'letter',
-        createdAt: '2026-01-01T00:00:00.000Z', sessionVersion: '1',
+        createdAt: '2026-01-01T00:00:00.000Z', emailVerified: true, sessionVersion: '1',
       });
       plans = await renderPlans();
       expect(plans).toContain('Choose Suite</button>');

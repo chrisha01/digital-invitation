@@ -49,7 +49,15 @@ function introCopy(next: string, mode: Mode): { title: string; sub: string } {
   };
 }
 
-export default function AuthForm({ next }: { next: string }) {
+export default function AuthForm({
+  next,
+  google,
+  googleFailed,
+}: {
+  next: string;
+  google: boolean;
+  googleFailed?: string;
+}) {
   const router = useRouter();
   // Arriving from "Create an invitation" means they came here to start one, so
   // the form opens on sign-up with a reason rather than a welcome back.
@@ -59,7 +67,31 @@ export default function AuthForm({ next }: { next: string }) {
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // Set once signing up needs the address confirmed; nothing signs in until
+  // the emailed link is opened, so the form is replaced by what to do next.
+  const [verifyFor, setVerifyFor] = useState<{ email: string; sent: boolean } | null>(null);
+  const [resent, setResent] = useState(false);
   const intro = introCopy(next, mode);
+
+  async function resendConfirmation(target: string) {
+    setError(null);
+    setResent(false);
+    try {
+      const res = await fetch('/api/auth/verify', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ email: target, next }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        setError(data?.error ?? 'That did not work. Please try again.');
+        return;
+      }
+      setResent(true);
+    } catch {
+      setError('Network problem — please try again.');
+    }
+  }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -70,11 +102,28 @@ export default function AuthForm({ next }: { next: string }) {
       const res = await fetch(`/api/auth/${mode}`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(mode === 'signup' ? { name, email, password } : { email, password }),
+        body: JSON.stringify(
+          mode === 'signup' ? { name, email, password, next } : { email, password },
+        ),
       });
       const data = await res.json();
       if (!res.ok) {
+        // An unconfirmed account is refused with this code so the form can say
+        // how to finish instead of blaming the password.
+        if (data?.code === 'unverified') {
+          setVerifyFor({ email: typeof data.email === 'string' ? data.email : email, sent: false });
+          setError(data?.error ?? 'Confirm your email address first.');
+          return;
+        }
         setError(data?.error ?? 'That did not work. Please try again.');
+        return;
+      }
+      if (mode === 'signup' && data?.verification === 'sent') {
+        setVerifyFor({ email, sent: true });
+        return;
+      }
+      if (mode === 'signup' && data?.verification === 'failed') {
+        setVerifyFor({ email, sent: false });
         return;
       }
       const plan = checkoutPlanFromDestination(next);
@@ -96,10 +145,62 @@ export default function AuthForm({ next }: { next: string }) {
     }
   }
 
+  if (verifyFor) {
+    return (
+      <div className="auth-card">
+        <h1>{verifyFor.sent ? 'Check your email' : 'Confirm your email'}</h1>
+        <p className="muted small">
+          {verifyFor.sent
+            ? `We sent a confirmation link to ${verifyFor.email}. The link works once and expires in 24 hours.`
+            : `The confirmation email for ${verifyFor.email} was not sent, or has not been opened yet. We can send another link.`}
+        </p>
+        {resent ? (
+          <p className="muted small" role="status">
+            Another link is on its way. Check the inbox and the spam folder.
+          </p>
+        ) : null}
+        {error ? (
+          <p className="form-error" role="alert">
+            {error}
+          </p>
+        ) : null}
+        <button
+          type="button"
+          className="btn btn-primary btn-wide"
+          onClick={() => resendConfirmation(verifyFor.email)}
+        >
+          Send the link again
+        </button>
+        <a className="muted small" href={authPageHref('/signin', next)}>
+          Back to sign in
+        </a>
+      </div>
+    );
+  }
+
   return (
     <form className="auth-card" onSubmit={submit}>
       <h1>{intro.title}</h1>
       <p className="muted small">{intro.sub}</p>
+
+      {google ? (
+        <>
+          <a className="btn btn-ghost btn-wide" href={`/api/auth/google?${new URLSearchParams({ next })}`}>
+            Continue with Google
+          </a>
+          <p className="muted small">or use your email and password</p>
+        </>
+      ) : null}
+
+      {googleFailed ? (
+        <p className="form-error" role="alert">
+          {googleFailed === 'unavailable'
+            ? 'Google sign-in is not set up on this server. Use your email and password.'
+            : googleFailed === 'taken'
+              ? 'That Google account belongs to a different person on Gatherly. Sign in with its password instead.'
+              : 'Google sign-in did not finish. Try again, or use your email and password.'}
+        </p>
+      ) : null}
 
       <div className="seg seg-wrap auth-tabs">
         <button

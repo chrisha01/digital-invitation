@@ -12,7 +12,7 @@ vi.mock('@/lib/polar-checkout', () => ({ startPolarCheckout: vi.fn() }));
 const products = { letter: '00000000-0000-4000-8000-000000000011', suite: '00000000-0000-4000-8000-000000000012' };
 const organizationId = '00000000-0000-4000-8000-000000000010';
 const buyer = { id: 'user_1', name: 'Test Buyer', email: 'buyer@example.invalid',
-  plan: 'note' as const, createdAt: '', sessionVersion: '1' };
+  plan: 'note' as const, createdAt: '', emailVerified: true, sessionVersion: '1' };
 const request = (plan: string) => new NextRequest('https://gatherly.example.invalid/api/checkout', {
   method: 'POST',
   headers: { 'content-type': 'application/json', cookie: 'envelope_session=fixture-session' },

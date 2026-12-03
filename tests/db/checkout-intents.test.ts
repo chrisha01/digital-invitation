@@ -66,7 +66,7 @@ beforeEach(async () => {
   await getPool().query(`insert into users (id,name,email,salt,hash,created_at,password_changed_at,plan)
     values ($1,'Buyer','intent@example.invalid','s','h',now(),now(),'note')`, [account]);
   vi.mocked(readSession).mockResolvedValue({ id: account, name: 'Buyer', email: 'intent@example.invalid',
-    plan: 'note', createdAt: '', sessionVersion: '1' });
+    plan: 'note', createdAt: '', emailVerified: true, sessionVersion: '1' });
 });
 afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 afterAll(async () => { await getPool().end(); });
