@@ -6508,3 +6508,126 @@ input[type='range'] {
   .sample-page > .guest-stage,
   .sample-banner .sample-instruction { display: none; }
 }
+
+/* ---------- app seating plan: room, party tray and plan column ---------- */
+
+/* The room and the panel that changes it sit together, so going between a
+   table and its chairs, rotation and seats is one glance, not a scroll. */
+/* The column shape follows the room's own width, not the window's: the app
+   frame stays narrow on tablets however wide the screen is. */
+.m-plan-wrap {
+  container-type: inline-size;
+}
+
+.m-plan {
+  display: grid;
+  gap: 18px;
+  align-items: start;
+}
+
+.m-plan-room {
+  min-width: 0;
+}
+
+.m-plan-side {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  /* A table edited from the list lands here with the foot of the room still
+     in sight above the editor, so the plan comes with its editor. */
+  scroll-margin-top: 20vh;
+}
+
+@container (min-width: 1000px) {
+  .m-plan {
+    grid-template-columns: minmax(0, 1fr) 320px;
+  }
+
+  /* The column follows the room while you pan around the floor. */
+  .m-plan-side {
+    /* Beside the room, so the top of the plan shows the room and editor. */
+    scroll-margin-top: 12px;
+    position: sticky;
+    top: 24px;
+    max-height: calc(100dvh - 48px);
+    overflow-y: auto;
+    padding-right: 4px;
+  }
+}
+
+/* Parties still to seat, one tap away from the room rather than at the foot
+   of the page. */
+.m-tray {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.m-tray-picked {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--accent);
+  border-radius: 10px;
+  background: rgba(176, 141, 87, 0.1);
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+
+.m-tray-picked .btn {
+  flex: none;
+  margin-top: 0;
+}
+
+.m-tray-done {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.m-chips {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 6px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+  scrollbar-width: none;
+}
+
+.m-chips::-webkit-scrollbar {
+  display: none;
+}
+
+.m-chip {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  flex: none;
+  padding: 7px 11px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 12.5px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.m-chip span {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.m-chip.is-picked {
+  border-color: var(--accent);
+  background: rgba(176, 141, 87, 0.14);
+}
+
+/* Free chairs answer back while a party is waiting to be seated. */
+.m-floor .seat-chair.is-open {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px rgba(176, 141, 87, 0.3);
+}

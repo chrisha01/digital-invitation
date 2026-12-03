@@ -96,6 +96,8 @@ export default function AppSeatingPlan({ initial }: { initial: Invitation }) {
   const [copied, setCopied] = useState(false);
   const { copy: clipboardCopy, outcome: copyOutcome, clear: clearCopy } = useCopy();
   const floorRef = useRef<HTMLDivElement>(null);
+  const floorScroll = useRef<HTMLDivElement>(null);
+  const sideRef = useRef<HTMLDivElement>(null);
   const drag = useRef<{
     kind: 'table' | 'item';
     id: string;
@@ -235,6 +237,31 @@ export default function AppSeatingPlan({ initial }: { initial: Invitation }) {
   // An in-app link unmounts the page without hiding it.
   useEffect(() => () => flush(), [flush]);
 
+  // A table picked from the list is brought into view, so editing never leaves
+  // you looking at an empty corner of the room. A drag is left alone: the
+  // finger is already on the table, and panning would fight it.
+  useEffect(() => {
+    const view = floorScroll.current;
+    if (!selected || !view || drag.current) return;
+    const node = Array.from(
+      floorRef.current?.querySelectorAll<HTMLElement>('[data-floor-id]') ?? [],
+    ).find((element) => element.dataset.floorId === selected.id);
+    if (!node) return;
+    view.scrollTo({
+      left: Math.max(0, node.offsetLeft + node.offsetWidth / 2 - view.clientWidth / 2),
+      top: Math.max(0, node.offsetTop + node.offsetHeight / 2 - view.clientHeight / 2),
+      behavior: 'smooth',
+    });
+  }, [selected]);
+
+  // A table picked from the list further down is brought up to the plan and
+  // its editor, so the tap never leaves you looking at the list it came from.
+  function editFromList(tableId: string) {
+    setSelected({ kind: 'table', id: tableId });
+    setHint(null);
+    sideRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
   // Every edit reads the latest plan inside the updater, so two quick taps
   // (a chair added while a party is seated) cannot undo each other.
   function seatAt(guestId: string, tableId: string, chair = 0) {
@@ -439,7 +466,9 @@ export default function AppSeatingPlan({ initial }: { initial: Invitation }) {
         </p>
       ) : null}
 
-      <section className="m-panel">
+      <div className="m-plan-wrap">
+      <div className="m-plan">
+      <section className="m-panel m-plan-room">
         <div className="m-panel-head">
           <h2>The room</h2>
           <span className="m-table-load">
@@ -447,10 +476,51 @@ export default function AppSeatingPlan({ initial }: { initial: Invitation }) {
           </span>
         </div>
 
+        {attending.length ? (
+          <div className="m-tray">
+            {picked ? (
+              <p className="m-tray-picked">
+                <span>
+                  Seating {byId.get(picked)?.name ?? 'that party'} — tap a chair, or a free
+                  chair ringed in gold.
+                </span>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-small"
+                  onClick={() => setPicked(null)}
+                >
+                  Stop
+                </button>
+              </p>
+            ) : null}
+            <div className="m-chips">
+              {unseated.length ? (
+                unseated.map((guest) => (
+                  <button
+                    key={guest.id}
+                    type="button"
+                    className={`m-chip${picked === guest.id ? ' is-picked' : ''}`}
+                    aria-pressed={picked === guest.id}
+                    onClick={() => {
+                      setPicked(picked === guest.id ? null : guest.id);
+                      setHint(null);
+                    }}
+                  >
+                    {guest.name}
+                    <span>{partySize(guest)}</span>
+                  </button>
+                ))
+              ) : (
+                <span className="m-tray-done">Everyone has a chair.</span>
+              )}
+            </div>
+          </div>
+        ) : null}
+
         {plan.tables.length === 0 && !items.length ? (
           <p>The room is empty. Add a table and it is drawn here.</p>
         ) : (
-          <div className="m-floor-scroll">
+          <div className="m-floor-scroll" ref={floorScroll}>
             <div className="m-floor" ref={floorRef}>
               {items.map((item) => (
                 <div
@@ -463,6 +533,7 @@ export default function AppSeatingPlan({ initial }: { initial: Invitation }) {
                     .filter(Boolean)
                     .join(' ')}
                   data-shape={item.shape}
+                  data-floor-id={item.id}
                   style={{
                     left: `${item.x}%`,
                     top: `${item.y}%`,
@@ -497,6 +568,7 @@ export default function AppSeatingPlan({ initial }: { initial: Invitation }) {
                       top: `${table.y}%`,
                       transform: `translate(-50%, -50%) rotate(${table.rotation ?? 0}deg)`,
                     }}
+                    data-floor-id={table.id}
                     onPointerDown={(e) => beginMove(e, 'table', table.id, table.x, table.y)}
                   >
                     <span className="seat-table-name">{table.name}</span>
@@ -531,6 +603,7 @@ export default function AppSeatingPlan({ initial }: { initial: Invitation }) {
                             orphan ? 'is-orphan' : '',
                             continued ? 'is-continued' : '',
                             held ? 'is-spare' : '',
+                            !occupantId && !held && picked ? 'is-open' : '',
                           ]
                             .filter(Boolean)
                             .join(' ')}
@@ -542,7 +615,7 @@ export default function AppSeatingPlan({ initial }: { initial: Invitation }) {
                               return;
                             }
                             if (!picked) {
-                              setHint('Pick a party below, then tap a chair.');
+                              setHint('Pick a party above, then tap a chair.');
                               return;
                             }
                             seatAt(picked, table.id, index);
@@ -574,13 +647,14 @@ export default function AppSeatingPlan({ initial }: { initial: Invitation }) {
               : (
                   <>
                     <span className="m-floor-hint-narrow">Swipe the room to see all of it. </span>
-                    Drag a table or a venue item to move it. Tap a party below, then tap a chair.
+                    Drag a table or a venue item to move it. Tap a party above, then tap a chair.
                   </>
                 ))}
         </p>
       </section>
 
-      {selectedTable ? (
+      <div className="m-plan-side" ref={sideRef}>
+        {selectedTable ? (
         <section className="m-panel">
           <div className="m-panel-head">
             <h2>{selectedTable.name}</h2>
@@ -798,14 +872,82 @@ export default function AppSeatingPlan({ initial }: { initial: Invitation }) {
             Remove item
           </button>
         </section>
-      ) : null}
+        ) : null}
+
+        <section className="m-panel">
+          <div className="m-panel-head">
+            <h2>Plan</h2>
+            <button type="button" className="btn btn-ghost btn-small" onClick={addTable}>
+              Add table
+            </button>
+          </div>
+
+          <label className="field">
+            <span className="field-label">How to seat everyone</span>
+            <select
+              className="m-select"
+              aria-label="How to seat everyone"
+              value={seatMode}
+              onChange={(e) => setSeatMode(e.target.value as SeatMode)}
+            >
+              <option value="balanced">Balanced tables</option>
+              <option value="grouped">Groups together</option>
+            </select>
+          </label>
+
+          <button
+            type="button"
+            className="btn btn-primary"
+            disabled={!plan.tables.length || !attending.length}
+            onClick={() => {
+              setPlan((prev) => autoSeat(prev.tables, attending, seatMode));
+              setAttempt(null);
+              setHint(null);
+            }}
+          >
+            Seat everyone
+          </button>
+
+          <div className="m-table-tools">
+            <button
+              type="button"
+              className="btn btn-ghost btn-small"
+              onClick={copyPlan}
+              disabled={!plan.tables.length}
+            >
+              {copied ? 'Copied' : 'Copy plan'}
+            </button>
+            <button
+              type="button"
+              className="btn btn-ghost btn-small"
+              onClick={() => window.print()}
+            >
+              Print
+            </button>
+            <Link
+              className="btn btn-ghost btn-small"
+              href={`/i/${initial.id}`}
+              target="_blank"
+              rel="noreferrer"
+            >
+              View invitation
+            </Link>
+          </div>
+          {copyOutcome && copyOutcome.outcome === 'failed' ? (
+            <CopyFallback outcome={copyOutcome} />
+          ) : null}
+          <span className="sr-only" role="status">
+            {copyOutcome && copyOutcome.outcome === 'copied' ? 'Seating plan copied' : ''}
+          </span>
+        </section>
+      </div>
+      </div>
+      </div>
 
       <section className="m-panel">
         <div className="m-panel-head">
           <h2>Tables</h2>
-          <button type="button" className="btn btn-ghost btn-small" onClick={addTable}>
-            Add table
-          </button>
+          <span className="m-table-load">{totalSeats} chairs</span>
         </div>
 
         <label className="field">
@@ -871,7 +1013,7 @@ export default function AppSeatingPlan({ initial }: { initial: Invitation }) {
                   <button
                     type="button"
                     className="btn btn-ghost btn-small"
-                    onClick={() => setSelected({ kind: 'table', id: table.id })}
+                    onClick={() => editFromList(table.id)}
                   >
                     Edit
                   </button>
@@ -891,58 +1033,6 @@ export default function AppSeatingPlan({ initial }: { initial: Invitation }) {
           })
         )}
 
-        <label className="field">
-          <span className="field-label">How to seat everyone</span>
-          <select
-            className="m-select"
-            aria-label="How to seat everyone"
-            value={seatMode}
-            onChange={(e) => setSeatMode(e.target.value as SeatMode)}
-          >
-            <option value="balanced">Balanced tables</option>
-            <option value="grouped">Groups together</option>
-          </select>
-        </label>
-
-        <button
-          type="button"
-          className="btn btn-primary"
-          disabled={!plan.tables.length || !attending.length}
-          onClick={() => {
-            setPlan((prev) => autoSeat(prev.tables, attending, seatMode));
-            setAttempt(null);
-            setHint(null);
-          }}
-        >
-          Seat everyone
-        </button>
-
-        <div className="m-table-tools">
-          <button
-            type="button"
-            className="btn btn-ghost btn-small"
-            onClick={copyPlan}
-            disabled={!plan.tables.length}
-          >
-            {copied ? 'Copied' : 'Copy plan'}
-          </button>
-          <button
-            type="button"
-            className="btn btn-ghost btn-small"
-            onClick={() => window.print()}
-          >
-            Print
-          </button>
-          <Link className="btn btn-ghost btn-small" href={`/i/${initial.id}`} target="_blank" rel="noreferrer">
-            View invitation
-          </Link>
-        </div>
-        {copyOutcome && copyOutcome.outcome === 'failed' ? (
-          <CopyFallback outcome={copyOutcome} />
-        ) : null}
-        <span className="sr-only" role="status">
-          {copyOutcome && copyOutcome.outcome === 'copied' ? 'Seating plan copied' : ''}
-        </span>
       </section>
 
       <section className="m-panel">
