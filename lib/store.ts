@@ -13,16 +13,17 @@ import type { Invitation, InvitationSummary } from './types';
  * the store was a JSON file, so callers did not change.
  */
 
-type DocumentRow = { document: Invitation; co_host_grants: CoHostGrant[] };
+type DocumentRow = { document: Invitation; co_host_grants: CoHostGrant[] | null };
 const DOCUMENT_COLUMNS = 'document, co_host_grants';
 
 /** ACL data is always derived from the grant column, not editable/imported JSON. */
 function withCoHosts({ document, co_host_grants }: DocumentRow): Invitation {
+  const grants = co_host_grants ?? [];
   return {
     ...document,
-    collaborators: co_host_grants.map(({ email }) => email),
-    pendingCollaborators: co_host_grants.filter(({ accountId }) => !accountId).map(({ email }) => email),
-    collaboratorAccountIds: co_host_grants.flatMap(({ accountId }) => accountId ? [accountId] : []),
+    collaborators: grants.map(({ email }) => email),
+    pendingCollaborators: grants.filter(({ accountId }) => !accountId).map(({ email }) => email),
+    collaboratorAccountIds: grants.flatMap(({ accountId }) => accountId ? [accountId] : []),
   };
 }
 

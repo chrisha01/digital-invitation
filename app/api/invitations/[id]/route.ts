@@ -107,9 +107,9 @@ export async function DELETE(_request: Request, ctx: { params: Promise<{ id: str
     await discardImages(removed);
     return NextResponse.json({ ok: true });
   } catch (error) {
-    console.error('Error deleting invitation:', error);
+    console.error('Error deleting invitation:', error instanceof Error ? error.stack : error);
     return NextResponse.json(
-      { error: 'Failed to delete invitation. Please try again.' },
+      { error: 'Failed to delete invitation. Please try again.', detail: error instanceof Error ? error.message : String(error) },
       { status: 500 }
     );
   }

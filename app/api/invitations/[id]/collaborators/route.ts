@@ -89,9 +89,9 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
       pending: true,
     });
   } catch (error) {
-    console.error('Error adding co-host grant:', error);
+    console.error('Error adding co-host grant:', error instanceof Error ? error.stack : error);
     return NextResponse.json(
-      { error: 'Failed to add co-host. Please try again.' },
+      { error: 'Failed to add co-host. Please try again.', detail: error instanceof Error ? error.message : String(error) },
       { status: 500 }
     );
   }
@@ -110,9 +110,9 @@ export async function DELETE(request: Request, ctx: { params: Promise<{ id: stri
     if (!roster) return NextResponse.json({ error: 'Not found' }, { status: 404 });
     return NextResponse.json(roster);
   } catch (error) {
-    console.error('Error removing co-host grant:', error);
+    console.error('Error removing co-host grant:', error instanceof Error ? error.stack : error);
     return NextResponse.json(
-      { error: 'Failed to remove co-host. Please try again.' },
+      { error: 'Failed to remove co-host. Please try again.', detail: error instanceof Error ? error.message : String(error) },
       { status: 500 }
     );
   }

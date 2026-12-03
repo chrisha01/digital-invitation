@@ -4,7 +4,7 @@ import type { SessionUser } from './auth';
 import { getPool } from './db';
 
 export type CoHostGrant = { email: string; nonce: string; accountId?: string };
-type GrantRow = { owner_id: string | null; co_host_grants: CoHostGrant[] };
+type GrantRow = { owner_id: string | null; co_host_grants: CoHostGrant[] | null };
 
 export function coHostRoster(grants: CoHostGrant[]) {
   return {
@@ -27,6 +27,9 @@ async function changeGrants<T>(
     const { rows } = await client.query<GrantRow>(
       'select owner_id, co_host_grants from invitations where id = $1 for update', [id],
     );
+    if (rows[0] && rows[0].co_host_grants === null) {
+      rows[0].co_host_grants = [];
+    }
     const next = rows[0] ? await change(rows[0], client) : null;
     if (!next) {
       await client.query('rollback');
@@ -48,8 +51,9 @@ async function changeGrants<T>(
 type AddResult = { grant: CoHostGrant } | { error: 'duplicate' | 'limit' };
 
 export function addCoHostGrant(id: string, ownerId: string, email: string) {
-  return changeGrants<AddResult>(id, ({ owner_id, co_host_grants: grants }) => {
+  return changeGrants<AddResult>(id, ({ owner_id, co_host_grants: rawGrants }) => {
     if (owner_id !== ownerId) return null;
+    const grants = rawGrants ?? [];
     if (grants.some((grant) => grant.email === email)) return { grants, result: { error: 'duplicate' } };
     if (grants.length >= MAX_COLLABORATORS) return { grants, result: { error: 'limit' } };
     const grant = { email, nonce: randomUUID() };
@@ -58,8 +62,9 @@ export function addCoHostGrant(id: string, ownerId: string, email: string) {
 }
 
 export function removeCoHostGrant(id: string, ownerId: string, email: string) {
-  return changeGrants<ReturnType<typeof coHostRoster>>(id, ({ owner_id, co_host_grants: grants }) => {
+  return changeGrants<ReturnType<typeof coHostRoster>>(id, ({ owner_id, co_host_grants: rawGrants }) => {
     if (owner_id !== ownerId) return null;
+    const grants = rawGrants ?? [];
     const remaining = grants.filter((grant) => grant.email !== email);
     return { grants: remaining, result: coHostRoster(remaining) };
   });
@@ -69,12 +74,14 @@ export async function pendingCoHostNonce(id: string, ownerId: string, email: str
   const { rows } = await getPool().query<GrantRow>(
     'select co_host_grants from invitations where id = $1 and owner_id = $2', [id, ownerId],
   );
-  return rows[0]?.co_host_grants.find((grant) => grant.email === email && !grant.accountId)?.nonce ?? null;
+  const grants = rows[0]?.co_host_grants ?? [];
+  return grants.find((grant) => grant.email === email && !grant.accountId)?.nonce ?? null;
 }
 
 export async function acceptCoHostGrant(id: string, user: SessionUser, nonce: string, expiresAt: number) {
-  return (await changeGrants(id, async ({ owner_id, co_host_grants: grants }, client) => {
+  return (await changeGrants(id, async ({ owner_id, co_host_grants: rawGrants }, client) => {
     if (!owner_id || owner_id === user.id || expiresAt <= Date.now()) return null;
+    const grants = rawGrants ?? [];
     const email = user.email.toLowerCase();
     const pending = grants.find((grant) => grant.nonce === nonce && grant.email === email && !grant.accountId);
     if (!pending) return null;
