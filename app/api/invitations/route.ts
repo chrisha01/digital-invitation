@@ -50,16 +50,27 @@ export async function POST(request: NextRequest) {
   }
 
   const cap = planCap(plan);
-  if (!(await putInvitationWithinCap(invitation, cap))) {
+  try {
+    const success = await putInvitationWithinCap(invitation, cap);
+    if (!success) {
+      return NextResponse.json(
+        {
+          error: `The ${PLAN_LABELS[plan]} plan holds ${cap} ${
+            cap === 1 ? 'invitation' : 'invitations'
+          }. Delete one to start another, or ask for a larger plan.`,
+          plan,
+          cap,
+        },
+        { status: 403 },
+      );
+    }
+  } catch (error) {
+    console.error('Error creating invitation:', error);
     return NextResponse.json(
       {
-        error: `The ${PLAN_LABELS[plan]} plan holds ${cap} ${
-          cap === 1 ? 'invitation' : 'invitations'
-        }. Delete one to start another, or ask for a larger plan.`,
-        plan,
-        cap,
+        error: 'Failed to create invitation. Please try again.'
       },
-      { status: 403 },
+      { status: 500 },
     );
   }
 
