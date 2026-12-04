@@ -336,8 +336,19 @@ async function findEvent(slug) {
   return rows[0] ?? null;
 }
 
+async function requireSuitePlan(event, queryable = pool) {
+  const { rows } = await queryable.query(
+    `select 1 as enabled
+     from invitations i join users u on u.id = i.owner_id
+     where i.id = $1 and u.plan = 'suite'`,
+    [event.invitation_id],
+  );
+  if (!rows[0]) throw new HttpError(403, 'Gatherly Moments is included with the Suite plan.');
+}
+
 async function requireHost(request, event) {
   if (!hostClaims(request, event)) throw new HttpError(401, 'Open this camera from your Gatherly invitation to manage it.');
+  await requireSuitePlan(event);
 }
 
 async function requireGuest(request, event) {
@@ -354,6 +365,7 @@ async function handleHandoff(request, response, url) {
   let event;
   try {
     await client.query('begin');
+    await requireSuitePlan({ invitation_id: claims.invitationId }, client);
     await client.query('delete from camera_handoff_nonces where expires_at < now()');
     const consumed = await client.query(
       `insert into camera_handoff_nonces (nonce, expires_at)
@@ -404,6 +416,7 @@ async function handleHandoff(request, response, url) {
 }
 
 async function publicEvent(request, response, event) {
+  await requireSuitePlan(event);
   const guest = await requireGuest(request, event);
   const { rows: countRows } = await pool.query(
     'select shots_used from camera_guests where event_id = $1 and guest_id = $2',
@@ -429,7 +442,7 @@ async function publicEvent(request, response, event) {
 
 async function hostEvent(request, response, event) {
   await requireHost(request, event);
-  const [photosResult, statsResult] = await Promise.all([
+  const [photosResult, statsResult, invitationResult] = await Promise.all([
     pool.query(
       `select id, guest_id, captured_at, removed_at
        from camera_photos where event_id = $1 and removed_at is null
@@ -442,7 +455,19 @@ async function hostEvent(request, response, event) {
        from camera_photos where event_id = $1 and removed_at is null`,
       [event.id],
     ),
+    pool.query(
+      `select design_slug,
+              document->'card'->>'background' as card_background,
+              document->'card'->>'ink' as card_ink,
+              document->'card'->>'accent' as card_accent,
+              document->'event'->>'title' as event_title,
+              document->'event'->>'occasion' as occasion
+       from invitations where id = $1`,
+      [event.invitation_id],
+    ),
   ]);
+  const invitation = invitationResult.rows[0] ?? {};
+  const safeColor = (value, fallback) => /^#[\da-f]{6}$/i.test(value ?? '') ? value : fallback;
   json(response, 200, {
     event: {
       title: event.title,
@@ -450,6 +475,14 @@ async function hostEvent(request, response, event) {
       status: event.status,
       shotLimit: event.shot_limit,
       slug: event.slug,
+    },
+    poster: {
+      design: String(invitation.design_slug ?? '').replace(/[^a-z0-9-]/gi, ''),
+      eventTitle: invitation.event_title || event.title,
+      occasion: invitation.occasion || '',
+      background: safeColor(invitation.card_background, '#f5f2e9'),
+      ink: safeColor(invitation.card_ink, '#17261f'),
+      accent: safeColor(invitation.card_accent, '#b47750'),
     },
     guestUrl: cameraUrl(event.slug),
     stats: statsResult.rows[0],
@@ -463,6 +496,7 @@ async function hostEvent(request, response, event) {
 }
 
 async function uploadPhoto(request, response, event) {
+  await requireSuitePlan(event);
   if (event.status !== 'collecting') throw new HttpError(409, 'This camera is no longer taking photos.');
   const guest = await requireGuest(request, event);
   const body = await parseJson(request);
@@ -633,6 +667,7 @@ async function servePhoto(request, response, photoId) {
   const photo = rows[0];
   if (!photo || photo.removed_at || !photo.object_key) throw new HttpError(404, 'Photo not found.');
   const event = { id: photo.event_id, invitation_id: photo.invitation_id };
+  await requireSuitePlan(event);
   const authorizedHost = Boolean(hostClaims(request, event));
   if (!authorizedHost && photo.status !== 'revealed') throw new HttpError(404, 'Photo not found.');
 

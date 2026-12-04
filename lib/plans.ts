@@ -80,6 +80,7 @@ export const PLANS: Plan[] = [
       `All ${DESIGNS.length} designs, every font`,
       `Text updates to guests — ${PLAN_TEXT_ALLOWANCE.suite} texts a month (currently unavailable)`,
       'Everything in Letter',
+      'Gatherly Moments shared guest camera and private album',
       'Room for a whole season of events',
     ],
     cta: 'Choose Suite',

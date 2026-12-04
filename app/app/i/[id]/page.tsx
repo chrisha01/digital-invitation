@@ -4,6 +4,7 @@ import DeleteInvitationButton from '@/components/DeleteInvitationButton';
 import DesignFonts from '@/components/DesignFonts';
 import GuestView from '@/components/GuestView';
 import InvitationCard from '@/components/InvitationCard';
+import MomentsButtonContent from '@/components/app/MomentsButtonContent';
 import PlanBadge from '@/components/PlanBadge';
 import PlanUpgrade from '@/components/app/PlanUpgrade';
 import AppShareLink from '@/components/app/AppShareLink';
@@ -11,7 +12,7 @@ import { canManage, isOwner } from '@/lib/access';
 import { requireUser } from '@/lib/auth';
 import { guestHeads } from '@/lib/checkin';
 import { formatWhen } from '@/lib/dates';
-import { guestsOnPlan, paidPlansAbove, seatingAllowed } from '@/lib/plan-caps';
+import { guestsOnPlan, momentsAllowed, paidPlansAbove, seatingAllowed } from '@/lib/plan-caps';
 import { guestFacing } from '@/lib/guest-view';
 import { getInvitation, ownerPlan } from '@/lib/store';
 import styles from './overview.module.css';
@@ -172,6 +173,23 @@ export default async function AppInvitationPage({
         <Link className="btn btn-primary" href={`/app/i/${inv.id}/guests`}>
           Guests &amp; check-in
         </Link>
+        <div className="m-moments-action">
+          {momentsAllowed(plan) ? (
+            <a className="btn btn-moments" href={`/api/invitations/${encodeURIComponent(inv.id)}/camera`}>
+              <MomentsButtonContent title="Open Gatherly Moments" subtitle="Your event’s shared camera" />
+            </a>
+          ) : owner ? (
+            <PlanUpgrade
+              plans={['suite']}
+              reason="moments"
+              plan={plan}
+              className="btn btn-moments"
+              label={<MomentsButtonContent title="Unlock Gatherly Moments" subtitle="A Suite plan feature" />}
+            />
+          ) : (
+            <p className="m-meta">Gatherly Moments is included with Suite. Ask the invitation owner about upgrading.</p>
+          )}
+        </div>
         <div className="m-action-grid">
           {/* A document navigation lets browser Back trigger the editor’s unsaved-changes warning. */}
           <a className="btn btn-ghost" href={`/app/i/${inv.id}/edit`}>
@@ -200,9 +218,6 @@ export default async function AppInvitationPage({
           <Link className="btn btn-ghost" href={`/app/i/${inv.id}/guest`}>
             Guest page
           </Link>
-          <a className="btn btn-ghost" href={`/api/invitations/${encodeURIComponent(inv.id)}/camera`}>
-            Event photo camera
-          </a>
           <Link className="btn btn-ghost" href={`/app/i/${inv.id}/manage#co-hosts`}>
             Co-hosts &amp; access
           </Link>

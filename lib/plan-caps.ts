@@ -67,6 +67,11 @@ export function seatingAllowed(value: string | null | undefined): boolean {
   return planKey(value) !== 'note';
 }
 
+/** Whether the plan includes the Gatherly Moments shared event camera. */
+export function momentsAllowed(value: string | null | undefined): boolean {
+  return planKey(value) === 'suite';
+}
+
 /**
  * Texts an account may send each calendar month, one per guest per message.
  *

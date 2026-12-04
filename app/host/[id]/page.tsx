@@ -4,6 +4,8 @@ import { headers } from 'next/headers';
 import { notFound } from 'next/navigation';
 import HostDashboard from '@/components/HostDashboard';
 import Loading from '@/components/Loading';
+import PlanBadge from '@/components/PlanBadge';
+import PlanUpgrade from '@/components/app/PlanUpgrade';
 import { canManage, isOwner } from '@/lib/access';
 import { requireUser } from '@/lib/auth';
 import { emailSetup } from '@/lib/email';
@@ -11,6 +13,7 @@ import { guestTokens } from '@/lib/guest-token';
 import { smsSetup } from '@/lib/sms';
 import { getInvitation, ownerPlan } from '@/lib/store';
 import { textAllowance } from '@/lib/text-allowance';
+import { momentsAllowed } from '@/lib/plan-caps';
 
 export const dynamic = 'force-dynamic';
 
@@ -71,9 +74,21 @@ async function HostBoard({
           <h2 id="camera-promo-title">Keep the moments between the photos.</h2>
           <p>Give guests a QR camera. Review their shots privately, then reveal one shared album.</p>
         </div>
-        <Link prefetch={false} className="btn btn-primary" href={`/api/invitations/${encodeURIComponent(stored.id)}/camera`}>
-          Set up the event camera
-        </Link>
+        {momentsAllowed(plan) ? (
+          <Link prefetch={false} className="btn btn-primary" href={`/api/invitations/${encodeURIComponent(stored.id)}/camera`}>
+            Open Gatherly Moments
+          </Link>
+        ) : role === 'owner' ? (
+          <PlanUpgrade
+            plans={['suite']}
+            reason="moments"
+            plan={plan}
+            className="btn btn-primary"
+            label={<>Unlock Gatherly Moments <PlanBadge /></>}
+          />
+        ) : (
+          <p className="m-meta">Gatherly Moments is included with Suite. Ask the invitation owner about upgrading.</p>
+        )}
       </section>
       <HostDashboard
         inv={stored}

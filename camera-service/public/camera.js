@@ -43,6 +43,7 @@ function landing() {
         <p class="landing-footnote">No app download for guests. No public album until you say so.</p>
       </div>
       <div class="camera-art" role="img" aria-label="A minimal illustration of a camera and printed photo cards">
+        <span class="camera-flash" aria-hidden="true"></span>
         <span class="camera-mark"></span>
       </div>
     </section>
@@ -160,6 +161,8 @@ async function hostPage(slug) {
 
 function renderHost(data) {
   const { event, guestUrl, stats, photos } = data;
+  const poster = data.poster ?? { design: '', eventTitle: event.title, occasion: '', background: '#f5f2e9', ink: '#17261f', accent: '#b47750' };
+  const designName = poster.design.split('-').filter(Boolean).map((part) => part[0].toUpperCase() + part.slice(1)).join(' ');
   const collecting = event.status === 'collecting';
   const revealed = event.status === 'revealed';
   app.innerHTML = `
@@ -185,8 +188,25 @@ function renderHost(data) {
         <label class="sr-only" for="guest-url">Guest camera link</label>
         <input class="guest-url" id="guest-url" value="${escape(guestUrl)}" readonly>
       </section>
-      <aside class="qr-panel"><img src="/api/host/events/${escape(event.slug)}/qr.svg" alt="QR code for the guest camera"><p>Print or show this QR at your event.</p></aside>
+      <aside class="qr-panel"><img src="/api/host/events/${escape(event.slug)}/qr.svg" alt="QR code for the guest camera"><p>Share this QR or print the event poster below.</p></aside>
     </div>
+    <section class="poster-workspace" aria-labelledby="poster-title">
+      <div class="poster-workspace-head"><p class="eyebrow">Ready for the room</p><h2 id="poster-title">Your camera poster</h2><p>Guests can scan this QR code to add photos to your event album.</p>
+        <div class="poster-controls"><label for="poster-size">Print size</label><select id="poster-size"><option value="a4">A4 · 210 × 297 mm</option><option value="letter">US Letter · 8.5 × 11 in</option><option value="5x7">5 × 7 in</option></select><label class="poster-design-choice"><input id="poster-use-design" type="checkbox" checked><span>Use invitation card design</span></label><span id="poster-theme-note" aria-live="polite">${designName ? `Styled for ${escape(designName)}` : 'Styled for your invitation'}</span><button class="button" id="print-poster" type="button">Print poster</button></div>
+      </div>
+      <article class="poster-preview" data-size="a4" data-card-paper="${escape(poster.background)}" data-card-ink="${escape(poster.ink)}" data-card-accent="${escape(poster.accent)}" style="--poster-paper:${escape(poster.background)};--poster-ink:${escape(poster.ink)};--poster-accent:${escape(poster.accent)}">
+        <div class="poster-inner">
+          <span class="poster-kicker">${escape(poster.occasion || 'GATHERLY MOMENTS')}</span>
+          <div class="poster-rule"></div>
+          <h1>${escape(poster.eventTitle || event.title)}</h1>
+          <p class="poster-date">${escape(dateText(event.startsAt))}</p>
+          <p class="poster-invite">Be part of the story.<br>Share the moments as they happen.</p>
+          <div class="poster-qr"><img src="/api/host/events/${escape(event.slug)}/qr.svg" alt="Scan to open the event camera"></div>
+          <p class="poster-scan">SCAN TO ADD YOUR PHOTOS</p>
+          <span class="poster-wordmark">Gatherly <i>Moments</i></span>
+        </div>
+      </article>
+    </section>
     <section>
       <div class="album-heading"><h2>${revealed ? 'Revealed photos' : 'Private preview'}</h2><span>${photos.length} ${photos.length === 1 ? 'photo' : 'photos'}</span></div>
       ${photoGrid(photos, !revealed)}
@@ -203,6 +223,35 @@ function renderHost(data) {
       document.querySelector('#host-status-line').textContent = 'Select and copy the guest link above.';
     }
   });
+  const posterPreview = document.querySelector('.poster-preview');
+  const sizePicker = document.querySelector('#poster-size');
+  const designToggle = document.querySelector('#poster-use-design');
+  const themeNote = document.querySelector('#poster-theme-note');
+  const applyPosterTheme = () => {
+    if (!designToggle || !posterPreview || !themeNote) return;
+    const palette = designToggle.checked
+      ? { paper: posterPreview.dataset.cardPaper, ink: posterPreview.dataset.cardInk, accent: posterPreview.dataset.cardAccent }
+      : { paper: '#fffefa', ink: '#17261f', accent: '#355545' };
+    posterPreview.style.setProperty('--poster-paper', palette.paper);
+    posterPreview.style.setProperty('--poster-ink', palette.ink);
+    posterPreview.style.setProperty('--poster-accent', palette.accent);
+    themeNote.textContent = designToggle.checked
+      ? `${designName ? `Using ${designName}` : 'Using invitation'} card colors`
+      : 'Using Gatherly Moments colors';
+  };
+  designToggle?.addEventListener('input', applyPosterTheme);
+  designToggle?.addEventListener('change', applyPosterTheme);
+  applyPosterTheme();
+  const printPage = document.querySelector('#poster-page-size') ?? document.createElement('style');
+  printPage.id = 'poster-page-size';
+  document.head.append(printPage);
+  const setPosterSize = (size) => {
+    const dimensions = { a4: '210mm 297mm', letter: '8.5in 11in', '5x7': '5in 7in' };
+    posterPreview.dataset.size = size;
+    printPage.textContent = `@page { size: ${dimensions[size] ?? dimensions.a4}; margin: 0; }`;
+  };
+  sizePicker?.addEventListener('change', () => setPosterSize(sizePicker.value));
+  document.querySelector('#print-poster')?.addEventListener('click', () => window.print());
   document.querySelector('#shot-limit')?.addEventListener('change', async (event) => {
     const status = document.querySelector('#host-status-line');
     try {
