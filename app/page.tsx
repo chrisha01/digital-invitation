@@ -2,13 +2,12 @@ import type { Metadata, ResolvingMetadata } from 'next';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import BrandMark from '@/components/BrandMark';
-import CheckoutButton from '@/components/CheckoutButton';
-import { authPageHref, checkoutDestination } from '@/lib/auth-destination';
 import CategoryNav from '@/components/CategoryNav';
 import HomeNavigation from '@/components/home/HomeNavigation';
 import HeroMail from '@/components/home/HeroMail';
 import SignOutButton from '@/components/SignOutButton';
 import StartInvitation from '@/components/app/StartInvitation';
+import PlanUpgrade from '@/components/app/PlanUpgrade';
 import { currentUser } from '@/lib/auth';
 import { hasManageableInvitation } from '@/lib/store';
 import DesignFonts from '@/components/DesignFonts';
@@ -150,6 +149,10 @@ export default async function HomePage({
   // The free band and the closing note print the same numbers the price list
   // and the create route read, so no tier can advertise another's limits.
   const checkoutReady = checkoutConfigured();
+  const displayedPlan = PLANS.find((plan) => plan.key === planKey(user?.plan)) ?? PLANS[0];
+  const upgradePlans = PLANS
+    .filter((plan) => planRank(plan.key) > planRank(user?.plan))
+    .map((plan) => plan.key);
 
   const categories = [...new Set(DESIGNS.map((design) => design.category))];
   const active = category && categories.includes(category) ? category : null;
@@ -282,20 +285,10 @@ export default async function HomePage({
             const designIndex = DESIGNS.indexOf(design);
             const freeDesign = designAllowed(null, designIndex);
             const canStart = designAllowed(user?.plan, designIndex);
-            const GalleryLink = canStart ? Link : 'a';
             const availability = freeDesign ? 'Included in free plan' : 'Paid plan';
             const preview = buildInvitation(design.slug);
-            return (
-              <GalleryLink
-                key={design.slug}
-                className="gallery-item"
-                href={canStart ? `/create?design=${design.slug}` : '#paid-plans'}
-                aria-label={
-                  canStart
-                    ? `Start with ${design.name} (${availability})`
-                    : `${design.name} (${availability}): See paid plans`
-                }
-              >
+            const card = (
+              <>
                 <div className="gallery-card">
                   <InvitationCard inv={{ ...preview, card: { ...preview.card, drift: null } }} />
                 </div>
@@ -304,7 +297,24 @@ export default async function HomePage({
                   <strong>{design.name}</strong>
                   <span className="muted small">{canStart ? availability : 'See paid plans'} · {design.blurb}</span>
                 </div>
-              </GalleryLink>
+              </>
+            );
+            return canStart ? (
+              <Link key={design.slug} className="gallery-item" href={`/create?design=${design.slug}`} aria-label={`Start with ${design.name} (${availability})`}>
+                {card}
+              </Link>
+            ) : (
+              <PlanUpgrade
+                key={design.slug}
+                plans={upgradePlans}
+                reason="designs"
+                className="gallery-item gallery-item-upgrade"
+                label={`${design.name} is on a paid plan. See upgrade options.`}
+                signedIn={Boolean(user)}
+                checkoutAvailable={checkoutReady}
+              >
+                {card}
+              </PlanUpgrade>
             );
           })}
         </div>
@@ -438,77 +448,51 @@ export default async function HomePage({
           {!checkoutReady && planKey(user?.plan) !== 'suite' ? ' Paid plans aren’t available to purchase right now.' : null}
         </p>
 
-        <div className="pricing-grid">
-          {PLANS.map((plan) => {
-            const [dollars, cents] = plan.amount.split('.');
-            const firstPaid = plan.key === 'letter';
-            const checkoutUnavailable = !checkoutReady && planRank(user?.plan) < planRank(plan.key);
-            return (
-              <article
-                key={plan.key}
-                className="price-card"
-                id={firstPaid ? 'paid-plans' : undefined}
-                tabIndex={firstPaid ? -1 : undefined}
-                aria-labelledby={firstPaid ? 'first-paid-plan-title' : undefined}
-              >
-                <div className="price-head">
-                  <h3 id={firstPaid ? 'first-paid-plan-title' : undefined}>{plan.name}</h3>
-                  <p className="price-audience">{plan.audience}</p>
-                </div>
-                {firstPaid && checkoutUnavailable ? (
-                  <p className="price-unavailable muted small">
-                    Paid checkout is currently unavailable. <Link href="/#designs">Browse free designs</Link>.
-                  </p>
-                ) : null}
-                <p className="price-figure">
-                  {cents ? (
-                    <>
-                      <span className="sr-only">{plan.amount}</span>
-                      <span className="price-amount" aria-hidden="true">
-                        {dollars}<span className="price-cents">.{cents}</span>
-                      </span>
-                    </>
-                  ) : (
-                    <span className="price-amount">{plan.amount}</span>
-                  )}
-                  <span className="price-cadence">
-                    {plan.key === 'note' ? plan.cadence : `${PLAN_CURRENCY.toUpperCase()} · One-time payment`}
-                  </span>
-                </p>
-                <p className="price-blurb">{plan.blurb}</p>
-                <ul className="price-features">
-                  {plan.features.map((feature) => (
-                    <li key={feature}>
-                      {feature}
-                      {showPremiumBadges && isPremiumFeature(feature) ? (
-                        <span className="m-premium-badge">Premium</span>
-                      ) : null}
-                    </li>
-                  ))}
-                </ul>
-                {plan.key === 'note' ? (
-                  showWorkspace
-                    ? <Link className="btn btn-primary btn-small" href="/app">Your invitations</Link>
-                    : <Link className="btn btn-primary btn-small" href="/create">{plan.cta}</Link>
-                ) : user && planRank(user.plan) >= planRank(plan.key) ? (
-                  <p className="price-unavailable muted small">
-                    {planKey(user.plan) === plan.key ? 'Current plan' : 'Your plan already includes these features.'}
-                  </p>
-                ) : !checkoutReady ? (
-                  firstPaid ? null : <p className="price-unavailable muted small">Paid checkout is currently unavailable.</p>
-                ) : user ? (
-                  <CheckoutButton plan={plan.key} label={plan.cta} className="btn btn-ghost btn-small" />
-                ) : (
-                  <Link className="btn btn-ghost btn-small" href={authPageHref('/signin', checkoutDestination(plan.key))}>
-                    {plan.cta}
-                  </Link>
-                )}
-              </article>
-            );
-          })}
+        <div className="pricing-grid pricing-grid-featured">
+          <article className="price-card" aria-labelledby="featured-plan-title">
+            <div className="price-head">
+              <h3 id="featured-plan-title">{displayedPlan.name}</h3>
+              <p className="price-audience">{displayedPlan.audience}</p>
+            </div>
+            <p className="price-figure">
+              <span className="price-amount">{displayedPlan.amount}</span>
+              <span className="price-cadence">
+                {displayedPlan.key === 'note' ? displayedPlan.cadence : `${PLAN_CURRENCY.toUpperCase()} · One-time payment`}
+              </span>
+            </p>
+            <p className="price-blurb">{displayedPlan.blurb}</p>
+            <ul className="price-features">
+              {displayedPlan.features.map((feature) => (
+                <li key={feature}>
+                  {feature}
+                  {showPremiumBadges && isPremiumFeature(feature) ? (
+                    <span className="m-premium-badge">Premium</span>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+            <div className="pricing-actions">
+              {user ? (
+                <Link className="btn btn-primary btn-small" href="/app">Your invitations</Link>
+              ) : (
+                <Link className="btn btn-primary btn-small" href="/create">{displayedPlan.cta}</Link>
+              )}
+              {upgradePlans.length > 0 ? (
+                <PlanUpgrade
+                  plans={upgradePlans}
+                  className="btn btn-ghost btn-small"
+                  label="Compare plans"
+                  signedIn={Boolean(user)}
+                  checkoutAvailable={checkoutReady}
+                />
+              ) : user ? (
+                <span className="price-unavailable muted small">Current plan</span>
+              ) : null}
+            </div>
+          </article>
         </div>
         <p className="pricing-note muted small">
-          When available, paid plans are paid once per account through Polar Checkout. Nothing renews.
+          Paid upgrades are one-time payments, not subscriptions. Compare plans to see prices and what each one includes.
         </p>
       </section>
 

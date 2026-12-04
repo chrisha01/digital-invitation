@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { authPageHref, checkoutDestination } from '@/lib/auth-destination';
 import {
   NOTE_DESIGN_LIMIT,
   PLAN_CAPS,
@@ -27,6 +28,9 @@ export default function PlanUpgrade({
   reason,
   plan = 'note',
   label,
+  children,
+  signedIn = true,
+  checkoutAvailable = true,
   className = 'm-upgrade-trigger',
 }: {
   plans: PlanKey[];
@@ -35,6 +39,12 @@ export default function PlanUpgrade({
   plan?: PlanKey;
   /** What the trigger says; the reason supplies the usual words. */
   label?: ReactNode;
+  /** Optional rich trigger content, such as a locked design card. */
+  children?: ReactNode;
+  /** Anonymous visitors are sent through sign-in before checkout. */
+  signedIn?: boolean;
+  /** Keep offers visible while clearly disabling checkout when it is offline. */
+  checkoutAvailable?: boolean;
   /** The trigger's shape: a quiet inline trigger by default, a button on a toolbar. */
   className?: string;
 }) {
@@ -104,6 +114,11 @@ export default function PlanUpgrade({
 
   async function buy(plan: PlanKey) {
     if (busy) return;
+    if (!checkoutAvailable) return;
+    if (!signedIn) {
+      window.location.assign(authPageHref('/signin', checkoutDestination(plan)));
+      return;
+    }
     setBusy(plan);
     setError(null);
     try {
@@ -157,6 +172,10 @@ export default function PlanUpgrade({
           </p>
         ) : null}
 
+        {!checkoutAvailable ? (
+          <p className="price-unavailable muted small">Paid checkout is currently unavailable. You can still review the one-time prices below.</p>
+        ) : null}
+
         <ul className="m-plan-options">
           {plans.map((plan) => (
             <li key={plan} className="m-plan-option">
@@ -170,9 +189,15 @@ export default function PlanUpgrade({
                 type="button"
                 className="btn btn-primary btn-small"
                 onClick={() => void buy(plan)}
-                disabled={busy !== null}
+                disabled={busy !== null || !checkoutAvailable}
               >
-                {busy === plan ? 'Opening…' : `Pay ${money(PLAN_PRICES[plan])}`}
+                {!checkoutAvailable
+                  ? 'Unavailable'
+                  : busy === plan
+                    ? 'Opening…'
+                    : signedIn
+                      ? `Pay ${money(PLAN_PRICES[plan])}`
+                      : `Sign in · ${money(PLAN_PRICES[plan])}`}
               </button>
             </li>
           ))}
@@ -196,8 +221,9 @@ export default function PlanUpgrade({
         onClick={() => setShow(true)}
         aria-haspopup="dialog"
         aria-expanded={show}
+        aria-label={typeof label === 'string' ? label : undefined}
       >
-        {label ??
+        {children ?? label ??
           (reason === 'designs'
             ? 'See all designs'
             : reason === 'guests'

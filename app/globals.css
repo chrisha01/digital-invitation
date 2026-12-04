@@ -610,7 +610,7 @@ input[type='range'] {
 .home-jumps a:hover { color: var(--ink); }
 .home-menu { display: none; }
 
-.home :is(#main-content, #how, #designs, #pricing, #paid-plans, #faq) {
+.home :is(#main-content, #how, #designs, #pricing, #faq) {
   scroll-margin-block-start: var(--home-nav-clearance);
 }
 
@@ -945,6 +945,22 @@ input[type='range'] {
 
 .gallery-item {
   display: block;
+}
+
+.gallery-item-upgrade {
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.gallery-item-upgrade:focus-visible .gallery-card {
+  outline: 2px solid #725022;
+  outline-offset: 4px;
 }
 
 .gallery-card {
@@ -1487,6 +1503,23 @@ input[type='range'] {
   align-items: stretch;
 }
 
+.pricing-grid-featured {
+  grid-template-columns: minmax(0, 560px);
+  justify-content: center;
+}
+
+.pricing-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: auto;
+}
+
+.pricing-actions .btn {
+  margin-top: 0;
+}
+
 .price-card {
   display: flex;
   flex-direction: column;
@@ -1496,9 +1529,6 @@ input[type='range'] {
   border: 1px solid var(--line);
   border-radius: var(--radius);
 }
-
-#paid-plans .price-unavailable { margin: 0; }
-#paid-plans .price-unavailable a { text-decoration: underline; text-underline-offset: .15em; }
 
 .price-head h3 {
   font-size: 19px;
@@ -1589,6 +1619,11 @@ input[type='range'] {
 .price-card .btn {
   margin-top: auto;
   align-self: flex-start;
+}
+
+.price-card .pricing-actions .btn {
+  margin-top: 0;
+  align-self: auto;
 }
 
 .pricing-note {
