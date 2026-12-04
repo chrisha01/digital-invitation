@@ -123,34 +123,6 @@ sudo -u gatherly bash -lc 'cd /srv/gatherly && npm ci && npm run build && npm ru
 Re-run `npm run db:migrate` on every deploy — it is idempotent and applies new
 SQL in `db/migrations/`. This creates the companion camera tables too.
 
-## Gatherly Moments companion
-
-Moments is a separate Node service at `moments.withgatherly.com`. It uses the
-same database, but a separate private S3-compatible bucket for guest photos.
-Set the `CAMERA_*` variables in `/srv/gatherly/.env`; the integration secret
-must match in both services, while the session secret is Moments-only. Keep
-both secrets random and at least 32 characters.
-
-Install the companion dependencies and service:
-
-```bash
-sudo -u gatherly bash -lc 'cd /srv/gatherly/camera-service && npm ci'
-sudo cp /srv/gatherly/deploy/gatherly-camera.service /etc/systemd/system/
-sudo certbot certonly --webroot -w /var/www/html -d moments.withgatherly.com \
-  --agree-tos -m hello@withgatherly.com --no-eff-email
-sudo cp /srv/gatherly/deploy/nginx/camera.conf /etc/nginx/sites-available/gatherly-camera.conf
-sudo ln -sf ../sites-available/gatherly-camera.conf /etc/nginx/sites-enabled/gatherly-camera.conf
-sudo nginx -t && sudo systemctl reload nginx
-sudo systemctl daemon-reload
-sudo systemctl enable --now gatherly-camera
-curl -s http://127.0.0.1:3220/healthz
-```
-
-Run the Gatherly database migration before enabling the companion. Its scheduled
-image sweep includes the private camera bucket and removes objects whose event
-was deleted. When Moments is hosted separately, give the Gatherly service the
-same private-bucket credentials so cleanup still works.
-
 ## 6. Install both services
 
 ```bash
@@ -199,6 +171,37 @@ curl -sI http://withgatherly.com | head -3           # 301 to https
 Then in a browser: sign in, create an invitation, open its guest page, and send
 one email to your own address — that last one exercises `EMAIL_FROM` and the
 verified sender. Watch `journalctl -u gatherly-app -f` while you do it.
+
+## Gatherly Moments companion
+
+Moments is a separate Node service at `moments.withgatherly.com`. It uses the
+same database, but a separate private S3-compatible bucket for guest photos.
+Set the `CAMERA_*` variables in `/srv/gatherly/.env`; the integration secret
+must match in both services, while the session secret is Moments-only. Keep
+both secrets random and at least 32 characters. Restart Gatherly after adding
+the camera settings so its handoff and image-sweep processes pick them up.
+
+The root Gatherly nginx site must already be serving the ACME challenge path.
+Then install the companion:
+
+```bash
+sudo -u gatherly bash -lc 'cd /srv/gatherly/camera-service && npm ci'
+sudo systemctl restart gatherly-app gatherly-scheduler
+sudo certbot certonly --webroot -w /var/www/html -d moments.withgatherly.com \
+  --agree-tos -m hello@withgatherly.com --no-eff-email
+sudo cp /srv/gatherly/deploy/gatherly-camera.service /etc/systemd/system/
+sudo cp /srv/gatherly/deploy/nginx/camera.conf /etc/nginx/sites-available/gatherly-camera.conf
+sudo ln -sf ../sites-available/gatherly-camera.conf /etc/nginx/sites-enabled/gatherly-camera.conf
+sudo nginx -t && sudo systemctl reload nginx
+sudo systemctl daemon-reload
+sudo systemctl enable --now gatherly-camera
+curl -s http://127.0.0.1:3220/healthz
+```
+
+Run the Gatherly database migration before enabling the companion. Its scheduled
+image sweep includes the private camera bucket and removes objects whose event
+was deleted. When Moments is hosted separately, give the Gatherly service the
+same private-bucket credentials so cleanup still works.
 
 Polar: add a webhook endpoint pointing at `https://withgatherly.com/api/polar/webhook`
 (`order.paid`) in Settings → Webhooks, and put the endpoint's signing secret in

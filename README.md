@@ -1,6 +1,7 @@
 # Gatherly
 
 An online-invitation studio: design a card, dress the envelope, publish a guest page, collect RSVPs.
+Gatherly Moments is a separate companion service for private, guest-contributed event photos.
 Built as an original implementation of the paper-stationery workflow — no third-party artwork, code
 or copy.
 
@@ -57,7 +58,9 @@ CI runs it in the `integration` job, which starts a Postgres service and migrate
 | `/host/<id>/checkin` | Door screen: scan or type a pass, undo, walk-ins |
 | `/host/<id>/checkin/report` | Printable check-in report |
 | `/host/<id>/seating` | Seating plan editor |
+| `/api/invitations/<id>/camera` | Signed handoff from an authorized host to Gatherly Moments |
 | `/app/*` | Phone-shaped app shell: designs, create, editor, guests, seating, account |
+| `camera-service/` | Separate Gatherly Moments service, guest camera and host album |
 | `/signin`, `/reset` | Accounts and password reset |
 | `lib/types.ts` | The whole data model |
 | `lib/designs.ts` | The design catalogue and its palettes |

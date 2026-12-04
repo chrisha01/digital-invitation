@@ -94,7 +94,7 @@ async function guestPage(slug) {
         <h3>Make one count.</h3>
         <p>${escape(remaining)} ${remaining === 1 ? 'shot' : 'shots'} left on this device. Your photo goes straight to the host’s private album.</p>
         <label for="camera-file">Take a photo <span aria-hidden="true">↗</span></label>
-        <input id="camera-file" type="file" accept="image/jpeg,image/png,image/webp" capture="environment">
+        <input id="camera-file" type="file" accept="image/*" capture="environment">
         <p class="capture-help">One shot at a time · No retakes · Photos are resized before upload</p>
         <p class="status-line" id="upload-status" role="status"></p>
       </section>` : ''}

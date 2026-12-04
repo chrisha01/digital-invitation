@@ -21,7 +21,6 @@ const MAX_UPLOAD_BYTES = 6_000_000;
 const MAX_JSON_BYTES = 8_100_000;
 const GUEST_COOKIE = 'gatherly_camera_guest';
 const HOST_COOKIE = 'gatherly_camera_host';
-const NONCE_TTL_SECONDS = 600;
 
 class HttpError extends Error {
   constructor(status, message) {
@@ -39,8 +38,16 @@ function requiredEnv(name, minimumLength = 1) {
 }
 
 const publicUrl = new URL(requiredEnv('CAMERA_PUBLIC_URL'));
-if (!['http:', 'https:'].includes(publicUrl.protocol) || publicUrl.username || publicUrl.password) {
-  throw new Error('CAMERA_PUBLIC_URL must be an absolute HTTP(S) URL without credentials.');
+if (
+  !['http:', 'https:'].includes(publicUrl.protocol) ||
+  publicUrl.username ||
+  publicUrl.password ||
+  publicUrl.pathname !== '/' ||
+  publicUrl.search ||
+  publicUrl.hash ||
+  (process.env.NODE_ENV === 'production' && publicUrl.protocol !== 'https:')
+) {
+  throw new Error('CAMERA_PUBLIC_URL must be an HTTPS origin in production.');
 }
 const publicOrigin = publicUrl.origin;
 const integrationSecret = requiredEnv('CAMERA_INTEGRATION_SECRET', 32);
@@ -270,17 +277,54 @@ async function parseJson(request) {
 
 function imageFromDataUrl(value) {
   if (typeof value !== 'string') throw new HttpError(400, 'Choose a photo first.');
-  const match = value.match(/^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/]+={0,2})$/);
-  if (!match) throw new HttpError(400, 'Use a JPEG, PNG, or WebP photo.');
-  const bytes = Buffer.from(match[2], 'base64');
+  const match = value.match(/^data:image\/jpeg;base64,([A-Za-z0-9+/]+={0,2})$/);
+  if (!match) throw new HttpError(400, 'Choose a photo your browser can prepare as a JPEG.');
+  const bytes = Buffer.from(match[1], 'base64');
   if (!bytes.length) throw new HttpError(400, 'That photo is empty.');
   if (bytes.length > MAX_UPLOAD_BYTES) throw new HttpError(413, 'Choose a photo under 6 MB.');
-  let type = null;
-  if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) type = 'image/jpeg';
-  if (bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))) type = 'image/png';
-  if (bytes.toString('latin1', 0, 4) === 'RIFF' && bytes.toString('latin1', 8, 12) === 'WEBP') type = 'image/webp';
-  if (type !== match[1]) throw new HttpError(400, 'That file is not a supported image.');
-  return { bytes, contentType: type };
+  if (bytes[0] !== 0xff || bytes[1] !== 0xd8 || bytes[2] !== 0xff) {
+    throw new HttpError(400, 'That file is not a JPEG image.');
+  }
+  const dimensions = jpegDimensions(bytes);
+  if (
+    !dimensions ||
+    dimensions.width < 1 ||
+    dimensions.height < 1 ||
+    dimensions.width > 12_000 ||
+    dimensions.height > 12_000 ||
+    dimensions.width * dimensions.height > 60_000_000
+  ) {
+    throw new HttpError(400, 'That photo has invalid or unsupported dimensions.');
+  }
+  return { bytes, contentType: 'image/jpeg' };
+}
+
+function jpegDimensions(bytes) {
+  const startOfFrame = new Set([0xc0, 0xc1, 0xc2, 0xc3, 0xc5, 0xc6, 0xc7, 0xc9, 0xca, 0xcb, 0xcd, 0xce, 0xcf]);
+  let offset = 2;
+  while (offset + 8 < bytes.length) {
+    if (bytes[offset] !== 0xff) {
+      offset += 1;
+      continue;
+    }
+    while (bytes[offset] === 0xff) offset += 1;
+    const marker = bytes[offset];
+    offset += 1;
+    if (marker === 0xd9 || marker === 0xda) return null;
+    if (marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) continue;
+    if (offset + 2 > bytes.length) return null;
+    const segmentLength = bytes.readUInt16BE(offset);
+    if (segmentLength < 2 || offset + segmentLength > bytes.length) return null;
+    if (startOfFrame.has(marker)) {
+      if (segmentLength < 7) return null;
+      return {
+        height: bytes.readUInt16BE(offset + 3),
+        width: bytes.readUInt16BE(offset + 5),
+      };
+    }
+    offset += segmentLength;
+  }
+  return null;
 }
 
 async function findEvent(slug) {
@@ -428,8 +472,17 @@ async function uploadPhoto(request, response, event) {
   const photoId = randomUUID();
   const client = await pool.connect();
   let uploaded = false;
+  let shotLimit = event.shot_limit;
   try {
     await client.query('begin');
+    const eventState = await client.query(
+      'select status, shot_limit from camera_events where id = $1 for update',
+      [event.id],
+    );
+    if (!eventState.rows[0] || eventState.rows[0].status !== 'collecting') {
+      throw new HttpError(409, 'This camera is no longer taking photos.');
+    }
+    shotLimit = eventState.rows[0].shot_limit;
     await client.query(
       `insert into camera_guests (event_id, guest_id)
        values ($1, $2) on conflict (event_id, guest_id) do nothing`,
@@ -439,7 +492,7 @@ async function uploadPhoto(request, response, event) {
       'select shots_used from camera_guests where event_id = $1 and guest_id = $2 for update',
       [event.id, guest.guestId],
     );
-    if (rows[0].shots_used >= event.shot_limit) {
+    if (rows[0].shots_used >= shotLimit) {
       throw new HttpError(409, 'You have used all your shots for this event.');
     }
 
@@ -484,7 +537,7 @@ async function uploadPhoto(request, response, event) {
   json(response, 201, {
     saved: true,
     shotsUsed: rows[0].shots_used,
-    remaining: Math.max(0, event.shot_limit - rows[0].shots_used),
+    remaining: Math.max(0, shotLimit - rows[0].shots_used),
   });
 }
 
@@ -527,25 +580,39 @@ async function revealAlbum(request, response, event) {
 
 async function removePhoto(request, response, photoId) {
   if (!/^[a-f0-9-]{36}$/i.test(photoId)) throw new HttpError(404, 'Photo not found.');
-  const { rows } = await pool.query(
-    `select p.id, p.event_id, p.object_key, e.invitation_id, e.status
-     from camera_photos p join camera_events e on e.id = p.event_id
-     where p.id = $1 and p.removed_at is null`,
-    [photoId],
-  );
-  const photo = rows[0];
-  if (!photo) throw new HttpError(404, 'Photo not found.');
-  const event = { id: photo.event_id, invitation_id: photo.invitation_id };
-  await requireHost(request, event);
-  if (photo.status === 'revealed') throw new HttpError(409, 'Photos cannot be removed after the album is revealed.');
-  await pool.query(
-    'update camera_photos set removed_at = now(), object_key = null where id = $1 and removed_at is null',
-    [photoId],
-  );
-  if (photo.object_key) {
+  const client = await pool.connect();
+  let objectKey = null;
+  try {
+    await client.query('begin');
+    const { rows } = await client.query(
+      `select p.id, p.event_id, p.object_key, e.invitation_id, e.status
+       from camera_photos p join camera_events e on e.id = p.event_id
+       where p.id = $1 and p.removed_at is null
+       for update of p, e`,
+      [photoId],
+    );
+    const photo = rows[0];
+    if (!photo) throw new HttpError(404, 'Photo not found.');
+    await requireHost(request, { id: photo.event_id, invitation_id: photo.invitation_id });
+    if (photo.status === 'revealed') {
+      throw new HttpError(409, 'Photos cannot be removed after the album is revealed.');
+    }
+    objectKey = photo.object_key;
+    await client.query(
+      'update camera_photos set removed_at = now(), object_key = null where id = $1',
+      [photoId],
+    );
+    await client.query('commit');
+  } catch (error) {
+    await client.query('rollback').catch(() => undefined);
+    throw error;
+  } finally {
+    client.release();
+  }
+  if (objectKey) {
     try {
       const bucket = getStorage();
-      await bucket.client.send(new DeleteObjectCommand({ Bucket: bucket.bucket, Key: photo.object_key }));
+      await bucket.client.send(new DeleteObjectCommand({ Bucket: bucket.bucket, Key: objectKey }));
     } catch (error) {
       console.error('camera photo storage cleanup failed:', error);
       throw new HttpError(502, 'The photo is hidden, but storage cleanup failed. The scheduled image sweep will retry.');
@@ -606,7 +673,13 @@ async function handle(request, response) {
   const method = request.method ?? 'GET';
   const pathname = url.pathname;
   if (method === 'GET' && pathname === '/healthz') {
-    await pool.query('select 1');
+    const { rows } = await pool.query(
+      `select to_regclass('camera_events') is not null
+          and to_regclass('camera_photos') is not null as schema_ready`,
+    );
+    if (!rows[0]?.schema_ready) {
+      return json(response, 503, { status: 'degraded', database: 'up', schema: 'pending' });
+    }
     return json(response, 200, { status: 'ok', database: 'up' });
   }
   if (method === 'GET' && (pathname === '/' || /^\/(event|host)\/[A-Za-z0-9_-]+$/.test(pathname))) {
