@@ -814,8 +814,20 @@ const server = http.createServer((request, response) => {
   });
 });
 
-const port = Number(process.env.CAMERA_PORT ?? process.env.PORT ?? 3220);
-if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('CAMERA_PORT must be a valid TCP port.');
+const parsePort = (value) => {
+  if (typeof value !== 'string' || !/^\d+$/.test(value.trim())) return null;
+  const parsed = Number(value);
+  return Number.isInteger(parsed) && parsed >= 1 && parsed <= 65535 ? parsed : null;
+};
+const cameraPort = parsePort(process.env.CAMERA_PORT);
+const assignedPort = parsePort(process.env.PORT);
+if (process.env.CAMERA_PORT?.trim() && cameraPort === null) {
+  console.warn('Ignoring non-numeric CAMERA_PORT; using the app server assigned port or default.');
+}
+if (process.env.PORT?.trim() && assignedPort === null) {
+  console.warn('Ignoring non-numeric PORT; using CAMERA_PORT or the default.');
+}
+const port = cameraPort ?? assignedPort ?? 3220;
 server.listen(port, process.env.CAMERA_HOST ?? '127.0.0.1', () => {
   console.log(`Gatherly Moments listening on ${process.env.CAMERA_HOST ?? '127.0.0.1'}:${port}`);
 });
