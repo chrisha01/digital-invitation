@@ -1,7 +1,8 @@
 # Deploying Gatherly on a Spaceship VPS
 
-Ubuntu 24.04, one small VM (Standard 1 is enough). The app and the image-sweep
-scheduler are two systemd services behind nginx; Postgres lives on Neon.
+Ubuntu 24.04, one small VM (Standard 1 is enough). Gatherly, its image-sweep
+scheduler, and the separate Gatherly Moments camera companion run as systemd
+services behind nginx; Postgres lives on Neon.
 
 Two ways to run this. **Hyperlift** builds the repo's `Dockerfile` from GitHub;
 the sections below are the plain-VPS alternative the units and nginx config
@@ -51,6 +52,7 @@ In Spaceship → Advanced DNS:
 | --- | --- | --- |
 | A | `@` | the VM's public IPv4 |
 | A | `www` | the VM's public IPv4 |
+| A | `moments` | the VM's public IPv4 |
 
 Leave the existing SPF (`include:spf.spacemail.com`) and mail records alone — the
 mailbox keeps working, and Resend's DKIM/MX live on the `send` and
@@ -98,7 +100,10 @@ EMAIL_FROM=Gatherly <hello@withgatherly.com>
 ```
 
 Add when you use them: `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`,
-`S3_PUBLIC_BASE_URL`, `S3_ENDPOINT`, `S3_REGION`; `POLAR_ACCESS_TOKEN`,
+`S3_PUBLIC_BASE_URL`, `S3_ENDPOINT`, `S3_REGION`; `CAMERA_PUBLIC_URL`,
+`CAMERA_INTEGRATION_SECRET`, `CAMERA_SESSION_SECRET`, `CAMERA_S3_BUCKET`,
+`CAMERA_S3_ACCESS_KEY_ID`, `CAMERA_S3_SECRET_ACCESS_KEY`, optional
+`CAMERA_S3_ENDPOINT` and `CAMERA_S3_REGION`; `POLAR_ACCESS_TOKEN`,
 `POLAR_ORGANIZATION_ID`, `POLAR_WEBHOOK_SECRET`, `POLAR_PRODUCT_LETTER`,
 `POLAR_PRODUCT_SUITE`, `POLAR_SERVER` (`production` or `sandbox`) and
 `POLAR_CHECKOUT_ENABLED=1` (all required before any buy button appears; leave
@@ -116,7 +121,35 @@ sudo -u gatherly bash -lc 'cd /srv/gatherly && npm ci && npm run build && npm ru
 ```
 
 Re-run `npm run db:migrate` on every deploy — it is idempotent and applies new
-SQL in `db/migrations/`.
+SQL in `db/migrations/`. This creates the companion camera tables too.
+
+## Gatherly Moments companion
+
+Moments is a separate Node service at `moments.withgatherly.com`. It uses the
+same database, but a separate private S3-compatible bucket for guest photos.
+Set the `CAMERA_*` variables in `/srv/gatherly/.env`; the integration secret
+must match in both services, while the session secret is Moments-only. Keep
+both secrets random and at least 32 characters.
+
+Install the companion dependencies and service:
+
+```bash
+sudo -u gatherly bash -lc 'cd /srv/gatherly/camera-service && npm ci'
+sudo cp /srv/gatherly/deploy/gatherly-camera.service /etc/systemd/system/
+sudo certbot certonly --webroot -w /var/www/html -d moments.withgatherly.com \
+  --agree-tos -m hello@withgatherly.com --no-eff-email
+sudo cp /srv/gatherly/deploy/nginx/camera.conf /etc/nginx/sites-available/gatherly-camera.conf
+sudo ln -sf ../sites-available/gatherly-camera.conf /etc/nginx/sites-enabled/gatherly-camera.conf
+sudo nginx -t && sudo systemctl reload nginx
+sudo systemctl daemon-reload
+sudo systemctl enable --now gatherly-camera
+curl -s http://127.0.0.1:3220/healthz
+```
+
+Run the Gatherly database migration before enabling the companion. Its scheduled
+image sweep includes the private camera bucket and removes objects whose event
+was deleted. When Moments is hosted separately, give the Gatherly service the
+same private-bucket credentials so cleanup still works.
 
 ## 6. Install both services
 

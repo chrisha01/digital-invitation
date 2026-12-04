@@ -56,9 +56,11 @@ export default function GuestView({
   readOnly = false,
   embeddedSample = false,
   preserveSampleScroll = false,
+  cameraUrl,
 }: {
   inv: GuestFacingInvitation;
   viewer: GuestPageViewer;
+  cameraUrl?: string | null;
   /** A public sample substitutes its own local reply UI for the real RSVP form. */
   sampleReply?: ReactNode;
   /** An editor preview must never collect a real response. */
@@ -335,6 +337,12 @@ export default function GuestView({
                   </a>
                 ) : null}
               </div>
+            ) : null}
+
+            {cameraUrl && !readOnly && !embeddedSample ? (
+              <a className="guest-camera-cta" href={cameraUrl} target="_blank" rel="noreferrer">
+                Add a photo to the shared album <span aria-hidden="true">↗</span>
+              </a>
             ) : null}
 
             {guest && viewer.passSvg ? (

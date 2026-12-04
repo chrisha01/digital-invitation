@@ -116,6 +116,75 @@ export default function AppManage({
         <p className="m-sub">Nudge replies, write to guests and share the work.</p>
       </header>
 
+      <section id="co-hosts" className="m-panel">
+        <div className="m-panel-head">
+          <h2>Who can manage this</h2>
+          <span className="m-meta">{isOwner ? 'You are the owner' : 'You are a co-host'}</span>
+        </div>
+        <p>
+          Co-hosts can see replies, edit the invitation, seat guests and send texts. Only the owner
+          can delete the invitation or change this list.
+        </p>
+
+        {collaborators.length ? (
+          <div className="m-rows">
+            {collaborators.map((email) => (
+              <div className="m-row" key={email}>
+                <div className="m-row-main">
+                  <strong>{email}{pendingCollaborators.includes(email) ? ' — pending acceptance' : ''}</strong>
+                </div>
+                {isOwner ? (
+                  <button
+                    className="btn btn-ghost btn-small"
+                    disabled={coHostBusy}
+                    onClick={() => void removeCoHost(email)}
+                  >
+                    Remove
+                  </button>
+                ) : null}
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p className="m-meta">Nobody else yet.</p>
+        )}
+
+        {isOwner ? (
+          <form className="m-form" onSubmit={addCoHost}>
+            <label className="field">
+              <span className="field-label">Co-host email</span>
+              <input
+                className="input"
+                type="email"
+                value={coHostEmail}
+                onChange={(e) => setCoHostEmail(e.target.value)}
+                required
+              />
+            </label>
+            <button className="btn btn-primary" disabled={coHostBusy}>
+              {coHostBusy ? 'Saving…' : 'Invite co-host'}
+            </button>
+          </form>
+        ) : null}
+        {isOwner ? (
+          <p className="m-meta">
+            They get access only after opening the link we email them, signing in with that
+            address, and accepting the invitation.
+          </p>
+        ) : null}
+        {coHostNotice ? (
+          <p className="m-meta" role="status">
+            {coHostNotice}
+          </p>
+        ) : null}
+        {coHostDetail ? <p className="co-host-detail">{coHostDetail}</p> : null}
+        {coHostError ? (
+          <p className="m-error" role="alert">
+            {coHostError}
+          </p>
+        ) : null}
+      </section>
+
       <section className="m-panel">
         <div className="m-panel-head">
           <h2>RSVP reminders</h2>
@@ -553,75 +622,6 @@ export default function AppManage({
             ) : null}
           </>
         )}
-      </section>
-
-      <section className="m-panel">
-        <div className="m-panel-head">
-          <h2>Who can manage this</h2>
-          <span className="m-meta">{isOwner ? 'You are the owner' : 'You are a co-host'}</span>
-        </div>
-        <p>
-          Co-hosts can see replies, edit the invitation, seat guests and send texts. Only the owner
-          can delete the invitation or change this list.
-        </p>
-
-        {collaborators.length ? (
-          <div className="m-rows">
-            {collaborators.map((email) => (
-              <div className="m-row" key={email}>
-                <div className="m-row-main">
-                  <strong>{email}{pendingCollaborators.includes(email) ? ' — pending acceptance' : ''}</strong>
-                </div>
-                {isOwner ? (
-                  <button
-                    className="btn btn-ghost btn-small"
-                    disabled={coHostBusy}
-                    onClick={() => void removeCoHost(email)}
-                  >
-                    Remove
-                  </button>
-                ) : null}
-              </div>
-            ))}
-          </div>
-        ) : (
-          <p className="m-meta">Nobody else yet.</p>
-        )}
-
-        {isOwner ? (
-          <form className="m-form" onSubmit={addCoHost}>
-            <label className="field">
-              <span className="field-label">Co-host email</span>
-              <input
-                className="input"
-                type="email"
-                value={coHostEmail}
-                onChange={(e) => setCoHostEmail(e.target.value)}
-                required
-              />
-            </label>
-            <button className="btn btn-primary" disabled={coHostBusy}>
-              {coHostBusy ? 'Saving…' : 'Invite co-host'}
-            </button>
-          </form>
-        ) : null}
-        {isOwner ? (
-          <p className="m-meta">
-            They get access only after opening the link we email them, signing in with that
-            address, and accepting the invitation.
-          </p>
-        ) : null}
-        {coHostNotice ? (
-          <p className="m-meta" role="status">
-            {coHostNotice}
-          </p>
-        ) : null}
-        {coHostDetail ? <p className="co-host-detail">{coHostDetail}</p> : null}
-        {coHostError ? (
-          <p className="m-error" role="alert">
-            {coHostError}
-          </p>
-        ) : null}
       </section>
 
       <p className="m-note">

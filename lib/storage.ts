@@ -46,6 +46,14 @@ type Settings = {
   publicBase: string;
 };
 
+type PrivateSettings = {
+  bucket: string;
+  accessKeyId: string;
+  secretAccessKey: string;
+  endpoint?: string;
+  region: string;
+};
+
 /** Everything an upload needs, or null when the server has no bucket. */
 function settings(): Settings | null {
   const bucket = process.env.S3_BUCKET?.trim();
@@ -66,11 +74,27 @@ function settings(): Settings | null {
   };
 }
 
+function privateSettings(): PrivateSettings | null {
+  const bucket = process.env.CAMERA_S3_BUCKET?.trim();
+  const accessKeyId = process.env.CAMERA_S3_ACCESS_KEY_ID?.trim();
+  const secretAccessKey = process.env.CAMERA_S3_SECRET_ACCESS_KEY?.trim();
+  if (!bucket || !accessKeyId || !secretAccessKey) return null;
+  const endpoint = process.env.CAMERA_S3_ENDPOINT?.trim() || undefined;
+  return {
+    bucket,
+    accessKeyId,
+    secretAccessKey,
+    endpoint,
+    region: process.env.CAMERA_S3_REGION?.trim() || (endpoint ? 'auto' : 'us-east-1'),
+  };
+}
+
 export function storageConfigured(): boolean {
   return settings() !== null;
 }
 
 let cached: { client: S3Client; settings: Settings } | null = null;
+let privateCached: { client: S3Client; settings: PrivateSettings } | null = null;
 
 function storage() {
   if (!cached) {
@@ -90,6 +114,26 @@ function storage() {
     };
   }
   return cached;
+}
+
+function privateStorage() {
+  if (!privateCached) {
+    const current = privateSettings();
+    if (!current) throw new Error('Private camera object storage is not configured.');
+    privateCached = {
+      settings: current,
+      client: new S3Client({
+        region: current.region,
+        endpoint: current.endpoint,
+        forcePathStyle: Boolean(current.endpoint),
+        credentials: {
+          accessKeyId: current.accessKeyId,
+          secretAccessKey: current.secretAccessKey,
+        },
+      }),
+    };
+  }
+  return privateCached;
 }
 
 /** Key behind a URL this app stored; null for data URLs and foreign links. */
@@ -133,31 +177,56 @@ export async function deleteImage(url: string): Promise<void> {
 }
 
 export async function deleteStoredKey(key: string): Promise<void> {
+  if (key.startsWith('camera:')) {
+    const cameraKey = key.slice('camera:'.length);
+    if (!cameraKey.startsWith('camera/')) throw new Error('Invalid private camera object key.');
+    const { client, settings: current } = privateStorage();
+    await client.send(new DeleteObjectCommand({ Bucket: current.bucket, Key: cameraKey }));
+    return;
+  }
   const { client, settings: current } = storage();
   await client.send(new DeleteObjectCommand({ Bucket: current.bucket, Key: key }));
 }
 
-/** Every object under the invitations prefix, for the orphan sweep. */
+/** Invitation artwork in the public bucket, for the orphan sweep. */
 export async function listStoredImages(): Promise<{ key: string; lastModified: Date }[]> {
   const { client, settings: current } = storage();
-  const objects: { key: string; lastModified: Date }[] = [];
+  return listPrefix(client, current.bucket, 'invitations/', '');
+}
 
+/** Photos in the private camera bucket, namespaced for the shared sweep. */
+export async function listStoredCameraImages(): Promise<{ key: string; lastModified: Date }[]> {
+  const current = privateSettings();
+  if (!current) return [];
+  const { client } = privateStorage();
+  return listPrefix(client, current.bucket, 'camera/', 'camera:');
+}
+
+async function listPrefix(
+  client: S3Client,
+  bucket: string,
+  prefix: string,
+  keyNamespace: string,
+): Promise<{ key: string; lastModified: Date }[]> {
+  const objects: { key: string; lastModified: Date }[] = [];
   let token: string | undefined;
   do {
     const page = await client.send(
       new ListObjectsV2Command({
-        Bucket: current.bucket,
-        Prefix: 'invitations/',
+        Bucket: bucket,
+        Prefix: prefix,
         ContinuationToken: token,
       }),
     );
     for (const entry of page.Contents ?? []) {
       if (entry.Key) {
-        objects.push({ key: entry.Key, lastModified: entry.LastModified ?? new Date(0) });
+        objects.push({
+          key: `${keyNamespace}${entry.Key}`,
+          lastModified: entry.LastModified ?? new Date(0),
+        });
       }
     }
     token = page.IsTruncated ? page.NextContinuationToken : undefined;
   } while (token);
-
   return objects;
 }

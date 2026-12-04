@@ -82,12 +82,21 @@
 .preview :is(button, a):focus-visible { outline: 2px solid #725022; outline-offset: 2px; }
 
 .mobileChapter { display: none; }
+.mobileProgress { display: none; }
 
-@media (max-width: 760px) and (scripting: enabled) {
+@media (max-width: 899px) and (scripting: enabled) {
   .chapters { display: none; }
   .mobileChapter { display: block; padding: 5px 3px 13px; color: #53493d; }
+  .mobileProgress { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 4px; color: #685d4f; font-size: .78rem; }
+  .mobileDots { display: flex; align-items: center; }
+  .mobileDot { display: grid; place-items: center; width: 30px; height: 32px; padding: 0; border: 0; background: transparent; cursor: pointer; }
+  .mobileDot > span { width: 7px; height: 7px; border-radius: 999px; background: #c8bca8; transition: width 160ms ease, background-color 160ms ease; }
+  .mobileDot[aria-current='step'] > span { width: 20px; background: var(--tour-ink); }
+  .mobileDot:focus-visible { outline: 2px solid #725022; outline-offset: -2px; border-radius: 999px; }
+  .picker { display: none; }
   .mobileChapterTitle { font-size: 1.15rem; margin-bottom: 3px; color: var(--tour-ink); }
   .mobileChapter p { font-size: .92rem; line-height: 1.5; }
+  .stage { touch-action: pan-y; }
 }
 
 .stage {
@@ -181,44 +190,6 @@
 @keyframes arrive {
   from { opacity: .65; transform: translateY(4px); }
   to { opacity: 1; transform: none; }
-}
-
-/* A single pinned preview on tall phones/tablets. The chapter rows measure
-   progress without duplicating the copy already shown in the preview. */
-@media (max-width: 899px) and (min-height: 640px) and (prefers-reduced-motion: no-preference) and (scripting: enabled) {
-  .tour { gap: 0; overflow-anchor: none; }
-  .chapters {
-    display: grid;
-    grid-area: 1 / 1;
-    gap: 0;
-    visibility: hidden;
-  }
-  .chapter {
-    min-height: clamp(175px, 26svh, 245px);
-    border: 0;
-    padding: 0;
-  }
-  .chapter:last-child {
-    min-height: calc(100svh - var(--home-nav-clearance, 16px) - 16px);
-  }
-  .preview {
-    grid-area: 1 / 1;
-    position: sticky;
-    top: var(--home-nav-clearance, 16px);
-  }
-  .mobileChapter {
-    display: block;
-    padding: 5px 3px 13px;
-    color: #53493d;
-  }
-  .mobileChapterCopy { animation: arrive 180ms ease-out both; }
-  .mobileChapterTitle { font-size: 1.15rem; margin-bottom: 3px; color: var(--tour-ink); }
-  .mobileChapter p { font-size: .92rem; line-height: 1.5; }
-  .stage {
-    /* Tall RSVP forms can still be read and submitted without leaving the chapter. */
-    max-height: calc(100svh - var(--home-nav-clearance, 16px) - 260px);
-    overflow-y: auto;
-  }
 }
 
 /* Desktop chapters run alongside the preview. Short screens and reduced

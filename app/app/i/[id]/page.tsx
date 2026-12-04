@@ -200,6 +200,12 @@ export default async function AppInvitationPage({
           <Link className="btn btn-ghost" href={`/app/i/${inv.id}/guest`}>
             Guest page
           </Link>
+          <a className="btn btn-ghost" href={`/api/invitations/${encodeURIComponent(inv.id)}/camera`}>
+            Event photo camera
+          </a>
+          <Link className="btn btn-ghost" href={`/app/i/${inv.id}/manage#co-hosts`}>
+            Co-hosts &amp; access
+          </Link>
           {guests.length ? (
             <Link className="btn btn-ghost" href={`/app/i/${inv.id}/manage`}>
               Reminders &amp; messages

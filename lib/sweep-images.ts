@@ -1,5 +1,11 @@
 import { getPool } from './db';
-import { deleteStoredKey, listStoredImages, objectKey, storageConfigured } from './storage';
+import {
+  deleteStoredKey,
+  listStoredCameraImages,
+  listStoredImages,
+  objectKey,
+  storageConfigured,
+} from './storage';
 import { listImageUrls } from './store';
 
 export type SweepResult = {
@@ -28,10 +34,21 @@ export async function sweepImages({
   remove = false,
   graceHours = 24,
 }: SweepOptions = {}): Promise<SweepResult> {
-  const [objects, urls] = await Promise.all([listStoredImages(), listImageUrls()]);
+  const [invitationObjects, cameraObjects, urls, cameraPhotos] = await Promise.all([
+    listStoredImages(),
+    listStoredCameraImages(),
+    listImageUrls(),
+    getPool().query<{ object_key: string }>(
+      'select object_key from camera_photos where object_key is not null',
+    ),
+  ]);
+  const objects = [...invitationObjects, ...cameraObjects];
 
   const referenced = new Set(
-    urls.map((url) => objectKey(url)).filter((key): key is string => Boolean(key)),
+    [
+      ...urls.map((url) => objectKey(url)).filter((key): key is string => Boolean(key)),
+      ...cameraPhotos.rows.map(({ object_key }) => `camera:${object_key}`),
+    ],
   );
   const cutoff = Date.now() - graceHours * 60 * 60 * 1000;
   const orphans = objects

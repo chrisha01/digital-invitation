@@ -11,5 +11,6 @@
   "0009_verified_co_hosts.sql",
   "0010_admin_access.sql",
   "0011_admin_audit.sql",
-  "0012_email_verification.sql"
+  "0012_email_verification.sql",
+  "0013_camera_service.sql"
 ]

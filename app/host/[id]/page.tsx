@@ -1,4 +1,5 @@
 import { Suspense } from 'react';
+import Link from 'next/link';
 import { headers } from 'next/headers';
 import { notFound } from 'next/navigation';
 import HostDashboard from '@/components/HostDashboard';
@@ -63,13 +64,25 @@ async function HostBoard({
   const plan = await ownerPlan(stored.ownerId);
   const allowance = await textAllowance(stored.ownerId, plan);
   return (
-    <HostDashboard
-      inv={stored}
-      plan={plan}
-      guestLinks={guestLinks}
-      sms={{ configured: Boolean(sms.provider), ...allowance }}
-      mail={{ configured: Boolean(email.provider) }}
-      role={role}
-    />
+    <>
+      <section className="host-camera-promo" aria-labelledby="camera-promo-title">
+        <div>
+          <p className="eyebrow">A Gatherly companion</p>
+          <h2 id="camera-promo-title">Keep the moments between the photos.</h2>
+          <p>Give guests a QR camera. Review their shots privately, then reveal one shared album.</p>
+        </div>
+        <Link prefetch={false} className="btn btn-primary" href={`/api/invitations/${encodeURIComponent(stored.id)}/camera`}>
+          Set up the event camera
+        </Link>
+      </section>
+      <HostDashboard
+        inv={stored}
+        plan={plan}
+        guestLinks={guestLinks}
+        sms={{ configured: Boolean(sms.provider), ...allowance }}
+        mail={{ configured: Boolean(email.provider) }}
+        role={role}
+      />
+    </>
   );
 }

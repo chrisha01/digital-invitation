@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import GuestView from '@/components/GuestView';
 import InvitationCard from '@/components/InvitationCard';
 import type { GuestFacingInvitation, GuestPageViewer } from '@/lib/guest-view';
@@ -18,7 +18,6 @@ const chapters = [
 
 const TOUR_SCROLL_MEDIA = [
   '(min-width: 900px) and (min-height: 730px) and (prefers-reduced-motion: no-preference)',
-  '(max-width: 899px) and (min-height: 640px) and (prefers-reduced-motion: no-preference)',
 ].join(', ');
 const TOUR_NARROW_MEDIA = '(max-width: 899px)';
 
@@ -47,6 +46,7 @@ export default function GuideSteps({ sample, viewer, alternate }: {
   const preview = useRef<HTMLDivElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   const picker = useRef<HTMLDivElement>(null);
+  const swipeStart = useRef<{ x: number; y: number } | null>(null);
   const currentIndex = useRef(0);
   const [arrival, setArrival] = useState({ enabled: false, activeIndex: 0 });
   const [alternateDesign, setAlternateDesign] = useState(false);
@@ -56,7 +56,6 @@ export default function GuideSteps({ sample, viewer, alternate }: {
 
   useEffect(() => {
     const scrollMotion = window.matchMedia(TOUR_SCROLL_MEDIA);
-    const narrow = window.matchMedia(TOUR_NARROW_MEDIA);
     let frame = 0;
     const track = () => {
       frame = 0;
@@ -67,7 +66,7 @@ export default function GuideSteps({ sample, viewer, alternate }: {
       // Measure the copy's layout position, not the padded row or its animated children.
       const tops = Array.from(steps.current.children, (step) => (step.firstElementChild ?? step).getBoundingClientRect().top);
       const height = window.innerHeight;
-      const activeIndex = getTourArrival(currentIndex.current, tops, height, narrowTrigger(preview.current, narrow.matches));
+      const activeIndex = getTourArrival(currentIndex.current, tops, height);
       if (activeIndex !== currentIndex.current) {
         // If the reader scrolled away with focus inside the sample, hand it
         // back to the picker before hiding that panel. Don't move the page.
@@ -101,11 +100,27 @@ export default function GuideSteps({ sample, viewer, alternate }: {
       // preview. The arriving copy and panel still use their normal fade.
       const trigger = narrowTrigger(preview.current, window.matchMedia(TOUR_NARROW_MEDIA).matches);
       window.scrollBy({ top: getTourJump(chapter.getBoundingClientRect().top, window.innerHeight, trigger), behavior: 'instant' });
-    } else {
+    } else if (!window.matchMedia(TOUR_NARROW_MEDIA).matches) {
       // The preview isn't sticky here. Keep its controls and the selected
       // panel together in the viewport instead of jumping to detached copy.
       preview.current?.scrollIntoView({ block: 'start', behavior: 'instant' });
     }
+  }
+
+  function startSwipe(event: PointerEvent<HTMLDivElement>) {
+    if (event.pointerType === 'mouse' || !window.matchMedia(TOUR_NARROW_MEDIA).matches) return;
+    swipeStart.current = { x: event.clientX, y: event.clientY };
+  }
+
+  function finishSwipe(event: PointerEvent<HTMLDivElement>) {
+    const start = swipeStart.current;
+    swipeStart.current = null;
+    if (!start || event.pointerType === 'mouse') return;
+    const dx = event.clientX - start.x;
+    const dy = event.clientY - start.y;
+    if (Math.abs(dx) < 52 || Math.abs(dx) < Math.abs(dy) * 1.25) return;
+    const next = currentIndex.current + (dx < 0 ? 1 : -1);
+    if (next >= 0 && next < chapters.length) choose(next);
   }
   const guests: { name: string; status: SampleStatus; detail?: string }[] = [
     { name: 'Guest 01', status: 'yes', detail: '2 seats' },
@@ -140,12 +155,35 @@ export default function GuideSteps({ sample, viewer, alternate }: {
           ))}
         </div>
         <div className={styles.mobileChapter} aria-live="polite">
+          <div className={styles.mobileProgress}>
+            <span>Swipe to explore</span>
+            <div className={styles.mobileDots} role="group" aria-label="Sample steps">
+              {chapters.map(({ id, label }, index) => (
+                <button
+                  type="button"
+                  key={id}
+                  className={styles.mobileDot}
+                  aria-label={`Show ${label} sample`}
+                  aria-controls={`tour-${id}`}
+                  aria-current={arrival.activeIndex === index ? 'step' : undefined}
+                  onClick={() => choose(index)}
+                ><span /></button>
+              ))}
+            </div>
+          </div>
           <div key={active} className={styles.mobileChapterCopy}>
             <h3 className={styles.mobileChapterTitle}>{chapters[arrival.activeIndex].title}</h3>
             <p>{chapters[arrival.activeIndex].body}</p>
           </div>
         </div>
-        <div className={styles.stage} ref={stage} data-tour-stage>
+        <div
+          className={styles.stage}
+          ref={stage}
+          data-tour-stage
+          onPointerDown={startSwipe}
+          onPointerUp={finishSwipe}
+          onPointerCancel={() => { swipeStart.current = null; }}
+        >
           <div className={`${styles.panel} ${styles.design}`} id="tour-design" hidden={active !== 'design'}>
             <div className={styles.art} aria-hidden="true">
               <InvitationCard inv={{ designSlug: design.designSlug, card: { ...design.card, drift: null } }} />

@@ -23,6 +23,10 @@ export default async function AppHomePage() {
         <p className="m-sub">Signed in as {user.email}</p>
       </header>
 
+      <div className="m-invitations-actions">
+        <Link className="btn btn-primary" href="/app/create">New invitation</Link>
+      </div>
+
       <Suspense fallback={<Loading />}>
         <InvitationList userId={user.id} />
       </Suspense>
@@ -53,10 +57,6 @@ async function InvitationList({ userId }: { userId: string }) {
         <div className="m-empty">
           <h2>No invitations yet</h2>
           <p>Pick a design or start with a blank card.</p>
-          {/* Give the create flow its own history document. A fast second Back
-              should not depend on the restored create page's router hydration. */}
-          {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
-          <a className="btn btn-primary" href="/app/create">Create your first invitation</a>
         </div>
       ) : null}
       {owned.length > 0 && (
@@ -119,4 +119,4 @@ async function InvitationList({ userId }: { userId: string }) {
       )}
     </>
   );
-}
+}

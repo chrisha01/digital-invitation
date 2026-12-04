@@ -4,6 +4,7 @@ import GuestView from '@/components/GuestView';
 import { passCode } from '@/lib/checkin';
 import { guestFacing } from '@/lib/guest-view';
 import { guestToken, readReplyCookie, REPLY_COOKIE, verifyGuestToken } from '@/lib/guest-token';
+import { guestCameraUrl } from '@/lib/camera-integration';
 import type { Invitation } from '@/lib/types';
 
 /**
@@ -33,6 +34,7 @@ export async function GuestCard({
   const proof = resume?.token ?? t;
   const linked = linkedId ? invitation.guests.find((candidate) => candidate.id === linkedId) ?? null : null;
   const guest = linked && (await verifyGuestToken(id, linked.id, proof)) ? linked : null;
+  const cameraUrl = await guestCameraUrl(id);
 
   // The door team scans this pass; the code also works typed in by hand.
   let passSvg: string | null = null;
@@ -53,6 +55,7 @@ export async function GuestCard({
   return (
     <GuestView
       inv={guestFacing(invitation, guest)}
+      cameraUrl={cameraUrl}
       viewer={{
         guest,
         // A name taken from an unproved id is not printed anywhere: the page
