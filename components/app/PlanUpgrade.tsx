@@ -114,6 +114,7 @@ export default function PlanUpgrade({
 
   async function buy(plan: PlanKey) {
     if (busy) return;
+    if (plan === 'note') return;
     if (!checkoutAvailable) return;
     if (!signedIn) {
       window.location.assign(authPageHref('/signin', checkoutDestination(plan)));

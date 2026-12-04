@@ -6003,6 +6003,7 @@ input[type='range'] {
 
   .m-sidebar-nav .m-tab {
     flex-direction: row;
+    justify-content: flex-start;
     gap: 12px;
     padding: 10px 12px;
     border-radius: 8px;
