@@ -291,6 +291,7 @@ export default function Editor({
   );
   const [view, setView] = useState<'card' | 'envelope'>('card');
   const [guides, setGuides] = useState(true);
+  const [imageNotice, setImageNotice] = useState<string | null>(null);
   const portraitAnchor = useRef<HTMLDivElement>(null);
   const textAnchor = useRef<HTMLDivElement>(null);
   const photoAnchor = useRef<HTMLDivElement>(null);
@@ -423,7 +424,7 @@ export default function Editor({
   async function pickImage(file: File | null, slot: 'photo' | 'portrait' | 'backdrop') {
     if (!file) return;
     if (file.size > 3_500_000) {
-      window.alert('Please choose an image under 3.5 MB.');
+      setImageNotice('Please choose an image under 3.5 MB.');
       return;
     }
     setUploading(slot);
@@ -440,7 +441,7 @@ export default function Editor({
         }
       });
     } catch (error) {
-      window.alert(error instanceof Error ? error.message : 'That image could not be uploaded.');
+      setImageNotice(error instanceof Error ? error.message : 'That image could not be uploaded.');
     } finally {
       setUploading(null);
     }
@@ -1862,6 +1863,13 @@ export default function Editor({
           </div>
         </main>
       </div>
+      {imageNotice ? (
+        <div className="editor-notice-toast" role="alert">
+          <span className="editor-notice-icon" aria-hidden="true">!</span>
+          <p>{imageNotice}</p>
+          <button type="button" onClick={() => setImageNotice(null)} aria-label="Dismiss message">×</button>
+        </div>
+      ) : null}
     </div>
   );
 }

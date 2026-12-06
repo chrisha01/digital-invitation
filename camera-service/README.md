@@ -14,6 +14,15 @@ Gatherly; the companion keeps its own host and guest cookies.
   shot cap and does not provide retakes or deletion.
 - Photos stay in a private S3-compatible bucket. Hosts can review and remove
   shots before revealing the album. Reveal is irreversible and closes uploads.
+- Hosts can schedule the guest camera to open and close, plus set a shared
+  album reveal time. Photos remain private until that reveal time.
+- Hosts can reveal or hide a revealed album from their dashboard at any time.
+- Before reveal, guests see tiny, blurred teaser images; original photos stay
+  private for the host until the album opens.
+- Guest camera links use a compact `/e/` code; previously printed `/event/` QR
+  links continue to work.
+- Hosts can print either a single invitation-styled poster or an A4 sheet of
+  four invitation-styled QR table cards.
 - Gatherly invitation pages show the guest camera link once the host has set it
   up. Gatherly's scheduled image sweep removes orphaned camera objects after
   their grace period.
@@ -32,8 +41,17 @@ npm run db:migrate
 ```
 
 Migration `0013_camera_service.sql` adds the event, guest-shot, photo, and
-single-use-handoff tables. The event row is deleted with its Gatherly
+single-use-handoff tables. Migration `0014_camera_schedule.sql` adds camera
+opening, closing, and shared reveal times. Migration `0015_camera_blurred_teasers.sql`
+stores privacy-safe, low-resolution guest album teasers. The event row is deleted with its Gatherly
 invitation; the image sweep cleans the now-unreferenced private objects.
+Migration `0016_manual_album_visibility.sql` lets hosts hide a revealed album
+again without its scheduled reveal immediately publishing it again.
+Migration `0017_short_shared_links.sql` adds compact personal guest links and
+short camera-link codes while preserving previously shared URLs.
+
+The cPanel upload archive includes the camera migrations under `migrations/`;
+apply any migration your database has not run before starting the updated service.
 
 ## Environment
 
@@ -44,6 +62,7 @@ different `CAMERA_SESSION_SECRET` (at least 32 characters), plus:
 
 ```text
 CAMERA_PUBLIC_URL=https://moments.withgatherly.com
+GATHERLY_PUBLIC_URL=https://withgatherly.com
 CAMERA_INTEGRATION_SECRET=<same random secret in Gatherly and Moments>
 CAMERA_SESSION_SECRET=<different random secret used only by Moments>
 CAMERA_PORT=3220

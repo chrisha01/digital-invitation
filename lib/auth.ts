@@ -377,9 +377,12 @@ export async function readSession(token: string | undefined, { fresh = false } =
   if (!token || token.length > 4096) return null;
   const [payload, signature, extra] = token.split('.');
   if (!payload || !signature || extra !== undefined || !/^[\w-]+$/.test(payload) || signature.length !== 43) return null;
-  if (!sameSignature(signature, await sign(payload))) return null;
-
   try {
+    // Session signing depends on the database-backed shared secret. If the
+    // database is temporarily unavailable, treat the cookie as unverifiable
+    // for this request instead of letting public pages fail with a 500.
+    if (!sameSignature(signature, await sign(payload))) return null;
+
     const data = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as {
       uid?: string;
       sv?: string;
@@ -400,6 +403,18 @@ export async function readSession(token: string | undefined, { fresh = false } =
 export async function currentUser(): Promise<SessionUser | null> {
   const jar = await cookies();
   return readSession(jar.get(SESSION_COOKIE)?.value);
+}
+
+/** Route handlers can read their request cookie header without Next's async API. */
+export async function currentUserFromRequest(request: Request): Promise<SessionUser | null> {
+  const prefix = `${SESSION_COOKIE}=`;
+  const token = request.headers
+    .get('cookie')
+    ?.split(';')
+    .map((cookie) => cookie.trim())
+    .find((cookie) => cookie.startsWith(prefix))
+    ?.slice(prefix.length);
+  return readSession(token);
 }
 
 /**

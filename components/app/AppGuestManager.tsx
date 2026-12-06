@@ -42,7 +42,7 @@ export default function AppGuestManager({
   initial: Invitation;
   /** The owner's plan; it sets this invitation's guest ceiling. */
   plan: PlanKey;
-  /** Signatures for each guest's personal link, issued by the server. */
+  /** Short personal-link codes, issued by the server. */
   guestLinks?: Record<string, string>;
   /** Absolute base for the link, so it can be texted as-is. */
   origin?: string;
@@ -104,8 +104,7 @@ export default function AppGuestManager({
       setName('');
       setEmail('');
       setHousehold('');
-      // A new guest's personal link is signed by the server, so refresh to
-      // receive its token.
+      // Refresh so the server can assign a code to the new guest.
       router.refresh();
     } catch (problem) {
       setAddError(problem instanceof Error ? problem.message : 'Could not add that guest.');
@@ -192,10 +191,10 @@ export default function AppGuestManager({
   const phoneList = guests.filter((guest) => guest.phone && guest.smsConsent);
 
   async function copyGuestLink(guest: Guest) {
-    const token = guestLinks[guest.id];
-    if (!token) return;
+    const code = guestLinks[guest.id];
+    if (!code) return;
     clearCopy();
-    const path = `/i/${initial.id}?g=${encodeURIComponent(guest.id)}&t=${token}`;
+    const path = `/g/${encodeURIComponent(code)}`;
     const result = await clipboardCopy(origin ? `${origin}${path}` : path);
     if (result?.outcome === 'copied') {
       setCopied(guest.id);

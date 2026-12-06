@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { authPageHref, checkoutDestination } from '@/lib/auth-destination';
+import { PLANS } from '@/lib/plans';
 import {
   NOTE_DESIGN_LIMIT,
   PLAN_CAPS,
@@ -32,6 +33,8 @@ export default function PlanUpgrade({
   signedIn = true,
   checkoutAvailable = true,
   className = 'm-upgrade-trigger',
+  title = 'Choose a larger plan',
+  showPlanDetails = false,
 }: {
   plans: PlanKey[];
   reason?: OfferReason;
@@ -47,6 +50,10 @@ export default function PlanUpgrade({
   checkoutAvailable?: boolean;
   /** The trigger's shape: a quiet inline trigger by default, a button on a toolbar. */
   className?: string;
+  /** The dialog heading, when a more specific offer needs one. */
+  title?: string;
+  /** Show the selected plan's price and included features in the dialog. */
+  showPlanDetails?: boolean;
 }) {
   const room = guestsOnPlan(plan);
   const unlimited = plans.find((candidate) => !Number.isFinite(guestsOnPlan(candidate)));
@@ -146,13 +153,13 @@ export default function PlanUpgrade({
       className="m-upgrade-overlay"
       role="dialog"
       aria-modal="true"
-      aria-label="Choose a larger plan"
+      aria-label={title}
       tabIndex={-1}
       onClick={() => setShow(false)}
     >
-      <div className="m-upgrade-panel" ref={panelRef} onClick={(e) => e.stopPropagation()}>
+      <div className={`m-upgrade-panel${showPlanDetails ? ' m-upgrade-panel-details' : ''}`} ref={panelRef} onClick={(e) => e.stopPropagation()}>
         <div className="m-upgrade-head">
-          <h3>Choose a larger plan</h3>
+          <h3>{title}</h3>
           <button type="button" className="icon-btn" onClick={() => setShow(false)} aria-label="Close">
             ×
           </button>
@@ -180,30 +187,48 @@ export default function PlanUpgrade({
         ) : null}
 
         <ul className="m-plan-options">
-          {plans.map((plan) => (
-            <li key={plan} className="m-plan-option">
-              <span className="m-plan-copy">
-                <span className="m-plan-name">{PLAN_LABELS[plan]} plan</span>
-                <span className="m-meta">
-                  {PLAN_CAPS[plan]} invitations at a time · {guestsLine(plan)} · every design · paid once
+          {plans.map((plan) => {
+            const details = PLANS.find((candidate) => candidate.key === plan);
+            return (
+              <li key={plan} className={`m-plan-option${showPlanDetails ? ' m-plan-option-expanded' : ''}`}>
+                <span className="m-plan-copy">
+                  <span className="m-plan-name">{PLAN_LABELS[plan]} plan</span>
+                  <span className="m-meta">
+                    {PLAN_CAPS[plan]} invitations at a time · {guestsLine(plan)} · every design · paid once
+                  </span>
                 </span>
-              </span>
-              <button
-                type="button"
-                className="btn btn-primary btn-small"
-                onClick={() => void buy(plan)}
-                disabled={busy !== null || !checkoutAvailable}
-              >
-                {!checkoutAvailable
-                  ? 'Unavailable'
-                  : busy === plan
-                    ? 'Opening…'
-                    : signedIn
-                      ? `Pay ${money(PLAN_PRICES[plan])}`
-                      : `Sign in · ${money(PLAN_PRICES[plan])}`}
-              </button>
-            </li>
-          ))}
+                {showPlanDetails && details ? (
+                  <>
+                    <p className="m-plan-description">{details.blurb}</p>
+                    <ul className="m-upgrade-features">
+                      {details.features
+                        .filter((feature) => !feature.includes('(currently unavailable)'))
+                        .map((feature) => <li key={feature}>{feature}</li>)}
+                    </ul>
+                  </>
+                ) : null}
+                <div className="m-plan-action">
+                  {showPlanDetails ? (
+                    <span className="m-plan-price">{money(PLAN_PRICES[plan])} <span>· one-time</span></span>
+                  ) : null}
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-small"
+                    onClick={() => void buy(plan)}
+                    disabled={busy !== null || !checkoutAvailable}
+                  >
+                    {!checkoutAvailable
+                      ? 'Unavailable'
+                      : busy === plan
+                        ? 'Opening…'
+                        : signedIn
+                          ? `Pay ${money(PLAN_PRICES[plan])}`
+                          : `Sign in · ${money(PLAN_PRICES[plan])}`}
+                  </button>
+                </div>
+              </li>
+            );
+          })}
         </ul>
 
         {error ? (

@@ -95,7 +95,7 @@ export default function HostDashboard({
   inv: Invitation;
   /** The owner's plan; it sets this invitation's guest ceiling. */
   plan: PlanKey;
-  /** Signatures for each guest's personal link, issued by the server. */
+  /** Short personal-link codes, issued by the server. */
   guestLinks?: Record<string, string>;
   sms: SmsFacts;
   mail: MailFacts;
@@ -321,8 +321,7 @@ export default function HostDashboard({
       setName('');
       setEmail('');
       setHousehold('');
-      // Personal links are signed by the server, so a guest added now only gets
-      // one once the page's props catch up.
+      // Refresh so the server can assign this guest a stable short-link code.
       router.refresh();
     }
   }
@@ -340,7 +339,7 @@ export default function HostDashboard({
     if (data?.guests) {
       setGuests(data.guests);
       setFirstNames('');
-      // Each new guest's personal link is signed by the server.
+      // Refresh so the server can assign codes to the new guests.
       router.refresh();
     }
   }
@@ -1017,11 +1016,10 @@ export default function HostDashboard({
                         <td data-label="Link">
                           <button
                             className="btn btn-ghost btn-small"
+                            disabled={!guestLinks[guest.id]}
                             onClick={() =>
                               copy(
-                                `${origin}/i/${inv.id}?g=${encodeURIComponent(guest.id)}${
-                                  guestLinks[guest.id] ? `&t=${guestLinks[guest.id]}` : ''
-                                }`,
+                                `${origin}/g/${encodeURIComponent(guestLinks[guest.id])}`,
                                 guest.id,
                               )
                             }

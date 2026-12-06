@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f7f2e8">
+  <title>Gatherly — Make room for the moments</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --paper: #f7f2e8;
+      --ink: #211d18;
+      --muted: #746b60;
+      --green: #304e3d;
+      --gold: #b08d57;
+      --serif: "Playfair Display", Georgia, "Times New Roman", serif;
+      --sans: "Jost", "Avenir Next", Avenir, system-ui, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    html, body { width: 100%; min-height: 100%; margin: 0; }
+    body { display: grid; min-height: 100svh; place-items: center; padding: 24px; color: var(--ink); background: #eae4d8; font-family: var(--sans); }
+    .campaign { position: relative; display: grid; width: min(100%, 1440px); aspect-ratio: 16 / 9; grid-template-columns: 43% 57%; overflow: hidden; background: var(--paper); box-shadow: 0 28px 90px #30271924; }
+    .copy { position: relative; z-index: 2; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; padding: clamp(28px, 5.5vw, 82px); }
+    .brand { display: inline-flex; align-items: center; gap: 10px; margin-bottom: auto; font-size: clamp(14px, 1.3vw, 19px); font-weight: 600; letter-spacing: -.04em; }
+    .brand-mark { display: grid; width: 30px; height: 30px; place-items: center; border-radius: 50%; color: var(--paper); background: var(--ink); font: italic 21px/1 var(--serif); }
+    .eyebrow { margin: 0 0 18px; color: #8b6b3d; font-size: clamp(9px, .8vw, 12px); font-weight: 750; letter-spacing: .2em; text-transform: uppercase; }
+    h1 { max-width: 8.4ch; margin: 0; font: 400 clamp(44px, 6.2vw, 90px)/.98 var(--serif); letter-spacing: -.055em; }
+    h1 em { color: var(--green); font-weight: 400; }
+    .intro { max-width: 34ch; margin: clamp(18px, 2.4vw, 34px) 0 0; color: var(--muted); font-size: clamp(13px, 1.25vw, 18px); line-height: 1.65; }
+    .actions { display: flex; align-items: center; gap: 15px; margin-top: clamp(22px, 3vw, 42px); }
+    .button { display: inline-flex; min-height: 48px; align-items: center; justify-content: center; gap: 12px; padding: 0 19px; border-radius: 999px; color: #fffdf7; background: var(--green); font-size: 13px; font-weight: 700; text-decoration: none; transition: transform .2s ease, background .2s ease; }
+    .button:hover { transform: translateY(-2px); background: #243d30; }
+    .arrow { font-size: 17px; font-weight: 400; }
+    .foot { margin-top: auto; padding-top: 34px; color: #8a8074; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; }
+    .scene { position: relative; min-width: 0; min-height: 0; overflow: hidden; background: radial-gradient(ellipse at 57% 42%, #fffdf5 0, #f0e7d6 43%, #e7dcc7 100%); }
+    .scene::before { position: absolute; inset: 9% 7%; border: 1px solid #9b80542b; border-radius: 50%; content: ""; transform: rotate(-13deg) scaleY(.79); }
+    .scene-label { position: absolute; top: 8%; right: 8%; color: #796d5c; font-size: clamp(9px, .85vw, 12px); font-weight: 650; letter-spacing: .15em; text-transform: uppercase; }
+    .envelope { position: absolute; right: 6%; bottom: 13%; width: 78%; aspect-ratio: 1.72; border: 1px solid #d0c2a8; border-radius: 5px; background: linear-gradient(145deg, #f6f0e4, #e8ddca); box-shadow: 0 28px 54px #59452b2e; transform: rotate(-5deg); }
+    .envelope-liner { position: absolute; inset: 0; overflow: hidden; background: linear-gradient(155deg, #304e3d, #526852 52%, #263d31); clip-path: polygon(0 0, 100% 0, 50% 65%); }
+    .envelope-liner::after { position: absolute; top: 13%; left: 37%; width: 26%; aspect-ratio: 1; border: 1px solid #d9c69f87; border-radius: 50%; content: ""; }
+    .envelope-pocket { position: absolute; inset: 0; background: linear-gradient(160deg, #f8f3e9, #e8dece); clip-path: polygon(0 28%, 50% 64%, 100% 28%, 100% 100%, 0 100%); }
+    .envelope-fold-left, .envelope-fold-right { position: absolute; inset: 0; background: #eee5d7; }
+    .envelope-fold-left { clip-path: polygon(0 29%, 51% 66%, 0 100%); }
+    .envelope-fold-right { clip-path: polygon(100% 29%, 49% 66%, 100% 100%); }
+    .mail-card { position: absolute; z-index: 2; top: 10%; left: 19%; display: flex; width: 47%; height: 70%; flex-direction: column; align-items: center; justify-content: center; padding: 7%; border: 1px solid #e5dac7; color: #273a2f; background: #fffdf8; box-shadow: 0 18px 38px #54452f29; text-align: center; transform: rotate(3deg); }
+    .mail-card::before { position: absolute; inset: 8px; border: 1px solid #bda87f80; content: ""; }
+    .card-kicker { position: relative; margin: 0 0 8%; color: #88734f; font-size: clamp(7px, .66vw, 9px); font-weight: 700; letter-spacing: .16em; text-transform: uppercase; }
+    .mail-card h2 { position: relative; max-width: 7ch; margin: 0; font: 400 clamp(24px, 3.1vw, 44px)/.98 var(--serif); }
+    .card-rule { position: relative; width: 30px; height: 1px; margin: 10% auto 7%; background: #b08d57; }
+    .mail-card p:last-child { position: relative; margin: 0; color: #69665e; font: 400 clamp(9px, .82vw, 12px)/1.4 var(--serif); }
+    .wax-seal { position: absolute; z-index: 3; right: 24%; bottom: 20%; display: grid; width: clamp(36px, 4.8vw, 68px); aspect-ratio: 1; place-items: center; border: 1px solid #cfb67f; border-radius: 50%; color: #fff8e8; background: radial-gradient(circle at 35% 27%, #64795d, #304e3d 72%); box-shadow: 0 4px 12px #392a1940; font: italic clamp(20px, 2vw, 29px)/1 var(--serif); }
+    .scene-caption { position: absolute; bottom: 5%; left: 8%; color: #857b6d; font: italic clamp(12px, 1vw, 14px)/1 var(--serif); }
+    @media (min-width: 701px) and (max-width: 1280px) {
+      .copy { padding: clamp(24px, 4.5vw, 56px); }
+      h1 { font-size: clamp(44px, 5.9vw, 76px); }
+      .intro { margin-top: clamp(16px, 2vw, 25px); }
+      .actions { margin-top: clamp(22px, 2.5vw, 32px); }
+      .foot { padding-top: 16px; }
+    }
+    @media (max-width: 700px) {
+      body { min-height: 100svh; padding: 14px; }
+      .campaign { min-height: 420px; aspect-ratio: 16 / 9; grid-template-columns: 1fr; grid-template-rows: 1fr 1.04fr; }
+      .copy { grid-row: 1; padding: 22px 24px 26px; }
+      .brand { margin-bottom: 24px; }
+      .eyebrow { margin-bottom: 10px; }
+      h1 { max-width: 12ch; font-size: clamp(40px, 12vw, 62px); }
+      .intro { max-width: 38ch; margin-top: 12px; font-size: 13px; }
+      .actions { margin-top: 16px; }
+      .button { min-height: 42px; font-size: 12px; }
+      .foot { padding-top: 20px; font-size: 9px; }
+      .scene { grid-row: 2; }
+      .envelope { right: 7%; bottom: 16%; width: 80%; }
+      .mail-card { top: 12%; left: 16%; width: 48%; height: 71%; }
+      .mail-card h2 { font-size: clamp(24px, 7vw, 34px); }
+      .wax-seal { right: 20%; bottom: 21%; }
+    }
+    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; } }
+  </style>
+</head>
+<body>
+  <main class="campaign" aria-label="Gatherly 16 by 9 promotional campaign">
+    <section class="copy">
+      <div class="brand"><span class="brand-mark" aria-hidden="true">g</span><span>Gatherly</span></div>
+      <p class="eyebrow">A little more meaning in every moment</p>
+      <h1>Bring your people <em>together.</em></h1>
+      <p class="intro">Beautiful invitations, thoughtful details, and a shared place for every memory. Make a celebration feel like yours from the very first hello.</p>
+      <div class="actions"><a class="button" href="https://withgatherly.com">Plan your gathering <span class="arrow" aria-hidden="true">↗</span></a></div>
+      <p class="foot">Gather well. Remember more.</p>
+    </section>
+    <section class="scene" aria-label="Gatherly invitation emerging from its envelope">
+      <span class="scene-label">A personal invitation, made yours</span>
+      <div class="envelope" aria-hidden="true">
+        <div class="envelope-liner"></div><div class="envelope-pocket"></div>
+        <div class="envelope-fold-left"></div><div class="envelope-fold-right"></div>
+      </div>
+      <article class="mail-card" aria-label="Sample Gatherly invitation">
+        <p class="card-kicker">You’re warmly invited</p>
+        <h2>A night<br>to remember</h2>
+        <div class="card-rule"></div>
+        <p>Saturday, September 11<br>Hudson, New York</p>
+      </article>
+      <span class="wax-seal" aria-hidden="true">g</span>
+      <span class="scene-caption">A little joy, delivered.</span>
+    </section>
+  </main>
+</body>
+</html>

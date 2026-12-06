@@ -8,6 +8,7 @@ import SignOutButton from '@/components/SignOutButton';
 const sections = [
   ['#how', 'How it works'],
   ['#designs', 'Designs'],
+  ['#moments', 'Moments'],
   ['#pricing', 'Plans'],
   ['#faq', 'FAQ'],
 ] as const;

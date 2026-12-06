@@ -1,5 +1,6 @@
-import { createHmac, timingSafeEqual } from 'node:crypto';
+import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { sessionSecret } from './auth';
+import { getPool } from './db';
 
 /**
  * A personal link names one guest, and the id on its own cannot do that: the
@@ -37,23 +38,53 @@ export function readReplyCookie(value: string | undefined) {
   return pair ? { id: pair[1], token: pair[2] } : null;
 }
 
-/** The link a guest is sent: their own page, complete with their entry pass. */
-export async function guestLink(
-  origin: string,
-  invitationId: string,
-  guestId: string,
-): Promise<string> {
-  const token = await guestToken(invitationId, guestId);
-  return `${origin}/i/${invitationId}?g=${encodeURIComponent(guestId)}&t=${token}`;
+async function guestLinkCode(invitationId: string, guestId: string): Promise<string> {
+  const pool = getPool();
+  const existing = await pool.query<{ code: string }>(
+    'select code from guest_link_aliases where invitation_id = $1 and guest_id = $2',
+    [invitationId, guestId],
+  );
+  if (existing.rows[0]) return existing.rows[0].code;
+
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    const code = randomBytes(9).toString('base64url');
+    try {
+      const inserted = await pool.query<{ code: string }>(
+        `insert into guest_link_aliases (code, invitation_id, guest_id)
+         values ($1, $2, $3)
+         on conflict (invitation_id, guest_id) do nothing
+         returning code`,
+        [code, invitationId, guestId],
+      );
+      if (inserted.rows[0]) return inserted.rows[0].code;
+      const raced = await pool.query<{ code: string }>(
+        'select code from guest_link_aliases where invitation_id = $1 and guest_id = $2',
+        [invitationId, guestId],
+      );
+      if (raced.rows[0]) return raced.rows[0].code;
+    } catch (error) {
+      if ((error as { code?: string }).code !== '23505') throw error;
+    }
+  }
+  throw new Error('Could not create a short guest link. Please try again.');
 }
 
-/** Tokens for a whole guest list at once, for the host's copy-link buttons. */
+/** Short, stable guest links for the host dashboard and guest management page. */
 export async function guestTokens(
   invitationId: string,
   guestIds: string[],
 ): Promise<Record<string, string>> {
   const entries = await Promise.all(
-    guestIds.map(async (guestId) => [guestId, await guestToken(invitationId, guestId)] as const),
+    guestIds.map(async (guestId) => [guestId, await guestLinkCode(invitationId, guestId)] as const),
   );
   return Object.fromEntries(entries);
+}
+
+/** The link a guest is sent: a compact alias that redirects to their signed RSVP. */
+export async function guestLink(
+  origin: string,
+  invitationId: string,
+  guestId: string,
+): Promise<string> {
+  return `${origin}/g/${await guestLinkCode(invitationId, guestId)}`;
 }

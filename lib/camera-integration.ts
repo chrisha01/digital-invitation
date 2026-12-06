@@ -77,10 +77,10 @@ export async function guestCameraUrl(invitationId: string): Promise<string | nul
   const origin = process.env.CAMERA_PUBLIC_URL?.trim();
   if (!origin) return null;
 
-  const { rows } = await getPool().query<{ slug: string }>(
-    'select slug from camera_events where invitation_id = $1',
+  const { rows } = await getPool().query<{ short_code: string }>(
+    'select short_code from camera_events where invitation_id = $1',
     [invitationId],
   );
   if (!rows[0]) return null;
-  return `${cameraOrigin()}/event/${encodeURIComponent(rows[0].slug)}`;
+  return `${cameraOrigin()}/e/${encodeURIComponent(rows[0].short_code)}`;
 }

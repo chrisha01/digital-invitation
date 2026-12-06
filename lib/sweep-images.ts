@@ -38,8 +38,8 @@ export async function sweepImages({
     listStoredImages(),
     listStoredCameraImages(),
     listImageUrls(),
-    getPool().query<{ object_key: string }>(
-      'select object_key from camera_photos where object_key is not null',
+    getPool().query<{ object_key: string | null; teaser_object_key: string | null }>(
+      'select object_key, teaser_object_key from camera_photos where object_key is not null or teaser_object_key is not null',
     ),
   ]);
   const objects = [...invitationObjects, ...cameraObjects];
@@ -47,7 +47,9 @@ export async function sweepImages({
   const referenced = new Set(
     [
       ...urls.map((url) => objectKey(url)).filter((key): key is string => Boolean(key)),
-      ...cameraPhotos.rows.map(({ object_key }) => `camera:${object_key}`),
+      ...cameraPhotos.rows.flatMap(({ object_key, teaser_object_key }) =>
+        [object_key, teaser_object_key].filter((key): key is string => Boolean(key)).map((key) => `camera:${key}`),
+      ),
     ],
   );
   const cutoff = Date.now() - graceHours * 60 * 60 * 1000;

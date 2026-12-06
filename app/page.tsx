@@ -436,6 +436,51 @@ export default async function HomePage({
         </div>
       </section>
 
+      <section className="section moments-promo" id="moments" aria-labelledby="moments-title">
+        <div className="moments-promo-copy">
+          <p className="moments-promo-eyebrow">A companion app for the day</p>
+          <span className="moments-suite-badge"><span aria-hidden="true">✦</span> Included with Suite</span>
+          <h2 id="moments-title">The moments between the moments.</h2>
+          <p className="moments-promo-lede">
+            Meet Gatherly Moments: a separate event camera and shared album that gives every guest a
+            way to capture the day. No app download for guests. Just scan, take a photo and be part
+            of the story.
+          </p>
+          <ul className="moments-promo-points">
+            <li>One event QR for everyone to use</li>
+            <li>Photos stay private while you review them</li>
+            <li>You choose when the album is revealed</li>
+          </ul>
+          <div className="moments-promo-actions">
+            <a className="btn btn-primary" href="https://moments.withgatherly.com" target="_blank" rel="noreferrer">
+              Explore Gatherly Moments <span aria-hidden="true">↗</span>
+            </a>
+            <PlanUpgrade
+              plans={['suite']}
+              reason="moments"
+              className="moments-plan-link"
+              label="See the Suite plan"
+              signedIn={Boolean(user)}
+              checkoutAvailable={checkoutReady}
+              title="Gatherly Suite"
+              showPlanDetails
+            />
+          </div>
+          <p className="moments-promo-footnote">A separate companion app, included with Gatherly Suite at no extra purchase.</p>
+        </div>
+        <div className="moments-promo-art" aria-hidden="true">
+          <div className="moments-art-glow" />
+          <div className="moments-device">
+            <div className="moments-device-top"><span>Gatherly <i>Moments</i></span><span className="moments-device-dots">•••</span></div>
+            <div className="moments-device-photo"><span>THE DAY, FROM EVERY ANGLE</span></div>
+            <div className="moments-device-album"><strong>Your shared album</strong><span>Private until you reveal it</span></div>
+            <div className="moments-device-thumbs"><span /><span /><span /></div>
+            <div className="moments-device-status"><span className="moments-device-status-dot" /> Camera open for guests</div>
+          </div>
+          <span className="moments-float-note">One shared story <span aria-hidden="true">✦</span></span>
+        </div>
+      </section>
+
       <section className="section pricing" id="pricing" tabIndex={-1} aria-labelledby="pricing-title">
         <div className="section-head">
           <h2 id="pricing-title">Plans</h2>
@@ -449,8 +494,11 @@ export default async function HomePage({
         </p>
 
         <div className="pricing-grid pricing-grid-featured">
-          <article className="price-card" aria-labelledby="featured-plan-title">
+          <article className={`price-card price-card-${displayedPlan.key}`} aria-labelledby="featured-plan-title">
             <div className="price-head">
+              {displayedPlan.key === 'note' ? (
+                <span className="price-note-badge"><span aria-hidden="true">✦</span> Your first invitation · free</span>
+              ) : null}
               <h3 id="featured-plan-title">{displayedPlan.name}</h3>
               <p className="price-audience">{displayedPlan.audience}</p>
             </div>
@@ -513,6 +561,7 @@ export default async function HomePage({
           <h3>Product</h3>
           <a href="#how">How it works</a>
           <a href="#designs">Designs</a>
+          <a href="#moments">Gatherly Moments</a>
           <a href="#pricing">Plans</a>
           <a href="#faq">FAQ</a>
         </nav>

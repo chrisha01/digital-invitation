@@ -1,12 +1,12 @@
 import { NextResponse } from 'next/server';
 import { canManage } from '@/lib/access';
-import { currentUser } from '@/lib/auth';
+import { currentUserFromRequest } from '@/lib/auth';
 import { PLAN_LABELS, seatingAllowed } from '@/lib/plan-caps';
 import { cleanSeating, dropUnknownChairs } from '@/lib/seating';
 import { getInvitation, mutateInvitation, ownerPlan } from '@/lib/store';
 
 export async function PUT(request: Request, ctx: { params: Promise<{ id: string }> }) {
-  const user = await currentUser();
+  const user = await currentUserFromRequest(request);
   const { id } = await ctx.params;
   const owned = user ? await getInvitation(id) : null;
   if (!owned || !canManage(owned, user)) {

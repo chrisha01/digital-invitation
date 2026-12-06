@@ -13,8 +13,7 @@ export default async function AppGuestsPage({ params }: { params: Promise<{ id: 
   const [user, inv] = await Promise.all([requireUser(`/app/i/${id}/guests`), getInvitation(id)]);
   if (!inv || !canManage(inv, user)) notFound();
 
-  // Personal links are signed by the server, so the client gets the tokens
-  // alongside the guest rows instead of minting them itself.
+  // The server assigns short, stable codes; the client never mints guest links.
   const guestLinks = await guestTokens(
     inv.id,
     inv.guests.map((guest) => guest.id),

@@ -21,6 +21,21 @@ const MAX_UPLOAD_BYTES = 6_000_000;
 const MAX_JSON_BYTES = 8_100_000;
 const GUEST_COOKIE = 'gatherly_camera_guest';
 const HOST_COOKIE = 'gatherly_camera_host';
+const gatherlyUrl = new URL(
+  process.env.GATHERLY_PUBLIC_URL?.trim() ||
+    (process.env.NODE_ENV === 'production' ? 'https://withgatherly.com' : 'http://localhost:3210'),
+);
+if (
+  !['http:', 'https:'].includes(gatherlyUrl.protocol) ||
+  gatherlyUrl.username ||
+  gatherlyUrl.password ||
+  gatherlyUrl.pathname !== '/' ||
+  gatherlyUrl.search ||
+  gatherlyUrl.hash ||
+  (process.env.NODE_ENV === 'production' && gatherlyUrl.protocol !== 'https:')
+) {
+  throw new Error('GATHERLY_PUBLIC_URL must be an HTTPS origin in production.');
+}
 
 class HttpError extends Error {
   constructor(status, message) {
@@ -216,7 +231,7 @@ function commonHeaders() {
     'x-content-type-options': 'nosniff',
     'referrer-policy': 'no-referrer',
     'x-frame-options': 'DENY',
-    'content-security-policy': "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
+    'content-security-policy': "default-src 'self'; img-src 'self' data: https:; style-src 'self'; font-src 'self' data:; script-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
   };
 }
 
@@ -256,8 +271,8 @@ function safeSlug(value) {
   return typeof value === 'string' && /^[A-Za-z0-9_-]{20,32}$/.test(value);
 }
 
-function cameraUrl(slug) {
-  return `${publicOrigin}/event/${encodeURIComponent(slug)}`;
+function cameraUrl(event) {
+  return `${publicOrigin}/e/${encodeURIComponent(event.short_code)}`;
 }
 
 async function parseJson(request) {
@@ -275,11 +290,7 @@ async function parseJson(request) {
   }
 }
 
-function imageFromDataUrl(value) {
-  if (typeof value !== 'string') throw new HttpError(400, 'Choose a photo first.');
-  const match = value.match(/^data:image\/jpeg;base64,([A-Za-z0-9+/]+={0,2})$/);
-  if (!match) throw new HttpError(400, 'Choose a photo your browser can prepare as a JPEG.');
-  const bytes = Buffer.from(match[1], 'base64');
+function validateJpeg(bytes) {
   if (!bytes.length) throw new HttpError(400, 'That photo is empty.');
   if (bytes.length > MAX_UPLOAD_BYTES) throw new HttpError(413, 'Choose a photo under 6 MB.');
   if (bytes[0] !== 0xff || bytes[1] !== 0xd8 || bytes[2] !== 0xff) {
@@ -297,6 +308,31 @@ function imageFromDataUrl(value) {
     throw new HttpError(400, 'That photo has invalid or unsupported dimensions.');
   }
   return { bytes, contentType: 'image/jpeg' };
+}
+
+function imageFromDataUrl(value) {
+  if (typeof value !== 'string') throw new HttpError(400, 'Choose a photo first.');
+  const match = value.match(/^data:image\/jpeg;base64,([A-Za-z0-9+/]+={0,2})$/);
+  if (!match) throw new HttpError(400, 'Choose a photo your browser can prepare as a JPEG.');
+  return validateJpeg(Buffer.from(match[1], 'base64'));
+}
+
+async function readJpegUpload(request) {
+  const contentType = String(request.headers['content-type'] ?? '').split(';', 1)[0].trim().toLowerCase();
+  // Keep accepting uploads from an already-open older page during a rollout.
+  if (contentType === 'application/json') {
+    const body = await parseJson(request);
+    return imageFromDataUrl(body?.dataUrl);
+  }
+  if (contentType !== 'image/jpeg') throw new HttpError(400, 'Choose a photo your browser can prepare as a JPEG.');
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of request) {
+    size += chunk.length;
+    if (size > MAX_UPLOAD_BYTES) throw new HttpError(413, 'Choose a photo under 6 MB.');
+    chunks.push(chunk);
+  }
+  return validateJpeg(Buffer.concat(chunks));
 }
 
 function jpegDimensions(bytes) {
@@ -328,12 +364,34 @@ function jpegDimensions(bytes) {
 }
 
 async function findEvent(slug) {
-  if (!safeSlug(slug)) return null;
-  const { rows } = await pool.query(
-    'select id, invitation_id, slug, title, starts_at, shot_limit, status, created_at from camera_events where slug = $1',
+  if (!safeSlug(slug) && !/^[A-Za-z0-9_-]{12}$/.test(slug ?? '')) return null;
+  let { rows } = await pool.query(
+    `select id, invitation_id, slug, title, starts_at, camera_opens_at,
+            camera_closes_at, reveal_at, manual_hidden_at, short_code, shot_limit, status, created_at
+     from camera_events where slug = $1 or short_code = $1`,
     [slug],
   );
-  return rows[0] ?? null;
+  let event = rows[0] ?? null;
+  if (!event) return null;
+  if (event.status !== 'revealed' && !event.manual_hidden_at && event.reveal_at && new Date(event.reveal_at).getTime() <= Date.now()) {
+    ({ rows } = await pool.query(
+      `update camera_events set status = 'revealed', updated_at = now()
+       where id = $1 and status in ('collecting', 'closed') and manual_hidden_at is null and reveal_at <= now()
+       returning id, invitation_id, slug, title, starts_at, camera_opens_at,
+                 camera_closes_at, reveal_at, manual_hidden_at, short_code, shot_limit, status, created_at`,
+      [event.id],
+    ));
+    event = rows[0] ?? event;
+  }
+  return event;
+}
+
+function guestFacingStatus(event) {
+  if (event.status === 'revealed' || event.status === 'closed') return event.status;
+  const now = Date.now();
+  if (event.camera_opens_at && new Date(event.camera_opens_at).getTime() > now) return 'scheduled';
+  if (event.camera_closes_at && new Date(event.camera_closes_at).getTime() <= now) return 'closed';
+  return event.status;
 }
 
 async function requireSuitePlan(event, queryable = pool) {
@@ -377,15 +435,16 @@ async function handleHandoff(request, response, url) {
     if (!consumed.rowCount) throw new HttpError(409, 'This Gatherly link has already been used. Open the camera again from your invitation.');
 
     const slug = randomBytes(18).toString('base64url');
+    const shortCode = randomBytes(9).toString('base64url');
     const result = await client.query(
-      `insert into camera_events (id, invitation_id, slug, title, starts_at)
-       values ($1, $2, $3, $4, $5)
+      `insert into camera_events (id, invitation_id, slug, short_code, title, starts_at)
+       values ($1, $2, $3, $4, $5, $6)
        on conflict (invitation_id) do update
          set title = excluded.title,
              starts_at = excluded.starts_at,
              updated_at = now()
-       returning id, invitation_id, slug, title, starts_at, shot_limit, status`,
-      [randomUUID(), claims.invitationId, slug, claims.title.trim().slice(0, 160), claims.startsAt],
+       returning id, invitation_id, slug, short_code, title, starts_at, shot_limit, status`,
+      [randomUUID(), claims.invitationId, slug, shortCode, claims.title.trim().slice(0, 160), claims.startsAt],
     );
     event = result.rows[0];
     await client.query('commit');
@@ -418,12 +477,13 @@ async function handleHandoff(request, response, url) {
 async function publicEvent(request, response, event) {
   await requireSuitePlan(event);
   const guest = await requireGuest(request, event);
+  const status = guestFacingStatus(event);
   const { rows: countRows } = await pool.query(
     'select shots_used from camera_guests where event_id = $1 and guest_id = $2',
     [event.id, guest.guestId],
   );
   const shotsUsed = countRows[0]?.shots_used ?? 0;
-  const photos = event.status === 'revealed'
+  const photos = status === 'revealed'
     ? (await pool.query(
         `select id, captured_at from camera_photos
          where event_id = $1 and removed_at is null
@@ -431,12 +491,21 @@ async function publicEvent(request, response, event) {
         [event.id],
       )).rows.map((photo) => ({ id: photo.id, capturedAt: photo.captured_at, url: `/media/${photo.id}` }))
     : [];
+  const teasers = status !== 'revealed'
+    ? (await pool.query(
+        `select id, captured_at from camera_photos
+         where event_id = $1 and removed_at is null and teaser_object_key is not null
+         order by captured_at desc limit 40`,
+        [event.id],
+      )).rows.map((photo) => ({ id: photo.id, capturedAt: photo.captured_at, url: `/teaser/${photo.id}` }))
+    : [];
   json(response, 200, {
-    event: { title: event.title, startsAt: event.starts_at, status: event.status },
+    event: { title: event.title, startsAt: event.starts_at, opensAt: event.camera_opens_at, closesAt: event.camera_closes_at, revealAt: event.manual_hidden_at ? null : event.reveal_at, status },
     shotLimit: event.shot_limit,
     shotsUsed,
     remaining: Math.max(0, event.shot_limit - shotsUsed),
     photos,
+    teasers,
   });
 }
 
@@ -457,6 +526,7 @@ async function hostEvent(request, response, event) {
     ),
     pool.query(
       `select design_slug,
+              document->'card' as invitation_card,
               document->'card'->>'background' as card_background,
               document->'card'->>'ink' as card_ink,
               document->'card'->>'accent' as card_accent,
@@ -467,14 +537,26 @@ async function hostEvent(request, response, event) {
     ),
   ]);
   const invitation = invitationResult.rows[0] ?? {};
+  const invitationCard = invitation.invitation_card ?? {};
   const safeColor = (value, fallback) => /^#[\da-f]{6}$/i.test(value ?? '') ? value : fallback;
+  const safeImageUrl = (value) => {
+    try {
+      const imageUrl = new URL(value);
+      return imageUrl.protocol === 'https:' && !imageUrl.username && !imageUrl.password ? imageUrl.href : '';
+    } catch { return ''; }
+  };
   json(response, 200, {
     event: {
       title: event.title,
       startsAt: event.starts_at,
-      status: event.status,
+      opensAt: event.camera_opens_at,
+      closesAt: event.camera_closes_at,
+      revealAt: event.reveal_at,
+      manualRevealPaused: Boolean(event.manual_hidden_at),
+      status: guestFacingStatus(event),
       shotLimit: event.shot_limit,
       slug: event.slug,
+      returnUrl: new URL(`/app/i/${encodeURIComponent(event.invitation_id)}`, gatherlyUrl).toString(),
     },
     poster: {
       design: String(invitation.design_slug ?? '').replace(/[^a-z0-9-]/gi, ''),
@@ -483,8 +565,14 @@ async function hostEvent(request, response, event) {
       background: safeColor(invitation.card_background, '#f5f2e9'),
       ink: safeColor(invitation.card_ink, '#17261f'),
       accent: safeColor(invitation.card_accent, '#b47750'),
+      card: {
+        motif: /^[a-z-]{1,24}$/i.test(invitationCard.motif ?? '') ? invitationCard.motif : '',
+        borderColor: safeColor(invitationCard.borderColor, safeColor(invitation.card_accent, '#b47750')),
+        photo: safeImageUrl(invitationCard.photo),
+        photoOpacity: Number.isFinite(Number(invitationCard.photoOpacity)) ? Math.min(1, Math.max(0, Number(invitationCard.photoOpacity))) : 0.42,
+      },
     },
-    guestUrl: cameraUrl(event.slug),
+      guestUrl: cameraUrl(event),
     stats: statsResult.rows[0],
     photos: photosResult.rows.map((photo) => ({
       id: photo.id,
@@ -497,23 +585,59 @@ async function hostEvent(request, response, event) {
 
 async function uploadPhoto(request, response, event) {
   await requireSuitePlan(event);
-  if (event.status !== 'collecting') throw new HttpError(409, 'This camera is no longer taking photos.');
   const guest = await requireGuest(request, event);
-  const body = await parseJson(request);
-  const { bytes, contentType } = imageFromDataUrl(body.dataUrl);
+  const capturedAtHeader = request.headers['x-captured-at'];
+  const capturedAt = capturedAtHeader ? new Date(capturedAtHeader) : new Date();
+  if (Number.isNaN(capturedAt.getTime()) || capturedAt.getTime() > Date.now() + 5 * 60_000) {
+    throw new HttpError(400, 'This photo has an invalid capture time.');
+  }
+  if (event.camera_opens_at && capturedAt.getTime() < new Date(event.camera_opens_at).getTime()) {
+    throw new HttpError(409, 'This event camera is not open yet.');
+  }
+  if (event.camera_closes_at && capturedAt.getTime() > new Date(event.camera_closes_at).getTime()) {
+    throw new HttpError(409, 'This photo was taken after the event camera closed.');
+  }
+  if (event.camera_closes_at && Date.now() > new Date(event.camera_closes_at).getTime() + 48 * 60 * 60_000) {
+    throw new HttpError(409, 'The upload window for this event has ended.');
+  }
+  const requestedId = request.headers['x-upload-id'];
+  if (requestedId !== undefined && (typeof requestedId !== 'string' || !/^[a-f0-9-]{36}$/i.test(requestedId))) {
+    throw new HttpError(400, 'This photo upload has an invalid identifier.');
+  }
+  const photoId = requestedId || randomUUID();
+  if (requestedId) {
+    const existingPhoto = await pool.query(
+      'select id from camera_photos where id = $1 and event_id = $2 and guest_id = $3',
+      [photoId, event.id, guest.guestId],
+    );
+    if (existingPhoto.rows[0]) {
+      const usage = await pool.query(
+        'select shots_used from camera_guests where event_id = $1 and guest_id = $2',
+        [event.id, guest.guestId],
+      );
+      const shotsUsed = usage.rows[0]?.shots_used ?? 0;
+      return json(response, 201, { saved: true, shotsUsed, remaining: Math.max(0, event.shot_limit - shotsUsed) });
+    }
+  }
+  if (event.status !== 'collecting') throw new HttpError(409, 'This camera is no longer taking photos.');
+  if (event.camera_opens_at && Date.now() < new Date(event.camera_opens_at).getTime()) throw new HttpError(409, 'This event camera is not open yet.');
+  if (event.reveal_at && Date.now() >= new Date(event.reveal_at).getTime()) throw new HttpError(409, 'The event album has already been revealed.');
+  const { bytes, contentType } = await readJpegUpload(request);
   const extension = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' }[contentType];
   const objectKey = `camera/${event.id}/${Date.now().toString(36)}-${randomBytes(12).toString('hex')}.${extension}`;
-  const photoId = randomUUID();
   const client = await pool.connect();
   let uploaded = false;
   let shotLimit = event.shot_limit;
+  let shotsUsed = 0;
   try {
     await client.query('begin');
     const eventState = await client.query(
-      'select status, shot_limit from camera_events where id = $1 for update',
+      'select status, shot_limit, camera_opens_at, camera_closes_at, reveal_at from camera_events where id = $1 for update',
       [event.id],
     );
-    if (!eventState.rows[0] || eventState.rows[0].status !== 'collecting') {
+    const lockedEvent = eventState.rows[0];
+    const now = Date.now();
+    if (!lockedEvent || lockedEvent.status !== 'collecting' || (lockedEvent.camera_opens_at && (now < new Date(lockedEvent.camera_opens_at).getTime() || new Date(lockedEvent.camera_opens_at).getTime() > capturedAt.getTime())) || (lockedEvent.camera_closes_at && new Date(lockedEvent.camera_closes_at).getTime() < capturedAt.getTime()) || (lockedEvent.camera_closes_at && now > new Date(lockedEvent.camera_closes_at).getTime() + 48 * 60 * 60_000) || (lockedEvent.reveal_at && new Date(lockedEvent.reveal_at).getTime() <= now)) {
       throw new HttpError(409, 'This camera is no longer taking photos.');
     }
     shotLimit = eventState.rows[0].shot_limit;
@@ -526,9 +650,19 @@ async function uploadPhoto(request, response, event) {
       'select shots_used from camera_guests where event_id = $1 and guest_id = $2 for update',
       [event.id, guest.guestId],
     );
+    const duplicate = await client.query(
+      'select id from camera_photos where id = $1 and event_id = $2 and guest_id = $3',
+      [photoId, event.id, guest.guestId],
+    );
+    if (duplicate.rows[0]) {
+      shotsUsed = rows[0].shots_used;
+      await client.query('commit');
+      return json(response, 201, { saved: true, shotsUsed, remaining: Math.max(0, shotLimit - shotsUsed) });
+    }
     if (rows[0].shots_used >= shotLimit) {
       throw new HttpError(409, 'You have used all your shots for this event.');
     }
+    shotsUsed = rows[0].shots_used + 1;
 
     const bucket = getStorage();
     await bucket.client.send(new PutObjectCommand({
@@ -540,9 +674,9 @@ async function uploadPhoto(request, response, event) {
     }));
     uploaded = true;
     await client.query(
-      `insert into camera_photos (id, event_id, guest_id, object_key, content_type, byte_size)
-       values ($1, $2, $3, $4, $5, $6)`,
-      [photoId, event.id, guest.guestId, objectKey, contentType, bytes.length],
+      `insert into camera_photos (id, event_id, guest_id, object_key, content_type, byte_size, captured_at)
+       values ($1, $2, $3, $4, $5, $6, $7)`,
+      [photoId, event.id, guest.guestId, objectKey, contentType, bytes.length, capturedAt],
     );
     await client.query(
       'update camera_guests set shots_used = shots_used + 1 where event_id = $1 and guest_id = $2',
@@ -564,20 +698,125 @@ async function uploadPhoto(request, response, event) {
     client.release();
   }
 
-  const { rows } = await pool.query(
-    'select shots_used from camera_guests where event_id = $1 and guest_id = $2',
-    [event.id, guest.guestId],
-  );
   json(response, 201, {
     saved: true,
-    shotsUsed: rows[0].shots_used,
-    remaining: Math.max(0, shotLimit - rows[0].shots_used),
+    shotsUsed,
+    remaining: Math.max(0, shotLimit - shotsUsed),
   });
+}
+
+async function uploadPhotoTeaser(request, response, event, photoId) {
+  await requireSuitePlan(event);
+  const guest = await requireGuest(request, event);
+  if (event.status === 'revealed' || (event.reveal_at && new Date(event.reveal_at).getTime() <= Date.now())) {
+    throw new HttpError(409, 'The album has already been revealed.');
+  }
+  const { bytes } = await readJpegUpload(request);
+  const dimensions = jpegDimensions(bytes);
+  if (!dimensions || dimensions.width > 64 || dimensions.height > 64) {
+    throw new HttpError(400, 'The blurred album preview must be a tiny image.');
+  }
+  const { rows } = await pool.query(
+    `select p.id, p.teaser_object_key
+     from camera_photos p join camera_events e on e.id = p.event_id
+     where p.id = $1 and p.event_id = $2 and p.guest_id = $3
+       and p.removed_at is null and e.status <> 'revealed'
+       and (e.reveal_at is null or e.reveal_at > now())`,
+    [photoId, event.id, guest.guestId],
+  );
+  if (!rows[0]) throw new HttpError(404, 'Photo not found.');
+  const objectKey = `camera/${event.id}/teasers/${photoId}.jpg`;
+  const bucket = getStorage();
+  await bucket.client.send(new PutObjectCommand({
+    Bucket: bucket.bucket,
+    Key: objectKey,
+    Body: bytes,
+    ContentType: 'image/jpeg',
+    CacheControl: 'private, no-store',
+  }));
+  await pool.query('update camera_photos set teaser_object_key = $1 where id = $2', [objectKey, photoId]);
+  json(response, 201, { saved: true });
+}
+
+async function servePhotoTeaser(request, response, photoId) {
+  if (!/^[a-f0-9-]{36}$/i.test(photoId)) throw new HttpError(404, 'Photo not found.');
+  const { rows } = await pool.query(
+    `select p.teaser_object_key, e.id as event_id, e.invitation_id
+     from camera_photos p join camera_events e on e.id = p.event_id
+     where p.id = $1 and p.removed_at is null and p.teaser_object_key is not null
+       and e.status <> 'revealed' and (e.reveal_at is null or e.reveal_at > now())`,
+    [photoId],
+  );
+  const photo = rows[0];
+  if (!photo) throw new HttpError(404, 'Photo not found.');
+  await requireSuitePlan({ id: photo.event_id, invitation_id: photo.invitation_id });
+  await requireGuest(request, { id: photo.event_id });
+  const bucket = getStorage();
+  const object = await bucket.client.send(new GetObjectCommand({ Bucket: bucket.bucket, Key: photo.teaser_object_key }));
+  if (!object.Body) throw new HttpError(404, 'Photo not found.');
+  const bytes = await object.Body.transformToByteArray();
+  response.writeHead(200, {
+    ...commonHeaders(),
+    'content-type': 'image/jpeg',
+    'content-length': bytes.byteLength,
+    'cache-control': 'private, no-store',
+    'cross-origin-resource-policy': 'same-origin',
+  });
+  response.end(Buffer.from(bytes));
+}
+
+async function updateEventSettings(request, response, event) {
+  await requireHost(request, event);
+  if (event.status === 'revealed') throw new HttpError(409, 'The album has already been revealed.');
+  const body = await parseJson(request);
+  const dateValue = (value, label) => {
+    if (value === null || value === '') return null;
+    if (typeof value !== 'string') throw new HttpError(400, `Choose a valid ${label}.`);
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) throw new HttpError(400, `Choose a valid ${label}.`);
+    return date;
+  };
+  let opensAt = dateValue(body.opensAt, 'camera opening time');
+  let closesAt = dateValue(body.closesAt, 'camera closing time');
+  let revealAt = dateValue(body.revealAt, 'album reveal time');
+  const allSet = opensAt && closesAt && revealAt;
+  const allClear = !opensAt && !closesAt && !revealAt;
+  if (!allSet && !allClear) throw new HttpError(400, 'Set all three times, or clear all three to use manual controls.');
+  if (allSet && !(opensAt < closesAt && closesAt < revealAt)) {
+    throw new HttpError(400, 'Set the opening time before closing, and closing before the reveal.');
+  }
+  const oldOpeningTime = event.camera_opens_at ? new Date(event.camera_opens_at).getTime() : null;
+  const openingHasPassed = oldOpeningTime !== null && Date.now() >= oldOpeningTime;
+  if (openingHasPassed) {
+    const oldClosingTime = new Date(event.camera_closes_at).getTime();
+    if (!allClear && (!allSet || Math.floor(opensAt.getTime() / 60_000) !== Math.floor(oldOpeningTime / 60_000) || Math.floor(closesAt.getTime() / 60_000) !== Math.floor(oldClosingTime / 60_000))) {
+      throw new HttpError(409, 'After the camera opens, its opening and closing times are fixed. You can still move the reveal later.');
+    }
+    opensAt = new Date(event.camera_opens_at);
+    closesAt = new Date(event.camera_closes_at);
+    if (allClear) revealAt = null;
+  }
+  if (event.status === 'closed' && !event.camera_opens_at && allSet) {
+    throw new HttpError(409, 'This camera was closed manually, so a schedule cannot be added.');
+  }
+  if (allSet && !(opensAt < closesAt && closesAt < revealAt)) {
+    throw new HttpError(400, 'The album reveal must be later than the camera closing time.');
+  }
+  if (allSet && opensAt.getTime() < Date.now() - 60_000 && opensAt.getTime() !== oldOpeningTime) {
+    throw new HttpError(400, 'Choose a future camera opening time.');
+  }
+  await pool.query(
+    `update camera_events
+     set camera_opens_at = $2, camera_closes_at = $3, reveal_at = $4, manual_hidden_at = null, updated_at = now()
+     where id = $1`,
+    [event.id, opensAt, closesAt, revealAt],
+  );
+  json(response, 200, { opensAt, closesAt, revealAt });
 }
 
 async function updateShotLimit(request, response, event) {
   await requireHost(request, event);
-  if (event.status !== 'collecting') throw new HttpError(409, 'The shot limit can only change while the camera is open.');
+  if (!['collecting', 'scheduled'].includes(guestFacingStatus(event))) throw new HttpError(409, 'The shot limit can only change before the camera closes.');
   const body = await parseJson(request);
   const limit = Number(body.shotLimit);
   if (!Number.isInteger(limit) || limit < 1 || limit > 20) {
@@ -605,21 +844,38 @@ async function closeCamera(request, response, event) {
 async function revealAlbum(request, response, event) {
   await requireHost(request, event);
   await pool.query(
-    `update camera_events set status = 'revealed', updated_at = now()
+    `update camera_events set status = 'revealed', manual_hidden_at = null, updated_at = now()
      where id = $1 and status in ('collecting', 'closed')`,
     [event.id],
   );
   json(response, 200, { status: 'revealed' });
 }
 
+async function unrevealAlbum(request, response, event) {
+  await requireHost(request, event);
+  const { rows } = await pool.query(
+    `update camera_events set status = 'closed', manual_hidden_at = now(), updated_at = now()
+     where id = $1 and status = 'revealed' returning id`,
+    [event.id],
+  );
+  if (!rows[0]) throw new HttpError(409, 'The album is already hidden.');
+  json(response, 200, { status: 'closed' });
+}
+
 async function removePhoto(request, response, photoId) {
   if (!/^[a-f0-9-]{36}$/i.test(photoId)) throw new HttpError(404, 'Photo not found.');
   const client = await pool.connect();
-  let objectKey = null;
+  let objectKeys = [];
   try {
     await client.query('begin');
+    await client.query(
+      `update camera_events set status = 'revealed', updated_at = now()
+       where id = (select event_id from camera_photos where id = $1)
+         and status in ('collecting', 'closed') and manual_hidden_at is null and reveal_at <= now()`,
+      [photoId],
+    );
     const { rows } = await client.query(
-      `select p.id, p.event_id, p.object_key, e.invitation_id, e.status
+      `select p.id, p.event_id, p.object_key, p.teaser_object_key, e.invitation_id, e.status
        from camera_photos p join camera_events e on e.id = p.event_id
        where p.id = $1 and p.removed_at is null
        for update of p, e`,
@@ -631,9 +887,9 @@ async function removePhoto(request, response, photoId) {
     if (photo.status === 'revealed') {
       throw new HttpError(409, 'Photos cannot be removed after the album is revealed.');
     }
-    objectKey = photo.object_key;
+    objectKeys = [photo.object_key, photo.teaser_object_key].filter(Boolean);
     await client.query(
-      'update camera_photos set removed_at = now(), object_key = null where id = $1',
+      'update camera_photos set removed_at = now(), object_key = null, teaser_object_key = null where id = $1',
       [photoId],
     );
     await client.query('commit');
@@ -643,10 +899,12 @@ async function removePhoto(request, response, photoId) {
   } finally {
     client.release();
   }
-  if (objectKey) {
+  if (objectKeys.length) {
     try {
       const bucket = getStorage();
-      await bucket.client.send(new DeleteObjectCommand({ Bucket: bucket.bucket, Key: objectKey }));
+      for (const objectKey of objectKeys) {
+        await bucket.client.send(new DeleteObjectCommand({ Bucket: bucket.bucket, Key: objectKey }));
+      }
     } catch (error) {
       console.error('camera photo storage cleanup failed:', error);
       throw new HttpError(502, 'The photo is hidden, but storage cleanup failed. The scheduled image sweep will retry.');
@@ -655,17 +913,25 @@ async function removePhoto(request, response, photoId) {
   json(response, 200, { removed: true });
 }
 
-async function servePhoto(request, response, photoId) {
+async function servePhoto(request, response, photoId, download = false) {
   if (!/^[a-f0-9-]{36}$/i.test(photoId)) throw new HttpError(404, 'Photo not found.');
   const { rows } = await pool.query(
     `select p.object_key, p.content_type, p.byte_size, p.event_id, p.removed_at,
-            e.invitation_id, e.status
+            e.invitation_id, e.status, e.reveal_at, e.manual_hidden_at
      from camera_photos p join camera_events e on e.id = p.event_id
      where p.id = $1`,
     [photoId],
   );
   const photo = rows[0];
   if (!photo || photo.removed_at || !photo.object_key) throw new HttpError(404, 'Photo not found.');
+  if (photo.status !== 'revealed' && !photo.manual_hidden_at && photo.reveal_at && new Date(photo.reveal_at).getTime() <= Date.now()) {
+    await pool.query(
+      `update camera_events set status = 'revealed', updated_at = now()
+       where id = $1 and status in ('collecting', 'closed') and manual_hidden_at is null and reveal_at <= now()`,
+      [photo.event_id],
+    );
+    photo.status = 'revealed';
+  }
   const event = { id: photo.event_id, invitation_id: photo.invitation_id };
   await requireSuitePlan(event);
   const authorizedHost = Boolean(hostClaims(request, event));
@@ -681,16 +947,55 @@ async function servePhoto(request, response, photoId) {
     ...commonHeaders(),
     'content-type': photo.content_type,
     'content-length': bytes.byteLength,
+    ...(download ? { 'content-disposition': `attachment; filename="gatherly-moments-${photoId}.jpg"` } : {}),
     'cache-control': photo.status === 'revealed' ? 'public, max-age=300' : 'private, no-store',
     'cross-origin-resource-policy': 'same-origin',
   });
   response.end(Buffer.from(bytes));
 }
 
+async function hostPosterThemeStyles(request, response, event, url) {
+  await requireHost(request, event);
+  const { rows } = await pool.query(
+    `select document->'card' as invitation_card,
+            document->'card'->>'background' as card_background,
+            document->'card'->>'ink' as card_ink,
+            document->'card'->>'accent' as card_accent
+     from invitations where id = $1`,
+    [event.invitation_id],
+  );
+  const invitation = rows[0] ?? {};
+  const safeColor = (value, fallback) => /^#[\da-f]{6}$/i.test(value ?? '') ? value : fallback;
+  const background = safeColor(invitation.card_background, '#f5f2e9');
+  const ink = safeColor(invitation.card_ink, '#17261f');
+  const accent = safeColor(invitation.card_accent, '#b47750');
+  const card = invitation.invitation_card ?? {};
+  const sizes = { a4: '210mm 297mm', letter: '8.5in 11in', '5x7': '5in 7in' };
+  const layout = url.searchParams.get('layout') === 'cards' ? 'cards' : 'poster';
+  const size = layout === 'cards' ? '210mm 297mm' : sizes[url.searchParams.get('size')] ?? sizes.a4;
+  const motif = /^[a-z-]{1,24}$/i.test(card.motif ?? '') ? card.motif : '';
+  const borderColor = safeColor(card.borderColor, accent);
+  const photoOpacity = Number.isFinite(Number(card.photoOpacity)) ? Math.min(1, Math.max(0, Number(card.photoOpacity))) : 0.42;
+  const css = `@page { size: ${size}; margin: 0; }
+.poster-preview.use-card-design { --poster-paper: ${background}; --poster-ink: ${ink}; --poster-accent: ${accent}; --poster-border: ${borderColor}; }
+.poster-preview.use-card-design .poster-background-art { --card-art-ink: ${ink}; --card-art-accent: ${accent}; box-shadow: inset 0 0 0 1px ${borderColor}; }
+.poster-preview.use-card-design .poster-background-photo { opacity: ${photoOpacity}; }
+.poster-preview.use-card-design .poster-inner { background: ${background}; }
+${motif ? `.poster-preview.use-card-design .poster-background-art[data-motif="${motif}"] { --card-art-ink: ${ink}; --card-art-accent: ${accent}; }` : ''}`;
+  response.writeHead(200, {
+    ...commonHeaders(),
+    'content-type': 'text/css; charset=utf-8',
+    'content-length': Buffer.byteLength(css),
+    'cache-control': 'private, no-store',
+  });
+  response.end(css);
+}
+
 async function serveStatic(response, asset) {
   const allowed = new Map([
     ['camera.js', ['text/javascript; charset=utf-8', 'camera.js']],
     ['camera.css', ['text/css; charset=utf-8', 'camera.css']],
+    ['favicon.svg', ['image/svg+xml; charset=utf-8', 'favicon.svg']],
   ]);
   const resource = allowed.get(asset);
   if (!resource) throw new HttpError(404, 'Not found.');
@@ -717,9 +1022,9 @@ async function handle(request, response) {
     }
     return json(response, 200, { status: 'ok', database: 'up' });
   }
-  if (method === 'GET' && (pathname === '/' || /^\/(event|host)\/[A-Za-z0-9_-]+$/.test(pathname))) {
-    if (pathname.startsWith('/event/')) {
-      const slug = pathname.slice('/event/'.length);
+  if (method === 'GET' && (pathname === '/' || /^\/(e|event|host)\/[A-Za-z0-9_-]+$/.test(pathname))) {
+    if (pathname.startsWith('/event/') || pathname.startsWith('/e/')) {
+      const slug = pathname.slice(pathname.startsWith('/e/') ? '/e/'.length : '/event/'.length);
       const event = await findEvent(slug);
       if (!event) throw new HttpError(404, 'That event camera could not be found.');
       const guest = guestClaims(request, event.id);
@@ -736,24 +1041,34 @@ async function handle(request, response) {
     return html(response);
   }
   if (method === 'GET' && pathname === '/handoff') return handleHandoff(request, response, url);
+  if (method === 'GET' && pathname === '/favicon.ico') return serveStatic(response, 'favicon.svg');
   if (method === 'GET' && pathname.startsWith('/assets/')) {
     return serveStatic(response, pathname.slice('/assets/'.length));
   }
   if (method === 'GET' && pathname.startsWith('/media/')) {
-    return servePhoto(request, response, pathname.slice('/media/'.length));
+    return servePhoto(request, response, pathname.slice('/media/'.length), url.searchParams.get('download') === '1');
+  }
+  if (method === 'GET' && pathname.startsWith('/teaser/')) {
+    return servePhotoTeaser(request, response, pathname.slice('/teaser/'.length));
   }
 
-  const publicMatch = pathname.match(/^\/api\/events\/([A-Za-z0-9_-]{20,32})$/);
+  const publicMatch = pathname.match(/^\/api\/events\/([A-Za-z0-9_-]{12,32})$/);
   if (method === 'GET' && publicMatch) {
     const event = await findEvent(publicMatch[1]);
     if (!event) throw new HttpError(404, 'That event camera could not be found.');
     return publicEvent(request, response, event);
   }
-  const uploadMatch = pathname.match(/^\/api\/events\/([A-Za-z0-9_-]{20,32})\/photos$/);
+  const uploadMatch = pathname.match(/^\/api\/events\/([A-Za-z0-9_-]{12,32})\/photos$/);
   if (method === 'POST' && uploadMatch) {
     const event = await findEvent(uploadMatch[1]);
     if (!event) throw new HttpError(404, 'That event camera could not be found.');
     return uploadPhoto(request, response, event);
+  }
+  const teaserMatch = pathname.match(/^\/api\/events\/([A-Za-z0-9_-]{12,32})\/photos\/([a-f0-9-]{36})\/teaser$/i);
+  if (method === 'POST' && teaserMatch) {
+    const event = await findEvent(teaserMatch[1]);
+    if (!event) throw new HttpError(404, 'That event camera could not be found.');
+    return uploadPhotoTeaser(request, response, event, teaserMatch[2]);
   }
   const hostEventMatch = pathname.match(/^\/api\/host\/events\/([A-Za-z0-9_-]{20,32})$/);
   if (hostEventMatch) {
@@ -761,6 +1076,18 @@ async function handle(request, response) {
     if (!event) throw new HttpError(404, 'That event camera could not be found.');
     if (method === 'GET') return hostEvent(request, response, event);
     if (method === 'PATCH') return updateShotLimit(request, response, event);
+  }
+  const posterThemeMatch = pathname.match(/^\/api\/host\/events\/([A-Za-z0-9_-]{20,32})\/poster-theme\.css$/);
+  if (method === 'GET' && posterThemeMatch) {
+    const event = await findEvent(posterThemeMatch[1]);
+    if (!event) throw new HttpError(404, 'That event camera could not be found.');
+    return hostPosterThemeStyles(request, response, event, url);
+  }
+  const settingsMatch = pathname.match(/^\/api\/host\/events\/([A-Za-z0-9_-]{20,32})\/settings$/);
+  if (method === 'PATCH' && settingsMatch) {
+    const event = await findEvent(settingsMatch[1]);
+    if (!event) throw new HttpError(404, 'That event camera could not be found.');
+    return updateEventSettings(request, response, event);
   }
   const closeMatch = pathname.match(/^\/api\/host\/events\/([A-Za-z0-9_-]{20,32})\/close$/);
   if (method === 'POST' && closeMatch) {
@@ -774,12 +1101,18 @@ async function handle(request, response) {
     if (!event) throw new HttpError(404, 'That event camera could not be found.');
     return revealAlbum(request, response, event);
   }
+  const unrevealMatch = pathname.match(/^\/api\/host\/events\/([A-Za-z0-9_-]{20,32})\/unreveal$/);
+  if (method === 'POST' && unrevealMatch) {
+    const event = await findEvent(unrevealMatch[1]);
+    if (!event) throw new HttpError(404, 'That event camera could not be found.');
+    return unrevealAlbum(request, response, event);
+  }
   const qrMatch = pathname.match(/^\/api\/host\/events\/([A-Za-z0-9_-]{20,32})\/qr\.svg$/);
   if (method === 'GET' && qrMatch) {
     const event = await findEvent(qrMatch[1]);
     if (!event) throw new HttpError(404, 'That event camera could not be found.');
     await requireHost(request, event);
-    const svg = await QRCode.toString(cameraUrl(event.slug), {
+    const svg = await QRCode.toString(cameraUrl(event), {
       type: 'svg',
       margin: 2,
       width: 360,

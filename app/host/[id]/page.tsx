@@ -56,8 +56,7 @@ async function HostBoard({
 }) {
   const sms = smsSetup();
   const email = emailSetup();
-  // Personal links are signed, so the dashboard needs the signatures for the
-  // guests it can copy links for.
+  // Assign stable, compact links for the personal-link buttons.
   const guestLinks = await guestTokens(
     stored.id,
     stored.guests.map((guest) => guest.id),

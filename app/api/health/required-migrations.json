@@ -12,5 +12,9 @@
   "0010_admin_access.sql",
   "0011_admin_audit.sql",
   "0012_email_verification.sql",
-  "0013_camera_service.sql"
+  "0013_camera_service.sql",
+  "0014_camera_schedule.sql",
+  "0015_camera_blurred_teasers.sql",
+  "0016_manual_album_visibility.sql",
+  "0017_short_shared_links.sql"
 ]

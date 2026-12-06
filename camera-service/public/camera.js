@@ -1,7 +1,10 @@
 const app = document.querySelector('#app');
 const topNote = document.querySelector('#top-note');
-const eventMatch = location.pathname.match(/^\/event\/([A-Za-z0-9_-]{20,32})$/);
+const eventMatch = location.pathname.match(/^\/(?:event|e)\/([A-Za-z0-9_-]{12,32})$/);
 const hostMatch = location.pathname.match(/^\/host\/([A-Za-z0-9_-]{20,32})$/);
+const UPLOAD_DB = 'gatherly-moments-uploads';
+const UPLOAD_STORE = 'photos';
+let guestQueue = null;
 const escape = (value) => String(value ?? '').replace(/[&<>"']/g, (character) => ({
   '&': '&amp;',
   '<': '&lt;',
@@ -16,6 +19,114 @@ const dateText = (value) => {
     ? ''
     : date.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
 };
+const dateTimeText = (value) => value ? new Date(value).toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
+function confirmInApp({ title, message, confirmLabel = 'Continue', danger = false }) {
+  return new Promise((resolve) => {
+    const dialog = document.createElement('dialog');
+    dialog.className = 'app-confirm-dialog';
+    dialog.setAttribute('aria-labelledby', 'app-confirm-title');
+    const content = document.createElement('div');
+    content.className = 'app-confirm-content';
+    const heading = document.createElement('h2');
+    heading.id = 'app-confirm-title';
+    heading.textContent = title;
+    const copy = document.createElement('p');
+    copy.textContent = message;
+    const actions = document.createElement('div');
+    actions.className = 'app-confirm-actions';
+    const cancel = document.createElement('button');
+    cancel.type = 'button';
+    cancel.className = 'button secondary';
+    cancel.textContent = 'Cancel';
+    const accept = document.createElement('button');
+    accept.type = 'button';
+    accept.className = `button${danger ? ' danger' : ''}`;
+    accept.textContent = confirmLabel;
+    actions.append(cancel, accept);
+    content.append(heading, copy, actions);
+    dialog.append(content);
+    document.body.append(dialog);
+    let settled = false;
+    const finish = (accepted) => {
+      if (settled) return;
+      settled = true;
+      dialog.close();
+      dialog.remove();
+      resolve(accepted);
+    };
+    cancel.addEventListener('click', () => finish(false));
+    accept.addEventListener('click', () => finish(true));
+    dialog.addEventListener('cancel', (event) => { event.preventDefault(); finish(false); });
+    dialog.addEventListener('click', (event) => { if (event.target === dialog) finish(false); });
+    dialog.showModal();
+    cancel.focus();
+  });
+}
+const localDateTimeValue = (value) => {
+  if (!value) return '';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  const local = new Date(date.getTime() - date.getTimezoneOffset() * 60_000);
+  return local.toISOString().slice(0, 16);
+};
+function scheduleTimeField(prefix, label, value, disabled) {
+  return `<div class="schedule-entry">
+    <label class="schedule-entry-label" for="${prefix}"><span>${label}</span>${disabled ? '<span class="schedule-locked-tag" aria-label="This field is locked">Locked</span>' : ''}</label>
+    <div class="schedule-input-shell${disabled ? ' is-locked' : ''}"><input id="${prefix}" type="datetime-local" value="${escape(localDateTimeValue(value))}" aria-label="${label}" ${disabled ? 'disabled' : ''}></div>
+  </div>`;
+}
+function refreshAtNextEventTime(event, callback) {
+  const next = [event.opensAt, event.closesAt, event.revealAt]
+    .map((value) => value ? new Date(value).getTime() : 0)
+    .filter((time) => time > Date.now())
+    .sort((left, right) => left - right)[0];
+  if (next) setTimeout(callback, Math.min(2_147_000_000, next - Date.now() + 750));
+}
+
+function bindRevealCountdown() {
+  const timer = document.querySelector('#reveal-countdown');
+  if (!timer) return;
+  const revealAt = new Date(timer.dataset.revealAt).getTime();
+  const update = () => {
+    const seconds = Math.max(0, Math.floor((revealAt - Date.now()) / 1000));
+    const days = Math.floor(seconds / 86400);
+    const hours = Math.floor((seconds % 86400) / 3600);
+    const minutes = Math.floor((seconds % 3600) / 60);
+    const remainder = seconds % 60;
+    timer.textContent = days
+      ? `${days}d ${String(hours).padStart(2, '0')}h ${String(minutes).padStart(2, '0')}m ${String(remainder).padStart(2, '0')}s`
+      : `${String(hours).padStart(2, '0')}h ${String(minutes).padStart(2, '0')}m ${String(remainder).padStart(2, '0')}s`;
+    if (seconds === 0) window.location.reload();
+  };
+  update();
+  window.setInterval(update, 1000);
+}
+
+function showPhotoTeaser(photo) {
+  if (!photo.teaserBlob || [...document.querySelectorAll('.teaser-frame')].some((frame) => frame.dataset.photoId === photo.id)) return;
+  const card = document.querySelector('.album-teaser');
+  if (!card) return;
+  let grid = card.querySelector('.teaser-grid');
+  if (!grid) {
+    card.querySelector('.teaser-empty')?.remove();
+    grid = document.createElement('div');
+    grid.className = 'teaser-grid';
+    grid.setAttribute('aria-label', 'Blurred previews of photos waiting in the album');
+    card.append(grid);
+  }
+  const frame = document.createElement('div');
+  frame.className = 'teaser-frame';
+  frame.dataset.photoId = photo.id;
+  const image = document.createElement('img');
+  image.src = URL.createObjectURL(photo.teaserBlob);
+  image.alt = '';
+  image.loading = 'lazy';
+  frame.append(image);
+  grid.prepend(frame);
+  const count = grid.children.length;
+  const summary = card.querySelector('#teaser-summary');
+  if (summary) summary.textContent = `${count} ${count === 1 ? 'photo is' : 'photos are'} waiting in the album. They’ll come into focus when the host opens it.`;
+}
 
 async function request(path, options = {}) {
   const response = await fetch(path, {
@@ -24,8 +135,153 @@ async function request(path, options = {}) {
     headers: { ...(options.body ? { 'content-type': 'application/json' } : {}), ...options.headers },
   });
   const body = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(body.error || 'That request did not work. Try again.');
+  if (!response.ok) {
+    const error = new Error(body.error || 'That request did not work. Try again.');
+    error.status = response.status;
+    throw error;
+  }
   return body;
+}
+
+function openUploadDb() {
+  return new Promise((resolve, reject) => {
+    const opening = indexedDB.open(UPLOAD_DB, 1);
+    opening.onupgradeneeded = () => opening.result.createObjectStore(UPLOAD_STORE, { keyPath: 'id' });
+    opening.onsuccess = () => resolve(opening.result);
+    opening.onerror = () => reject(opening.error || new Error('Could not open the photo queue.'));
+    opening.onblocked = () => reject(new Error('The photo queue is busy in another tab.'));
+  });
+}
+
+async function readQueuedPhotos(slug) {
+  const db = await openUploadDb();
+  return new Promise((resolve, reject) => {
+    const transaction = db.transaction(UPLOAD_STORE, 'readonly');
+    const reading = transaction.objectStore(UPLOAD_STORE).getAll();
+    reading.onsuccess = () => resolve(reading.result.filter((item) => item.slug === slug).sort((a, b) => a.createdAt - b.createdAt));
+    reading.onerror = () => reject(reading.error || new Error('Could not read queued photos.'));
+    transaction.oncomplete = () => db.close();
+    transaction.onerror = () => { db.close(); reject(transaction.error); };
+  });
+}
+
+async function writeQueuedPhoto(photo) {
+  const db = await openUploadDb();
+  return new Promise((resolve, reject) => {
+    const transaction = db.transaction(UPLOAD_STORE, 'readwrite');
+    transaction.objectStore(UPLOAD_STORE).put(photo);
+    transaction.oncomplete = () => { db.close(); resolve(); };
+    transaction.onerror = () => { db.close(); reject(transaction.error || new Error('Could not queue that photo.')); };
+    transaction.onabort = () => { db.close(); reject(transaction.error || new Error('Could not queue that photo.')); };
+  });
+}
+
+async function removeQueuedPhoto(id) {
+  const db = await openUploadDb();
+  return new Promise((resolve, reject) => {
+    const transaction = db.transaction(UPLOAD_STORE, 'readwrite');
+    transaction.objectStore(UPLOAD_STORE).delete(id);
+    transaction.oncomplete = () => { db.close(); resolve(); };
+    transaction.onerror = () => { db.close(); reject(transaction.error || new Error('Could not update the photo queue.')); };
+    transaction.onabort = () => { db.close(); reject(transaction.error || new Error('Could not update the photo queue.')); };
+  });
+}
+
+function queueStatus(message, canRetry = false) {
+  const node = document.querySelector('#upload-status') || document.querySelector('#page-status');
+  if (!node) return;
+  node.replaceChildren(document.createTextNode(message));
+  if (canRetry) {
+    const button = document.createElement('button');
+    button.className = 'queue-retry';
+    button.type = 'button';
+    button.textContent = 'Try uploads again';
+    button.addEventListener('click', () => {
+      if (!guestQueue) return;
+      guestQueue.blocked = false;
+      guestQueue.failures = 0;
+      void uploadQueuedPhotos(guestQueue);
+    }, { once: true });
+    node.append(' ', button);
+  }
+}
+
+function updateGuestQueueUi(context) {
+  const queued = context.pending.length;
+  const usedOrQueued = Math.min(context.shotLimit, context.serverUsed + queued);
+  const available = Math.max(0, context.shotLimit - usedOrQueued);
+  const stats = document.querySelector('.camera-stats strong');
+  if (stats) stats.textContent = `${usedOrQueued}/${context.shotLimit}`;
+  const statsLabel = document.querySelector('.camera-stats > span');
+  if (statsLabel) statsLabel.textContent = queued ? 'shots used or queued on this device' : 'shots used on this device';
+  const count = document.querySelector('#capture-count');
+  if (count) count.textContent = `${available} ${available === 1 ? 'shot' : 'shots'} available. ${queued ? `${queued} ${queued === 1 ? 'photo is' : 'photos are'} queued on this device.` : 'Photos are saved on this device first, then sent to the host’s private album.'}`;
+  const card = document.querySelector('.capture-card');
+  if (available === 0 && card) {
+    card.remove();
+    const notice = document.createElement('p');
+    notice.className = 'notice';
+    notice.textContent = queued
+      ? 'All your shots are saved on this device or already uploaded. Moments will send the queued photos when it can.'
+      : 'You have used all your shots. Thanks for being part of the day.';
+    document.querySelector('.event-intro')?.after(notice);
+  } else if (available > 0 && card && queued) {
+    const label = document.querySelector('label[for="camera-file"]');
+    if (label && !document.querySelector('#camera-file')?.disabled) {
+      label.innerHTML = 'Take another photo <span aria-hidden="true">↗</span>';
+    }
+  }
+}
+
+async function uploadQueuedPhotos(context) {
+  if (context.running || context.blocked) return;
+  clearTimeout(context.retryTimer);
+  context.running = true;
+  try {
+    while (context.pending.length) {
+      const photo = context.pending[0];
+      queueStatus(`Uploading queued photo (${context.pending.length} waiting)…`);
+      try {
+        const saved = await request(`/api/events/${encodeURIComponent(context.slug)}/photos`, {
+          method: 'POST',
+          headers: { 'content-type': 'image/jpeg', 'x-upload-id': photo.id, 'x-captured-at': new Date(photo.createdAt).toISOString() },
+          body: photo.blob,
+        });
+        if (photo.teaserBlob) {
+          try {
+            await request(`/api/events/${encodeURIComponent(context.slug)}/photos/${encodeURIComponent(photo.id)}/teaser`, {
+              method: 'POST',
+              headers: { 'content-type': 'image/jpeg' },
+              body: photo.teaserBlob,
+            });
+            showPhotoTeaser(photo);
+          } catch (error) {
+            if (error.status !== 409) throw error;
+          }
+        }
+        context.serverUsed = Math.max(context.serverUsed, Number(saved.shotsUsed) || 0);
+        await removeQueuedPhoto(photo.id);
+        context.pending.shift();
+        context.failures = 0;
+        updateGuestQueueUi(context);
+      } catch (error) {
+        if (error.status && error.status < 500 && error.status !== 408 && error.status !== 429) {
+          context.blocked = true;
+          queueStatus(`A queued photo needs attention: ${error.message}`, true);
+        } else {
+          context.failures += 1;
+          queueStatus(`${context.pending.length} ${context.pending.length === 1 ? 'photo is' : 'photos are'} safe on this device. Upload will retry when the connection is ready.`);
+          clearTimeout(context.retryTimer);
+          const delay = Math.min(60_000, 1500 * (2 ** Math.min(context.failures - 1, 6)));
+          context.retryTimer = setTimeout(() => void uploadQueuedPhotos(context), delay);
+        }
+        break;
+      }
+    }
+    if (!context.pending.length) queueStatus('All queued photos are uploaded.');
+  } finally {
+    context.running = false;
+  }
 }
 
 function landing() {
@@ -54,14 +310,132 @@ function landing() {
     </section>`;
 }
 
-function photoGrid(photos, host) {
+function photoGrid(photos) {
   if (!photos.length) return '<p class="notice">No photos yet. The best ones usually arrive between the planned moments.</p>';
-  return `<div class="photo-grid">${photos.map((photo) => `
+  return `<div class="photo-grid">${photos.map((photo, index) => `
     <figure class="photo-frame">
-      <img src="${escape(photo.url)}" loading="lazy" alt="Photo from the event">
-      ${host ? `<button class="remove-photo" type="button" data-remove="${escape(photo.id)}" aria-label="Remove this photo">Remove</button>` : ''}
-      ${host ? `<figcaption class="guest-id">Guest ${escape(photo.guestId)}</figcaption>` : ''}
+      <a class="photo-view" href="${escape(photo.url)}" data-photo-index="${index}" aria-label="View photo ${index + 1} full-screen">
+        <img src="${escape(photo.url)}" loading="lazy" alt="Photo from the event">
+      </a>
     </figure>`).join('')}</div>`;
+}
+
+function posterMotifMarkup(motif) {
+  const art = {
+    balloons: '<g fill="var(--card-art-accent)" fill-opacity=".18" stroke="var(--card-art-ink)" stroke-width="1.2" opacity=".6"><ellipse cx="424" cy="132" rx="29" ry="35"/><ellipse cx="470" cy="180" rx="23" ry="28"/><ellipse cx="384" cy="190" rx="25" ry="30"/></g><g fill="var(--card-art-ink)" opacity=".5"><path d="M420 165l4 7h-8z"/><path d="M466 206l4 6h-8z"/><path d="M380 218l4 6h-8z"/></g><g fill="none" stroke="var(--card-art-ink)" stroke-width=".9" opacity=".4"><path d="M424 172c-10 42-18 76-26 110"/><path d="M470 212c-6 30-10 58-16 84"/><path d="M384 224c-4 26-6 50-4 72"/></g><circle cx="74" cy="630" r="15" fill="var(--card-art-accent)" fill-opacity=".22" stroke="var(--card-art-ink)" stroke-width="1" opacity=".5"/><path d="M74 645c2 18 4 30 6 42" fill="none" stroke="var(--card-art-ink)" stroke-width=".8" opacity=".35"/>',
+    arch: '<path d="M150 500V260a100 100 0 0 1 200 0v240" fill="none" stroke="var(--card-art-ink)" stroke-width="1.4" opacity=".55"/><path d="M168 500V262a82 82 0 0 1 164 0v238" fill="none" stroke="var(--card-art-ink)" stroke-width=".8" opacity=".35"/><circle cx="250" cy="142" r="3.2" fill="var(--card-art-accent)"/><path d="M120 512h260" stroke="var(--card-art-ink)" stroke-width=".8" opacity=".35"/>',
+    frame: '<rect x="28" y="28" width="444" height="644" fill="none" stroke="var(--card-art-ink)" stroke-width="1.2" opacity=".55"/><rect x="36" y="36" width="428" height="628" fill="none" stroke="var(--card-art-ink)" stroke-width=".6" opacity=".35"/><g fill="var(--card-art-accent)" opacity=".9"><circle cx="28" cy="28" r="3"/><circle cx="472" cy="28" r="3"/><circle cx="28" cy="672" r="3"/><circle cx="472" cy="672" r="3"/></g>',
+    rule: '<g stroke="var(--card-art-ink)" opacity=".5" fill="none"><path d="M150 92h200" stroke-width=".9"/><path d="M150 620h200" stroke-width=".9"/></g><path d="M250 84l6 8-6 8-6-8z" fill="var(--card-art-accent)"/><path d="M250 612l6 8-6 8-6-8z" fill="var(--card-art-accent)"/>',
+    sun: '<circle cx="250" cy="196" r="126" fill="var(--card-art-accent)" opacity=".22"/><circle cx="250" cy="196" r="126" fill="none" stroke="var(--card-art-accent)" stroke-width=".9" opacity=".55"/><path d="M60 470h380" stroke="var(--card-art-ink)" stroke-width=".8" opacity=".25"/><path d="M104 250c60-34 232-34 292 0" fill="none" stroke="var(--card-art-ink)" stroke-width=".7" opacity=".2"/>',
+    bunting: '<path d="M0 74c84 46 166 46 250 8 84 38 166 38 250-8" fill="none" stroke="var(--card-art-ink)" stroke-width="1" opacity=".45"/><g fill="var(--card-art-accent)" fill-opacity=".16" stroke="var(--card-art-ink)" stroke-width="1" opacity=".55"><path d="M47 87h26L60 119z"/><path d="M97 97h26l-13 32z"/><path d="M147 104h26l-13 32z"/><path d="M197 109h26l-13 32z"/><path d="M247 110h26l-13 32z"/><path d="M297 107h26l-13 32z"/><path d="M347 102h26l-13 32z"/><path d="M397 93h26l-13 32z"/><path d="M447 83h26l-13 32z"/></g>',
+    stars: '<g fill="var(--card-art-accent)" opacity=".8"><path d="M86 96l3 9 9 3-9 3-3 9-3-9-9-3 9-3z"/><path d="M414 138l3 9 9 3-9 3-3 9-3-9-9-3 9-3z"/><path d="M402 568l4 12 12 4-12 4-4 12-4-12-12-4 12-4z"/></g>',
+    trellis: '<g fill="none" stroke="var(--card-art-ink)" stroke-width="1.1" opacity=".5"><path d="M28 700V120M472 700V120M28 210c40 6 60 26 66 66M472 210c-40 6-60 26-66 66M28 380c40 6 60 26 66 66M472 380c-40 6-60 26-66 66"/></g><g fill="var(--card-art-accent)" opacity=".7"><circle cx="94" cy="276" r="4"/><circle cx="406" cy="276" r="4"/><circle cx="94" cy="446" r="4"/><circle cx="406" cy="446" r="4"/></g>',
+    deco: '<g fill="none" stroke="var(--card-art-accent)" stroke-width="1.2" opacity=".85"><path d="M250 78v-38M210 78l-18-34M290 78l18-34M172 82l-32-26M328 82l32-26M140 92l-40-12M360 92l40-12M250 622v38M210 622l-18 34M290 622l18 34M172 618l-32 26M328 618l32 26M140 608l-40 12M360 608l40 12"/></g><rect x="34" y="34" width="432" height="632" fill="none" stroke="var(--card-art-accent)" stroke-width=".8" opacity=".5"/>',
+    terrazzo: '<g opacity=".55"><circle cx="74" cy="96" r="9" fill="var(--card-art-accent)"/><circle cx="418" cy="128" r="5" fill="var(--card-art-ink)"/><circle cx="60" cy="300" r="4" fill="var(--card-art-ink)"/><circle cx="446" cy="360" r="8" fill="var(--card-art-accent)"/><circle cx="96" cy="552" r="6" fill="var(--card-art-accent)"/><circle cx="404" cy="596" r="4" fill="var(--card-art-ink)"/><path d="M392 236l14 8-6 15zM86 440l16 4-4 14z" fill="var(--card-art-accent)"/></g>',
+    bloom: '<g fill="none" stroke="var(--card-art-ink)" stroke-width="1.1" opacity=".6"><path d="M68 656c0-70 22-118 54-152M96 570c-22-8-32-28-26-46 20 2 32 20 26 46zM110 546c22-10 32-30 24-48-20 4-30 22-24 48z"/><circle cx="122" cy="498" r="15"/><circle cx="122" cy="498" r="7" fill="var(--card-art-accent)" stroke="none"/></g>',
+    candles: '<g fill="none" stroke="var(--card-art-ink)" stroke-width="1.2" opacity=".5"><path d="M26 700V486h16v214M458 700V540h16v160"/></g><g fill="var(--card-art-accent)"><circle cx="34" cy="466" r="30" opacity=".1"/><ellipse cx="34" cy="470" rx="5.5" ry="10" opacity=".85"/><circle cx="466" cy="522" r="26" opacity=".1"/><ellipse cx="466" cy="526" rx="5" ry="9" opacity=".85"/></g>',
+    rings: '<g fill="none" stroke="var(--card-art-accent)" stroke-width="2" opacity=".7"><circle cx="228" cy="350" r="105"/><circle cx="290" cy="350" r="105"/></g><path d="M247 245l22 20-22 20-22-20z" fill="var(--card-art-ink)" opacity=".5"/>',
+    mobile: '<g fill="none" stroke="var(--card-art-ink)" stroke-width="1" opacity=".5"><path d="M250 0v125M120 150l-40 170M380 150l40 170M170 340v150M330 340v150"/></g><g fill="var(--card-art-accent)" opacity=".75"><circle cx="250" cy="146" r="28"/><path d="M80 326l26-43 26 43zM394 326l26-43 26 43z"/><circle cx="170" cy="510" r="18"/><circle cx="330" cy="510" r="18"/></g>',
+    fir: '<path d="M78 700C92 566 96 430 88 296 84 214 76 150 66 100" fill="none" stroke="var(--card-art-ink)" stroke-width="1.1" opacity=".5"/><g fill="none" stroke="var(--card-art-ink)" stroke-width=".9" opacity=".4"><path d="M86 180l-28-15M86 180l26-17M84 250l-28-15M84 250l26-17M82 320l-28-15M82 320l26-17M80 390l-28-15M80 390l26-17M78 460l-28-15M78 460l26-17M76 530l-28-15M76 530l26-17M74 600l-28-15M74 600l26-17"/></g>',
+    tree: '<g fill="var(--card-art-ink)" fill-opacity=".09" stroke="var(--card-art-ink)" stroke-width="1.5" stroke-opacity=".4"><path d="M250 142l108 168H142zM250 236l150 196H100zM250 344l196 228H54zM232 566h36v58h-36z"/></g><path d="M250 112l5 13 13 5-13 5-5 13-5-13-13-5 13-5z" fill="var(--card-art-accent)"/>',
+    forest: '<g fill="var(--card-art-ink)" fill-opacity=".12" stroke="var(--card-art-ink)" stroke-width="1.1" stroke-opacity=".35"><path d="M-4 700l58-142 62 142zM92 700l44-96 46 96zM202 700l40-76 42 76zM298 700l46-100 48 100zM368 700l70-152 70 152z"/></g>',
+    fireworks: '<g stroke="var(--card-art-accent)" stroke-width="1" fill="none" opacity=".75"><path d="M82 112l-22-22M82 112V76M82 112l26-22M82 112l36 0M82 112l25 25M82 112v36M82 112l-25 26M82 112H44M424 158l-18-18M424 158v-30M424 158l22-18M424 158h32M424 158l22 22M424 158v30M424 158l-18 20M424 158h-32M386 596l-12-12M386 596v-20M386 596l15-12M386 596h22M386 596l15 15M386 596v22M386 596l-12 15M386 596h-22"/></g>',
+    tassel: '<g fill="none" stroke="var(--card-art-ink)" stroke-width="1" opacity=".45"><path d="M418 34c-8 44-12 80-12 108"/></g><circle cx="406" cy="150" r="6.5" fill="none" stroke="var(--card-art-accent)" stroke-width="1.4"/><g stroke="var(--card-art-accent)" stroke-width="1.1" fill="none" opacity=".8"><path d="M406 158l-15 44M406 158l-10 44M406 158l-5 44M406 158v44M406 158l5 44M406 158l10 44M406 158l15 44"/></g>',
+    coupe: '<g fill="none" stroke="var(--card-art-ink)" stroke-width="1.2" opacity=".55"><path d="M118 238h88c0 44-18 65-44 70-26-5-44-26-44-70zM294 238h88c0 44-18 65-44 70-26-5-44-26-44-70zM162 308v62m-22 0h44m66 0v-62m-22 62h44"/></g><g fill="var(--card-art-accent)" opacity=".45"><path d="M120 246h84c-4 28-18 44-42 48-24-4-38-20-42-48zM296 246h84c-4 28-18 44-42 48-24-4-38-20-42-48z"/></g>',
+    branch: '<path d="M56 700C98 556 122 386 148 120" fill="none" stroke="var(--card-art-ink)" stroke-width="1.1" opacity=".5"/><g fill="none" stroke="var(--card-art-ink)" stroke-width=".9" opacity=".45"><path d="M92 570c-40-12-55-38-48-68 31 3 51 27 48 68zM111 470c40-16 55-42 45-72-31 6-51 31-45 72zM126 352c-38-13-53-38-47-67 31 4 49 28 47 67zM138 248c36-14 50-37 42-65-28 5-46 27-42 65z"/></g>',
+    wheat: '<g fill="none" stroke="var(--card-art-ink)" stroke-width="1" opacity=".45"><path d="M66 700C74 600 86 520 104 468M104 700c4-84 12-158 26-204M142 700c0-70-2-134-8-182"/></g><g fill="none" stroke="var(--card-art-accent)" stroke-width="1.1" opacity=".8"><path d="M102 486l-13 9m17-5 13 9m-13 7-13 9m17-5 13 9m-13 7-13 9m17-5 13 9M130 520l-12 8m16-4 12 8m-16 8-12 8m16-4 12 8"/></g>',
+    key: '<g transform="rotate(-14 380 606)" fill="none" stroke="var(--card-art-ink)" stroke-width="1.2" opacity=".5"><circle cx="330" cy="606" r="17"/><circle cx="330" cy="606" r="7"/><path d="M347 606h84m-27 0v15m18-15v-13"/></g><circle cx="300" cy="576" r="2" fill="var(--card-art-accent)"/>',
+  }[motif];
+  return art ? `<svg class="poster-card-motif" viewBox="0 0 500 700" aria-hidden="true">${art}</svg>` : '';
+}
+
+function posterDesignMarkup(event, poster, cardClass = '') {
+  const card = poster.card ?? { motif: '' };
+  return `<article class="poster-preview ${cardClass}" data-size="${cardClass ? '5x7' : 'a4'}">
+    <div class="poster-inner">
+      <div class="poster-background-art" data-motif="${escape(card.motif)}">${card.photo ? `<img class="poster-background-photo" src="${escape(card.photo)}" alt="">` : ''}${posterMotifMarkup(card.motif)}</div>
+      <span class="poster-kicker">${escape(poster.occasion || 'GATHERLY MOMENTS')}</span>
+      <div class="poster-rule"></div>
+      <h1>${escape(poster.eventTitle || event.title)}</h1>
+      <p class="poster-date">${escape(dateText(event.startsAt))}</p>
+      <p class="poster-invite">Be part of the story.<br>Share the moments as they happen.</p>
+      <div class="poster-qr"><img src="/api/host/events/${escape(event.slug)}/qr.svg" alt="Scan to open the event camera"></div>
+      <p class="poster-scan">SCAN TO ADD YOUR PHOTOS</p>
+      <span class="poster-wordmark">Gatherly <i>Moments</i></span>
+    </div>
+  </article>`;
+}
+
+function photoViewer(canRemove = false) {
+  return `<dialog class="photo-viewer" id="photo-viewer" aria-label="Photo viewer">
+    <div class="photo-viewer-shell">
+      <button class="photo-viewer-close" type="button" aria-label="Close photo viewer">×</button>
+      <button class="photo-viewer-step photo-viewer-prev" type="button" aria-label="Previous photo">‹</button>
+      <figure class="photo-viewer-content">
+        <img id="photo-viewer-image" alt="Full-size event photo">
+        <figcaption id="photo-viewer-caption" aria-live="polite"></figcaption>
+      </figure>
+      <button class="photo-viewer-step photo-viewer-next" type="button" aria-label="Next photo">›</button>
+      <div class="photo-viewer-actions">
+        <a class="button photo-viewer-download" id="photo-viewer-download" download>Download photo</a>
+        ${canRemove ? '<button class="button secondary photo-viewer-remove" id="photo-viewer-remove" type="button">Remove photo</button>' : ''}
+      </div>
+    </div>
+  </dialog>`;
+}
+
+function bindPhotoViewer(photos, canRemove = false, eventSlug = '') {
+  const dialog = document.querySelector('#photo-viewer');
+  const image = document.querySelector('#photo-viewer-image');
+  const caption = document.querySelector('#photo-viewer-caption');
+  const download = document.querySelector('#photo-viewer-download');
+  const remove = document.querySelector('#photo-viewer-remove');
+  if (!dialog || !image || !caption || !download || !photos.length) return;
+  let active = 0;
+  const show = (index) => {
+    active = (index + photos.length) % photos.length;
+    const photo = photos[active];
+    image.src = photo.url;
+    image.alt = `Full-size event photo ${active + 1}`;
+    caption.textContent = `Photo ${active + 1} of ${photos.length}${canRemove && photo.guestId ? ` · Guest ${photo.guestId}` : ''}`;
+    download.href = `${photo.url}?download=1`;
+    download.download = `gatherly-moments-${photo.id}.jpg`;
+    if (remove) remove.dataset.photoId = photo.id;
+    const multiple = photos.length > 1;
+    document.querySelector('.photo-viewer-prev').hidden = !multiple;
+    document.querySelector('.photo-viewer-next').hidden = !multiple;
+  };
+  document.querySelectorAll('.photo-view').forEach((link) => {
+    link.addEventListener('click', (event) => {
+      event.preventDefault();
+      show(Number(link.dataset.photoIndex) || 0);
+      dialog.showModal();
+    });
+  });
+  document.querySelector('.photo-viewer-close').addEventListener('click', () => dialog.close());
+  document.querySelector('.photo-viewer-prev').addEventListener('click', () => show(active - 1));
+  document.querySelector('.photo-viewer-next').addEventListener('click', () => show(active + 1));
+  if (canRemove && remove) {
+    remove.addEventListener('click', async () => {
+      if (!await confirmInApp({ title: 'Remove this photo?', message: 'The guest will not get this shot back.', confirmLabel: 'Remove photo', danger: true })) return;
+      remove.disabled = true;
+      try {
+        await request(`/api/host/photos/${encodeURIComponent(remove.dataset.photoId)}`, { method: 'DELETE' });
+        dialog.close();
+        await hostPage(eventSlug);
+      } catch (error) {
+        remove.disabled = false;
+        caption.textContent = error.message;
+      }
+    });
+  }
+  dialog.addEventListener('click', (event) => {
+    if (event.target === dialog) dialog.close();
+  });
+  dialog.addEventListener('keydown', (event) => {
+    if (event.key === 'ArrowLeft' && photos.length > 1) show(active - 1);
+    if (event.key === 'ArrowRight' && photos.length > 1) show(active + 1);
+  });
 }
 
 async function guestPage(slug) {
@@ -73,13 +447,24 @@ async function guestPage(slug) {
     app.innerHTML = `<section class="error-card"><p class="eyebrow">Event camera</p><h1>Not quite in focus.</h1><p>${escape(error.message)}</p><a class="button secondary" href="/">Back</a></section>`;
     return;
   }
-  const { event, shotLimit, shotsUsed, remaining, photos } = data;
+  const { event, shotLimit, shotsUsed, photos, teasers = [] } = data;
+  let pending;
+  try {
+    pending = await readQueuedPhotos(slug);
+  } catch (error) {
+    app.innerHTML = `<section class="error-card"><p class="eyebrow">Photo queue</p><h1>We couldn’t open your saved photos.</h1><p>${escape(error.message)}</p><a class="button secondary" href="${escape(location.href)}">Try again</a></section>`;
+    return;
+  }
+  const remaining = Math.max(0, shotLimit - shotsUsed - pending.length);
+  guestQueue = { slug, shotLimit, serverUsed: shotsUsed, pending, running: false, blocked: false, failures: 0, retryTimer: null };
   const isCollecting = event.status === 'collecting';
   const message = event.status === 'revealed'
     ? 'The host opened the album. Take a look at the day from around the room.'
+    : event.status === 'scheduled'
+      ? `The camera opens ${dateTimeText(event.opensAt)}. Come back then to add your photos.`
     : event.status === 'closed'
-      ? 'The camera is closed. The host is looking through the photos.'
-      : 'Take a photo of what caught your eye. Each shot is saved as-is, with no retakes.';
+      ? event.revealAt ? `The camera is closed. The album will open for everyone ${dateTimeText(event.revealAt)}.` : 'The camera is closed. The host is looking through the photos.'
+      : 'Take a photo of what caught your eye. Shots are saved on this device and uploaded in the background; each shot is final.';
   app.innerHTML = `
     <header class="event-head">
       <div><p class="eyebrow">A shared camera for</p><h1>${escape(event.title)}</h1><p class="lede">${escape(dateText(event.startsAt))}</p></div>
@@ -89,63 +474,90 @@ async function guestPage(slug) {
       <h2>${event.status === 'revealed' ? 'The album is open.' : 'Find a moment worth keeping.'}</h2>
       <p class="lede">${escape(message)}</p>
     </section>
+    ${event.status !== 'revealed' && event.revealAt ? `<p class="schedule-note">${event.status === 'scheduled' ? `Camera opens ${escape(dateTimeText(event.opensAt))}` : event.status === 'closed' ? `Album reveals ${escape(dateTimeText(event.revealAt))}` : `Camera closes ${escape(dateTimeText(event.closesAt))} · Album reveals ${escape(dateTimeText(event.revealAt))}`}</p>` : ''}
+    ${event.status !== 'revealed' && event.revealAt ? `<section class="reveal-countdown-card"><p class="eyebrow">The album opens in</p><strong id="reveal-countdown" data-reveal-at="${escape(event.revealAt)}"></strong><p>Every photo is waiting for its moment.</p></section>` : ''}
     ${isCollecting && remaining > 0 ? `
       <section class="capture-card">
         <span class="capture-icon" aria-hidden="true">◎</span>
         <h3>Make one count.</h3>
-        <p>${escape(remaining)} ${remaining === 1 ? 'shot' : 'shots'} left on this device. Your photo goes straight to the host’s private album.</p>
+        <p id="capture-count">${escape(remaining)} ${remaining === 1 ? 'shot' : 'shots'} available. Photos are saved on this device first, then sent to the host’s private album.</p>
         <label for="camera-file">Take a photo <span aria-hidden="true">↗</span></label>
         <input id="camera-file" type="file" accept="image/*" capture="environment">
-        <p class="capture-help">One shot at a time · No retakes · Photos are resized before upload</p>
+        <p class="capture-help">Uploads continue in the background · No retakes · Photos are resized before upload</p>
         <p class="status-line" id="upload-status" role="status"></p>
       </section>` : ''}
-    ${isCollecting && remaining === 0 ? '<p class="notice">You have used all your shots. Thanks for being part of the day.</p>' : ''}
-    ${event.status !== 'revealed' ? '<p class="notice">The host reviews every photo. Nothing is visible to other guests until the album is revealed.</p>' : `
-      <section class="public-album"><div class="album-heading"><h2>All around the room</h2><span>${photos.length} ${photos.length === 1 ? 'photo' : 'photos'}</span></div>${photoGrid(photos, false)}</section>`}
+    ${isCollecting && remaining === 0 ? `<p class="notice">${pending.length ? 'All your shots are saved on this device or already uploaded. Queued photos will keep sending in the background.' : 'You have used all your shots. Thanks for being part of the day.'}</p>` : ''}
+    ${event.status !== 'revealed' ? `<section class="album-teaser"><div class="album-teaser-copy"><p class="eyebrow">A little anticipation</p><h3>The room is filling with moments.</h3><p id="teaser-summary">${teasers.length ? `${teasers.length} ${teasers.length === 1 ? 'photo is' : 'photos are'} waiting in the album. They’ll come into focus when the host opens it.` : 'The first photos will appear here as guests capture them. They’ll come into focus when the host opens the album.'}</p></div>${teasers.length ? `<div class="teaser-grid" aria-label="Blurred previews of photos waiting in the album">${teasers.map((photo) => `<div class="teaser-frame" data-photo-id="${escape(photo.id)}"><img src="${escape(photo.url)}" alt="" loading="lazy"></div>`).join('')}</div>` : '<div class="teaser-empty" aria-hidden="true"><span>✦</span><span>✧</span><span>✦</span><span>✧</span><span>✦</span></div>'}</section>` : `
+      <section class="public-album"><div class="album-heading"><h2>All around the room</h2><span>${photos.length} ${photos.length === 1 ? 'photo' : 'photos'}</span></div>${photoGrid(photos)}</section>`}
+    ${photos.length ? photoViewer() : ''}
     <p class="status-line" id="page-status" role="status"></p>`;
+  updateGuestQueueUi(guestQueue);
+  bindRevealCountdown();
+  bindPhotoViewer(photos);
   const input = document.querySelector('#camera-file');
-  if (input) input.addEventListener('change', () => upload(slug, input));
+  if (input) input.addEventListener('change', () => upload(input, guestQueue));
+  if (pending.length) void uploadQueuedPhotos(guestQueue);
+  if (event.status !== 'revealed') refreshAtNextEventTime(event, () => { void guestPage(slug); });
 }
 
-async function upload(slug, input) {
+async function upload(input, queueContext) {
   const file = input.files?.[0];
-  if (!file) return;
+  if (!file || !queueContext) return;
+  const capturedAt = Date.now();
   input.disabled = true;
   const status = document.querySelector('#upload-status');
   const label = document.querySelector('label[for="camera-file"]');
-  if (label) label.textContent = 'Saving your photo…';
-  status.textContent = 'Sending one shot to the host’s sealed album…';
+  if (label) label.textContent = 'Preparing your photo…';
+  status.textContent = 'Preparing your photo…';
   try {
     const bitmap = await createImageBitmap(file);
-    const scale = Math.min(1, 1800 / Math.max(bitmap.width, bitmap.height));
+    const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
     const canvas = document.createElement('canvas');
     canvas.width = Math.max(1, Math.round(bitmap.width * scale));
     canvas.height = Math.max(1, Math.round(bitmap.height * scale));
-    const context = canvas.getContext('2d');
-    if (!context) throw new Error('Your browser could not prepare that photo.');
-    context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    const canvasContext = canvas.getContext('2d');
+    if (!canvasContext) {
+      bitmap.close();
+      throw new Error('Your browser could not prepare that photo.');
+    }
+    canvasContext.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    const teaserCanvas = document.createElement('canvas');
+    const teaserScale = Math.min(1, 32 / Math.max(canvas.width, canvas.height));
+    teaserCanvas.width = Math.max(1, Math.round(canvas.width * teaserScale));
+    teaserCanvas.height = Math.max(1, Math.round(canvas.height * teaserScale));
+    const teaserContext = teaserCanvas.getContext('2d');
+    if (teaserContext) {
+      teaserContext.filter = 'blur(3px)';
+      teaserContext.drawImage(canvas, 0, 0, teaserCanvas.width, teaserCanvas.height);
+    }
     bitmap.close();
-    const compressed = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.84));
+    const compressed = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.82));
+    const teaserBlob = teaserContext
+      ? await new Promise((resolve) => teaserCanvas.toBlob(resolve, 'image/jpeg', 0.55))
+      : null;
+    teaserCanvas.width = 0;
+    teaserCanvas.height = 0;
     if (!compressed) throw new Error('Your browser could not prepare that photo.');
-    const dataUrl = await new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve(reader.result);
-      reader.onerror = () => reject(new Error('Could not read that photo. Try another one.'));
-      reader.readAsDataURL(compressed);
-    });
-    await request(`/api/events/${encodeURIComponent(slug)}/photos`, {
-      method: 'POST',
-      body: JSON.stringify({ dataUrl }),
-    });
-    await guestPage(slug);
-    const pageStatus = document.querySelector('#page-status');
-    if (pageStatus) pageStatus.textContent = 'Saved. That moment is now in the host’s album.';
+    const queued = { id: crypto.randomUUID(), slug: queueContext.slug, blob: compressed, teaserBlob, createdAt: capturedAt };
+    await writeQueuedPhoto(queued);
+    queueContext.pending.push(queued);
+    input.value = '';
+    input.disabled = false;
+    if (label) label.innerHTML = 'Take another photo <span aria-hidden="true">↗</span>';
+    updateGuestQueueUi(queueContext);
+    queueStatus('Photo saved on this device. Uploading in the background…');
+    void uploadQueuedPhotos(queueContext);
   } catch (error) {
     status.textContent = error.message;
     input.disabled = false;
-    if (label) label.textContent = 'Try another photo';
+    input.value = '';
+    if (label) label.innerHTML = 'Try another photo <span aria-hidden="true">↗</span>';
   }
 }
+
+window.addEventListener('online', () => {
+  if (guestQueue && !guestQueue.blocked) void uploadQueuedPhotos(guestQueue);
+});
 
 async function hostPage(slug) {
   topNote.textContent = 'Host album';
@@ -165,26 +577,37 @@ function renderHost(data) {
   const designName = poster.design.split('-').filter(Boolean).map((part) => part[0].toUpperCase() + part.slice(1)).join(' ');
   const collecting = event.status === 'collecting';
   const revealed = event.status === 'revealed';
+  const cameraWindowLocked = event.status === 'closed' || Boolean(event.opensAt && Date.now() >= new Date(event.opensAt).getTime());
   app.innerHTML = `
     <header class="event-head">
-      <div><p class="eyebrow">Your Gatherly Moments album</p><h1>${escape(event.title)}</h1><p class="lede">${escape(dateText(event.startsAt))}</p></div>
+      <div><a class="button secondary return-to-gatherly" href="${escape(event.returnUrl)}"><span aria-hidden="true">←</span> Back to invitation</a><p class="eyebrow">Your Gatherly Moments album</p><h1>${escape(event.title)}</h1><p class="lede">${escape(dateText(event.startsAt))}</p></div>
       <div class="camera-stats"><strong>${escape(stats.photos)}</strong><span>${escape(stats.guests)} ${stats.guests === 1 ? 'guest' : 'guests'} shared</span></div>
     </header>
     <div class="host-tools">
       <section class="host-panel">
-        <span class="host-status">${revealed ? 'Album revealed' : collecting ? 'Camera open' : 'Camera closed'}</span>
+        <span class="host-status">${revealed ? 'Album revealed' : event.manualRevealPaused ? 'Album hidden' : event.status === 'scheduled' ? 'Starts soon' : collecting ? 'Camera open' : 'Camera closed'}</span>
         <h2>${revealed ? 'Your album is out in the world.' : 'The album is yours to open.'}</h2>
-        <p>${revealed ? 'Guests with the event link can now see the photos. The album can no longer be changed.' : 'Review the photos below, remove anything you do not want to share, then reveal the album when you are ready.'}</p>
+        <p>${revealed ? 'Guests can see the album now. Hide it any time to review or remove photos again.' : event.manualRevealPaused ? 'The album is hidden from guests. Reveal it again whenever you are ready.' : event.status === 'scheduled' ? `The camera opens ${escape(dateTimeText(event.opensAt))}. Set the shot limit and print table cards before the event.` : collecting && event.revealAt ? 'Photos stay private while the camera is open. You can close it early if the room is done.' : 'Review the photos below and remove anything you do not want to share before the album is revealed.'}</p>
         <label for="shot-limit">Shots per guest</label>
-        <select id="shot-limit" ${collecting ? '' : 'disabled'}>
+        <select id="shot-limit" ${collecting || event.status === 'scheduled' ? '' : 'disabled'}>
           ${[3, 5, 8, 10].map((limit) => `<option value="${limit}" ${event.shotLimit === limit ? 'selected' : ''}>${limit} shots</option>`).join('')}
         </select>
+        <div class="schedule-settings">
+          <h3>Event timing</h3>
+          <p>Set when guests can shoot and when everyone sees the album.</p>
+          ${scheduleTimeField('camera-opens', 'Camera opens', event.opensAt, revealed || cameraWindowLocked)}
+          ${scheduleTimeField('camera-closes', 'Camera closes', event.closesAt, revealed || cameraWindowLocked)}
+          ${scheduleTimeField('album-reveals', 'Album reveals to everyone', event.revealAt, revealed)}
+          <div class="schedule-actions"><button class="button secondary" type="button" id="save-schedule" ${revealed ? 'disabled' : ''}>Save timing</button><button class="text-button" type="button" id="clear-schedule" ${revealed ? 'disabled' : ''}>Use manual controls</button></div>
+          ${cameraWindowLocked && !revealed ? '<p class="schedule-lock-note">The camera window has started or closed, so its opening and closing times are fixed. You can still change the reveal time or switch to manual controls.</p>' : ''}
+          <p class="schedule-help">Queued photos taken during the camera window can upload until the reveal. Any still waiting when the album opens stay on that guest’s device. Times use your device’s timezone.</p>
+        </div>
         <div class="host-actions">
           <button class="button secondary" type="button" id="copy-link">Copy guest link</button>
           ${collecting ? '<button class="button secondary" type="button" id="close-camera">Close camera</button>' : ''}
-          ${!revealed ? '<button class="button" type="button" id="reveal-album">Reveal album</button>' : ''}
+          <label class="album-visibility-toggle" for="toggle-album-reveal"><input id="toggle-album-reveal" type="checkbox" role="switch" ${revealed ? 'checked' : ''}><span class="album-toggle-track" aria-hidden="true"><span></span></span><span id="album-visibility-label">${revealed ? 'Album visible to guests' : 'Album private'}</span></label>
         </div>
-        <p class="status-line" id="host-status-line" role="status">${collecting ? 'Guests can keep adding photos until you close the camera.' : revealed ? 'Photos are visible to guests now.' : 'No new photos can be added.'}</p>
+        <p class="status-line" id="host-status-line" role="status">${revealed ? 'Photos are visible to guests now. Use “Hide album from guests” to make it private again.' : event.manualRevealPaused ? 'Album hidden from guests. Reveal it again whenever you are ready.' : event.status === 'scheduled' ? `Camera opens ${escape(dateTimeText(event.opensAt))}.` : collecting ? event.closesAt ? `Camera closes ${escape(dateTimeText(event.closesAt))}; album reveals ${escape(dateTimeText(event.revealAt))}.` : 'Guests can keep adding photos until you close the camera.' : event.revealAt ? `Camera closed. Album reveals ${escape(dateTimeText(event.revealAt))}.` : 'No new photos can be added.'}</p>
         <label class="sr-only" for="guest-url">Guest camera link</label>
         <input class="guest-url" id="guest-url" value="${escape(guestUrl)}" readonly>
       </section>
@@ -192,26 +615,19 @@ function renderHost(data) {
     </div>
     <section class="poster-workspace" aria-labelledby="poster-title">
       <div class="poster-workspace-head"><p class="eyebrow">Ready for the room</p><h2 id="poster-title">Your camera poster</h2><p>Guests can scan this QR code to add photos to your event album.</p>
-        <div class="poster-controls"><label for="poster-size">Print size</label><select id="poster-size"><option value="a4">A4 · 210 × 297 mm</option><option value="letter">US Letter · 8.5 × 11 in</option><option value="5x7">5 × 7 in</option></select><label class="poster-design-choice"><input id="poster-use-design" type="checkbox" checked><span>Use invitation card design</span></label><span id="poster-theme-note" aria-live="polite">${designName ? `Styled for ${escape(designName)}` : 'Styled for your invitation'}</span><button class="button" id="print-poster" type="button">Print poster</button></div>
+        <div class="poster-controls"><label for="poster-layout">Print layout</label><select id="poster-layout"><option value="poster">One poster</option><option value="cards">Four table cards · A4</option></select><label for="poster-size">Print size</label><select id="poster-size"><option value="a4">A4 · 210 × 297 mm</option><option value="letter">US Letter · 8.5 × 11 in</option><option value="5x7">5 × 7 in</option></select><label class="poster-design-choice"><input id="poster-use-design" type="checkbox" checked><span>Use invitation card design</span></label><span id="poster-theme-note" aria-live="polite">${designName ? `Styled for ${escape(designName)}` : 'Styled for your invitation'}</span><button class="button" id="print-poster" type="button">Print poster</button></div>
       </div>
-      <article class="poster-preview" data-size="a4" data-card-paper="${escape(poster.background)}" data-card-ink="${escape(poster.ink)}" data-card-accent="${escape(poster.accent)}" style="--poster-paper:${escape(poster.background)};--poster-ink:${escape(poster.ink)};--poster-accent:${escape(poster.accent)}">
-        <div class="poster-inner">
-          <span class="poster-kicker">${escape(poster.occasion || 'GATHERLY MOMENTS')}</span>
-          <div class="poster-rule"></div>
-          <h1>${escape(poster.eventTitle || event.title)}</h1>
-          <p class="poster-date">${escape(dateText(event.startsAt))}</p>
-          <p class="poster-invite">Be part of the story.<br>Share the moments as they happen.</p>
-          <div class="poster-qr"><img src="/api/host/events/${escape(event.slug)}/qr.svg" alt="Scan to open the event camera"></div>
-          <p class="poster-scan">SCAN TO ADD YOUR PHOTOS</p>
-          <span class="poster-wordmark">Gatherly <i>Moments</i></span>
-        </div>
-      </article>
+      ${posterDesignMarkup(event, poster)}
+      <div class="table-card-sheet" aria-hidden="true">${Array.from({ length: 4 }, () => posterDesignMarkup(event, poster, 'table-card')).join('')}</div>
     </section>
     <section>
       <div class="album-heading"><h2>${revealed ? 'Revealed photos' : 'Private preview'}</h2><span>${photos.length} ${photos.length === 1 ? 'photo' : 'photos'}</span></div>
-      ${photoGrid(photos, !revealed)}
+      ${photoGrid(photos)}
     </section>`;
-
+  if (photos.length) {
+    app.insertAdjacentHTML('beforeend', photoViewer());
+    bindPhotoViewer(photos, !revealed, event.slug);
+  }
   document.querySelector('#copy-link')?.addEventListener('click', async () => {
     const field = document.querySelector('#guest-url');
     try {
@@ -225,33 +641,46 @@ function renderHost(data) {
   });
   const posterPreview = document.querySelector('.poster-preview');
   const sizePicker = document.querySelector('#poster-size');
+  const layoutPicker = document.querySelector('#poster-layout');
   const designToggle = document.querySelector('#poster-use-design');
   const themeNote = document.querySelector('#poster-theme-note');
+  const themeStylesheet = document.querySelector('#poster-theme-stylesheet');
+  const posterCssUrl = () => {
+    if (!themeStylesheet) return;
+    const size = layoutPicker?.value === 'cards' ? 'a4' : sizePicker?.value ?? 'a4';
+    const layout = layoutPicker?.value === 'cards' ? 'cards' : 'poster';
+    themeStylesheet.href = `/api/host/events/${encodeURIComponent(data.event.slug)}/poster-theme.css?size=${encodeURIComponent(size)}&layout=${layout}`;
+  };
   const applyPosterTheme = () => {
     if (!designToggle || !posterPreview || !themeNote) return;
-    const palette = designToggle.checked
-      ? { paper: posterPreview.dataset.cardPaper, ink: posterPreview.dataset.cardInk, accent: posterPreview.dataset.cardAccent }
-      : { paper: '#fffefa', ink: '#17261f', accent: '#355545' };
-    posterPreview.style.setProperty('--poster-paper', palette.paper);
-    posterPreview.style.setProperty('--poster-ink', palette.ink);
-    posterPreview.style.setProperty('--poster-accent', palette.accent);
+    document.querySelectorAll('.poster-preview').forEach((preview) => {
+      preview.classList.toggle('use-card-design', designToggle.checked);
+    });
+    posterCssUrl();
     themeNote.textContent = designToggle.checked
-      ? `${designName ? `Using ${designName}` : 'Using invitation'} card colors`
-      : 'Using Gatherly Moments colors';
+      ? `${designName ? `Using ${designName}` : 'Using invitation'} card background`
+      : 'Using Gatherly Moments background';
   };
   designToggle?.addEventListener('input', applyPosterTheme);
   designToggle?.addEventListener('change', applyPosterTheme);
   applyPosterTheme();
-  const printPage = document.querySelector('#poster-page-size') ?? document.createElement('style');
-  printPage.id = 'poster-page-size';
-  document.head.append(printPage);
   const setPosterSize = (size) => {
-    const dimensions = { a4: '210mm 297mm', letter: '8.5in 11in', '5x7': '5in 7in' };
     posterPreview.dataset.size = size;
-    printPage.textContent = `@page { size: ${dimensions[size] ?? dimensions.a4}; margin: 0; }`;
+    posterCssUrl();
   };
   sizePicker?.addEventListener('change', () => setPosterSize(sizePicker.value));
+  const applyPrintLayout = () => {
+    const cards = layoutPicker?.value === 'cards';
+    document.body.dataset.printLayout = cards ? 'cards' : 'poster';
+    if (sizePicker) sizePicker.disabled = cards;
+    const printButton = document.querySelector('#print-poster');
+    if (printButton) printButton.textContent = cards ? 'Print table cards' : 'Print poster';
+    posterCssUrl();
+  };
+  layoutPicker?.addEventListener('change', applyPrintLayout);
+  applyPrintLayout();
   document.querySelector('#print-poster')?.addEventListener('click', () => window.print());
+  window.addEventListener('afterprint', () => { delete document.body.dataset.printLayout; });
   document.querySelector('#shot-limit')?.addEventListener('change', async (event) => {
     const status = document.querySelector('#host-status-line');
     try {
@@ -266,24 +695,52 @@ function renderHost(data) {
     }
   });
   document.querySelector('#close-camera')?.addEventListener('click', async () => {
-    if (!confirm('Close the camera? Guests will not be able to add more photos.')) return;
+    if (!await confirmInApp({ title: 'Close the camera?', message: 'Guests will not be able to add more photos.', confirmLabel: 'Close camera', danger: true })) return;
     await hostAction(`/api/host/events/${encodeURIComponent(event.slug)}/close`, 'Camera closed.');
   });
-  document.querySelector('#reveal-album')?.addEventListener('click', async () => {
-    if (!confirm('Reveal the album to everyone who has the guest link? This cannot be undone.')) return;
-    await hostAction(`/api/host/events/${encodeURIComponent(event.slug)}/reveal`, 'The album is now visible to guests.');
-  });
-  document.querySelectorAll('[data-remove]').forEach((button) => {
-    button.addEventListener('click', async () => {
-      if (!confirm('Remove this photo from the album? The guest will not get the shot back.')) return;
-      try {
-        await request(`/api/host/photos/${encodeURIComponent(button.dataset.remove)}`, { method: 'DELETE' });
-        await hostPage(event.slug);
-      } catch (error) {
-        document.querySelector('#host-status-line').textContent = error.message;
-      }
+  const saveSchedule = async (values) => {
+    const status = document.querySelector('#host-status-line');
+    try {
+      const payload = Object.fromEntries(Object.entries(values).map(([key, id]) => {
+        const value = document.querySelector(`#${id}`)?.value ?? '';
+        return [key, value ? new Date(value).toISOString() : null];
+      }));
+      await request(`/api/host/events/${encodeURIComponent(event.slug)}/settings`, { method: 'PATCH', body: JSON.stringify(payload) });
+      await hostPage(event.slug);
+    } catch (error) {
+      status.textContent = error.message;
+    }
+  };
+  document.querySelector('#save-schedule')?.addEventListener('click', () => saveSchedule({ opensAt: 'camera-opens', closesAt: 'camera-closes', revealAt: 'album-reveals' }));
+  document.querySelector('#clear-schedule')?.addEventListener('click', () => {
+    ['camera-opens', 'camera-closes', 'album-reveals'].forEach((id) => {
+      const input = document.querySelector(`#${id}`);
+      input.value = '';
+      input.dispatchEvent(new Event('change'));
     });
+    void saveSchedule({ opensAt: 'camera-opens', closesAt: 'camera-closes', revealAt: 'album-reveals' });
   });
+  document.querySelector('#toggle-album-reveal')?.addEventListener('change', async (change) => {
+    const toggle = change.currentTarget;
+    const show = toggle.checked;
+    const confirmed = await confirmInApp({
+      title: show ? 'Reveal the album?' : 'Hide the album?',
+      message: show ? 'Everyone with the guest link will be able to see the photos.' : 'Guests will no longer be able to see the photos. You can reveal the album again whenever you are ready.',
+      confirmLabel: show ? 'Reveal album' : 'Hide album',
+      danger: !show,
+    });
+    if (!confirmed) {
+      toggle.checked = !show;
+      return;
+    }
+    toggle.disabled = true;
+    const completed = await hostAction(`/api/host/events/${encodeURIComponent(event.slug)}/${show ? 'reveal' : 'unreveal'}`, show ? 'The album is now visible to guests.' : 'The album is hidden from guests.');
+    if (!completed) {
+      toggle.checked = !show;
+      toggle.disabled = false;
+    }
+  });
+  if (event.status !== 'revealed') refreshAtNextEventTime(event, () => { void hostPage(event.slug); });
 }
 
 async function hostAction(path, message) {
@@ -293,8 +750,10 @@ async function hostAction(path, message) {
     status.textContent = message;
     const slug = hostMatch?.[1];
     if (slug) await hostPage(slug);
+    return true;
   } catch (error) {
     status.textContent = error.message;
+    return false;
   }
 }
 
