@@ -8,6 +8,7 @@ import MomentsButtonContent from '@/components/app/MomentsButtonContent';
 import PlanBadge from '@/components/PlanBadge';
 import PlanUpgrade from '@/components/app/PlanUpgrade';
 import AppShareLink from '@/components/app/AppShareLink';
+import ContextualGuide, { GuidePreference } from '@/components/app/ContextualGuide';
 import { canManage, isOwner } from '@/lib/access';
 import { requireUser } from '@/lib/auth';
 import { guestHeads } from '@/lib/checkin';
@@ -36,6 +37,7 @@ export default async function AppInvitationPage({
   const [{ id }, { guide, preview }] = await Promise.all([params, searchParams]);
   const invitationHref = `/app/i/${id}`;
   const guideOpen = guide === 'open';
+  const guideTrigger = guide === 'after-edit' ? guide : null;
   const guideHref = `${invitationHref}?guide=open`;
   const previewHref = `${guideHref}&preview=guest`;
   const guestPreview = preview === 'guest';
@@ -111,6 +113,15 @@ export default async function AppInvitationPage({
         <p className="m-sub">{[inv.event.location, inv.event.host].filter(Boolean).join(' · ')}</p>
       </header>
 
+      <ContextualGuide
+        invitationId={inv.id}
+        trigger={guideTrigger}
+        href={previewHref}
+        title="Your card is ready to review"
+        description="Preview it as a guest to check the details and RSVP flow before sharing."
+        action="Preview as a guest"
+      />
+
       <details className={`m-panel ${styles.guide}`} open={guideOpen}>
         <summary className={styles.summary}>What’s next?</summary>
         <ol className={styles.steps}>
@@ -134,6 +145,7 @@ export default async function AppInvitationPage({
             <p>Come back here to <a href="#guest-replies">see who’s replied</a>.</p>
           </li>
         </ol>
+        <GuidePreference />
       </details>
 
       <div className="m-preview">

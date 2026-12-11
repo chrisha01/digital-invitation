@@ -1,5 +1,5 @@
 import { deleteImage, objectKey } from './storage';
-import { isImageReferenced } from './store';
+import { isImageReferenced, listImageUrls } from './store';
 
 type WithImages = {
   card?: { photo?: string | null; portrait?: string | null } | null;
@@ -23,9 +23,15 @@ export function imageUrls(invitation: WithImages | null): string[] {
  */
 export async function discardImages(urls: string[]): Promise<void> {
   for (const url of new Set(urls)) {
-    if (!objectKey(url)) continue;
+    const key = objectKey(url);
+    if (!key) continue;
     try {
       if (await isImageReferenced(url)) continue;
+      // During migration, the same object can be referenced by its old direct
+      // storage URL and its new app-route URL. Compare object keys as well as
+      // literal URLs so rewriting a document never deletes the live image.
+      const references = await listImageUrls();
+      if (references.some((reference) => objectKey(reference) === key)) continue;
       await deleteImage(url);
     } catch (error) {
       console.error(`could not delete stored image ${url}`, error);

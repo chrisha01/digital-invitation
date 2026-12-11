@@ -1,12 +1,12 @@
 import { NextResponse } from 'next/server';
-import { currentUser } from '@/lib/auth';
+import { currentUserFromRequest } from '@/lib/auth';
 import { acceptCoHostGrant } from '@/lib/co-host-grants';
 import { readCoHostToken } from '@/lib/co-host-token';
 
 export const dynamic = 'force-dynamic';
 
 export async function POST(request: Request, ctx: { params: Promise<{ id: string }> }) {
-  const user = await currentUser();
+  const user = await currentUserFromRequest(request);
   if (!user) return NextResponse.json({ error: 'Sign in first.' }, { status: 401 });
   const contentType = request.headers.get('content-type')?.split(';', 1)[0].trim().toLowerCase();
   if (contentType !== 'application/json') {

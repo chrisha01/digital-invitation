@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { canManage } from '@/lib/access';
-import { currentUser } from '@/lib/auth';
+import { currentUserFromRequest } from '@/lib/auth';
 import { smsAllowed } from '@/lib/plan-caps';
 import { REMINDER_AUDIENCES } from '@/lib/reminder-audience';
 import { makeReminder, runDueReminders } from '@/lib/reminders';
@@ -11,8 +11,8 @@ import type { ReminderAudience } from '@/lib/types';
 
 export const dynamic = 'force-dynamic';
 
-async function managed(id: string) {
-  const user = await currentUser();
+async function managed(id: string, request: Request) {
+  const user = await currentUserFromRequest(request);
   const invitation = await getInvitation(id);
   if (!invitation || !canManage(invitation, user)) return null;
   return invitation;
@@ -20,7 +20,7 @@ async function managed(id: string) {
 
 export async function POST(request: Request, ctx: { params: Promise<{ id: string }> }) {
   const { id } = await ctx.params;
-  const invitation = await managed(id);
+  const invitation = await managed(id, request);
   if (!invitation) return NextResponse.json({ error: 'Not found' }, { status: 404 });
 
   const body = (await request.json().catch(() => null)) as
@@ -88,7 +88,7 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
  */
 export async function PUT(request: Request, ctx: { params: Promise<{ id: string }> }) {
   const { id } = await ctx.params;
-  const invitation = await managed(id);
+  const invitation = await managed(id, request);
   if (!invitation) return NextResponse.json({ error: 'Not found' }, { status: 404 });
 
   const origin = request.headers.get('origin') ?? new URL(request.url).origin;
@@ -98,7 +98,7 @@ export async function PUT(request: Request, ctx: { params: Promise<{ id: string 
 
 export async function DELETE(request: Request, ctx: { params: Promise<{ id: string }> }) {
   const { id } = await ctx.params;
-  const invitation = await managed(id);
+  const invitation = await managed(id, request);
   if (!invitation) return NextResponse.json({ error: 'Not found' }, { status: 404 });
 
   const reminderId = new URL(request.url).searchParams.get('reminderId');

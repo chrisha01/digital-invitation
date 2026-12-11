@@ -948,7 +948,9 @@ async function servePhoto(request, response, photoId, download = false) {
     'content-type': photo.content_type,
     'content-length': bytes.byteLength,
     ...(download ? { 'content-disposition': `attachment; filename="gatherly-moments-${photoId}.jpg"` } : {}),
-    'cache-control': photo.status === 'revealed' ? 'public, max-age=300' : 'private, no-store',
+    // Album visibility can be revoked by the host. Never let a browser or
+    // shared proxy keep serving a previously revealed photo after it is hidden.
+    'cache-control': 'private, no-store',
     'cross-origin-resource-policy': 'same-origin',
   });
   response.end(Buffer.from(bytes));

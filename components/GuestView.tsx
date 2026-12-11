@@ -28,6 +28,14 @@ function formatWhen(inv: GuestFacingInvitation): string {
   return `${date} · ${time}`;
 }
 
+/** Escape user-provided values as RFC 5545 TEXT, including physical newlines. */
+function icsText(value: string): string {
+  return value
+    .replace(/\\/g, '\\\\')
+    .replace(/\r\n|\r|\n/g, '\\n')
+    .replace(/([,;])/g, '\\$1');
+}
+
 function icsHref(inv: GuestFacingInvitation): string {
   const stamp = (value: string) =>
     new Date(value).toISOString().replace(/[-:]/g, '').split('.')[0] + 'Z';
@@ -40,9 +48,9 @@ function icsHref(inv: GuestFacingInvitation): string {
     `DTSTAMP:${stamp(new Date().toISOString())}`,
     `DTSTART:${stamp(inv.event.startsAt)}`,
     inv.event.endsAt ? `DTEND:${stamp(inv.event.endsAt)}` : '',
-    `SUMMARY:${inv.event.title}`,
-    `LOCATION:${inv.event.location}, ${inv.event.address}`,
-    `DESCRIPTION:${inv.event.description.replace(/\n/g, '\\n')}`,
+    `SUMMARY:${icsText(inv.event.title)}`,
+    `LOCATION:${icsText([inv.event.location, inv.event.address].filter(Boolean).join(', '))}`,
+    `DESCRIPTION:${icsText(inv.event.description)}`,
     'END:VEVENT',
     'END:VCALENDAR',
   ].filter(Boolean);

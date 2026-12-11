@@ -4762,6 +4762,7 @@ input[type='range'] {
   margin: 0 auto;
   height: 100dvh;
   overflow: hidden;
+  padding-top: env(safe-area-inset-top);
   display: flex;
   flex-direction: column;
   background: var(--paper);
@@ -5388,6 +5389,45 @@ input[type='range'] {
   font-size: 12px;
 }
 
+/* Native keyboards need room to scroll the focused guest field into view. */
+@media (max-width: 1023px) {
+  /* Use the document scroller on mobile and tablet screens with forms. A
+     fixed inner scroller can leave a focused field behind the iOS keyboard. */
+  .m-app:not(:has(.m-mobile-canvas)) {
+    height: auto;
+    min-height: 100dvh;
+    overflow: visible;
+  }
+
+  .m-app:not(:has(.m-mobile-canvas)) > .m-body {
+    flex: 1 0 auto;
+    min-height: 0;
+  }
+
+  .m-app:not(:has(.m-mobile-canvas)) .m-scroll {
+    flex: 1 0 auto;
+    min-height: calc(100dvh - env(safe-area-inset-top));
+    overflow: visible;
+    padding-bottom: calc(112px + env(safe-area-inset-bottom));
+    -webkit-overflow-scrolling: auto;
+  }
+
+  /* Safari zooms the whole page when a focused form control is below 16px. */
+  .m-app .input:not([type='file']),
+  .m-app .m-select {
+    font-size: 16px;
+  }
+
+  .m-app .m-guest-controls .btn-small,
+  .m-app .m-guest-controls .m-select {
+    min-height: 44px;
+  }
+
+  .m-app .m-guest-controls {
+    justify-content: flex-start;
+  }
+}
+
 .m-form {
   display: flex;
   flex-direction: column;
@@ -5919,6 +5959,10 @@ input[type='range'] {
   box-shadow: 0 8px 28px -14px rgba(48, 36, 18, .42);
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
+}
+
+@media (max-width: 1023px) {
+  .m-app:has(.m-mobile-canvas) > .m-tabs { display: none; }
 }
 
 .m-tab {

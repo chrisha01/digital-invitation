@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { canManage } from '@/lib/access';
-import { currentUser } from '@/lib/auth';
+import { currentUserFromRequest } from '@/lib/auth';
 import { newId } from '@/lib/defaults';
 import { smsAllowed } from '@/lib/plan-caps';
 import { getInvitation, mutateInvitation, ownerPlan } from '@/lib/store';
@@ -25,7 +25,7 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
 
   if (!text) return NextResponse.json({ error: 'Write the message first.' }, { status: 400 });
 
-  const user = await currentUser();
+  const user = await currentUserFromRequest(request);
   const invitation = await getInvitation(id);
   if (!invitation || !canManage(invitation, user)) {
     return NextResponse.json({ error: 'Not found' }, { status: 404 });

@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server';
-import { currentUser, readSession, SESSION_COOKIE } from '@/lib/auth';
+import { currentUserFromRequest, readSession, SESSION_COOKIE } from '@/lib/auth';
 import { buildInvitation } from '@/lib/defaults';
 import { DESIGNS } from '@/lib/designs';
 import {
@@ -14,8 +14,8 @@ import { putInvitationWithinCap } from '@/lib/store';
 
 export const dynamic = 'force-dynamic';
 
-export async function GET() {
-  const user = await currentUser();
+export async function GET(request: Request) {
+  const user = await currentUserFromRequest(request);
   if (!user) return NextResponse.json({ error: 'Sign in first.' }, { status: 401 });
   // Everything this person may manage, each row saying whether they own it.
   return NextResponse.json({ invitations: await myInvitations(user.id) });

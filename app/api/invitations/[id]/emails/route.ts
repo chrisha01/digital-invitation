@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { appOrigin } from '@/lib/app-origin';
 import { canManage } from '@/lib/access';
-import { currentUser, getUserById } from '@/lib/auth';
+import { currentUserFromRequest, getUserById } from '@/lib/auth';
 import { newId } from '@/lib/defaults';
 import { emailRecipients, emailSetup, emailSubmissionUncertain, looksLikeEmail, sendEmail } from '@/lib/email';
 import { guestUpdateEmail } from '@/lib/email-templates';
@@ -29,7 +29,7 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
   if (!subject) return NextResponse.json({ error: 'Give the email a subject.' }, { status: 400 });
   if (!body) return NextResponse.json({ error: 'Write the message first.' }, { status: 400 });
 
-  const user = await currentUser();
+  const user = await currentUserFromRequest(request);
   const invitation = await getInvitation(id);
   if (!invitation || !canManage(invitation, user)) {
     return NextResponse.json({ error: 'Not found' }, { status: 404 });

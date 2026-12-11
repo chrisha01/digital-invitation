@@ -151,17 +151,25 @@ AWS S3 you leave the endpoint and region overrides out:
 S3_BUCKET=gatherly
 S3_ACCESS_KEY_ID=…
 S3_SECRET_ACCESS_KEY=…
-S3_PUBLIC_BASE_URL=https://cdn.example.com              # how the bucket is served
 S3_ENDPOINT=https://<account>.r2.cloudflarestorage.com  # R2 only
 S3_REGION=auto                                          # R2 only
 ```
 
-Uploads are signed-in only, capped at 3.5 MB, rate limited, and the bytes are sniffed rather than
-trusting the declared type; keys are scoped `invitations/<owner>/<random>.<ext>`. Replacing a photo
-or deleting an invitation removes the old object once no invitation still references it, and only
-URLs under `S3_PUBLIC_BASE_URL` are ever deleted. With none of those settings the endpoint answers
-503 and the editor falls back to inlining images as data URLs, so a bare checkout still works.
-Invitations created before this change keep their data URLs.
+Uploads are signed-in only, capped at 3.5 MB (with multipart overhead bounded before parsing),
+rate limited, and the bytes are sniffed rather than trusting the declared type; keys are scoped
+`invitations/<owner>/<random>.<ext>`. Each account can store up to 128 MiB or 1,000 image objects,
+with one image of replacement headroom so an editor can upload before its save removes the old
+image. The bucket can stay private: Gatherly serves uploaded artwork from `/api/images/...` on the
+app's own domain, so no public R2 domain is needed. These immutable image URLs are public because
+they appear in the invitation guests are meant to view. Replacing a photo or deleting an invitation
+removes the old object once no invitation still references it. The R2 key needs ListBucket access
+for the `invitations/` prefix and PutObject, GetObject, and DeleteObject access to those objects.
+Keep `S3_PUBLIC_BASE_URL` set to the previous direct-image URL base while any invitation still
+stores one of those links. Existing records are rewritten opportunistically when edited, or in bulk
+with `npm run db:rewrite-image-urls` (dry-run by default; back up first, then pass `-- --apply`).
+Once no legacy links remain, the variable can be removed. Without the bucket and access keys, the
+endpoint answers 503 and the editor falls back to inlining images as data URLs, so a bare checkout
+still works. Invitations created before this change keep their data URLs.
 
 Images uploaded and never saved still leave an object behind. A sweep lists the objects under
 `invitations/` that no invitation references, removes them, and records each run — with the keys it

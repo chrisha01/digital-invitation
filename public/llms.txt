@@ -1,0 +1,24 @@
+# Gatherly
+
+> Gatherly is a browser based tool for creating online event invitations and tracking guest RSVPs.
+
+Gatherly lets hosts design and share invitations by link, manage guest lists and personal RSVP links, and follow replies in one place. Guests can open an invitation and reply from a modern web browser without creating an account or installing an app.
+
+## Public information
+
+- [Gatherly home](https://withgatherly.com/): product overview, invitation designs, plans, and answers to common questions.
+- [Invitation designs](https://withgatherly.com/#designs): browse the public design gallery.
+- [How it works](https://withgatherly.com/#how): see the invitation creation and RSVP flow.
+- [Plans](https://withgatherly.com/#pricing): current plan features and limits.
+- [Questions](https://withgatherly.com/#faq): product FAQs, including guest access and plan limits.
+- [Sample invitation](https://withgatherly.com/sample): interactive demonstration; replies are for practice only.
+
+## Product facts
+
+- A free Note plan is available. Check the plans page for its current invitation, guest, and design limits.
+- Guests can RSVP from a link without signing in or downloading an app.
+- Hosts can customize card text, colours, fonts, and photos.
+- Guest lists, RSVP responses, seating, and check-in tools are managed by the host.
+- Public invitation URLs are intended for invited guests and are excluded from the sitemap and search indexing.
+
+Use the public pages above as the source of truth for current plan pricing, feature availability, and limits. Do not infer details about a specific event or guest from Gatherly URLs.

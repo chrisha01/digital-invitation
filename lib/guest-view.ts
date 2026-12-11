@@ -1,5 +1,6 @@
 import { guestHeads } from './checkin';
 import { findSeat } from './seating';
+import { privateImageUrl } from './storage';
 import type { Guest, Invitation } from './types';
 
 /**
@@ -68,7 +69,7 @@ function imageSource(
   slot: 'photo' | 'portrait' | 'backdrop',
 ): string | null {
   if (!value) return null;
-  if (!value.startsWith('data:')) return value;
+  if (!value.startsWith('data:')) return privateImageUrl(value);
   const version = encodeURIComponent(updatedAt ?? '');
   return `/api/invitations/${encodeURIComponent(invitationId)}/photo/${slot}?v=${version}`;
 }

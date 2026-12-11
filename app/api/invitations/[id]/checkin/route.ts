@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { canManage } from '@/lib/access';
-import { currentUser } from '@/lib/auth';
+import { currentUserFromRequest } from '@/lib/auth';
 import { checkInCounts, readCheckInCode } from '@/lib/checkin';
 import { getInvitation, mutateInvitation } from '@/lib/store';
 
@@ -8,7 +8,7 @@ export const dynamic = 'force-dynamic';
 
 export async function POST(request: Request, ctx: { params: Promise<{ id: string }> }) {
   const { id } = await ctx.params;
-  const user = await currentUser();
+  const user = await currentUserFromRequest(request);
   const body = (await request.json().catch(() => null)) as
     | { code?: string; guestId?: string; undo?: boolean }
     | null;

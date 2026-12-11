@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { canManage } from '@/lib/access';
-import { currentUser } from '@/lib/auth';
+import { currentUserFromRequest } from '@/lib/auth';
 import { newId } from '@/lib/defaults';
 import { guestFromCopy } from '@/lib/guest-restore';
 import { guestsOnPlan, PLAN_LABELS } from '@/lib/plan-caps';
@@ -13,8 +13,8 @@ export const dynamic = 'force-dynamic';
 const STATUSES: RsvpStatus[] = ['invited', 'yes', 'no', 'maybe'];
 
 /** The guest list belongs to the invitation's owner, never to a guest link. */
-async function owns(id: string): Promise<boolean> {
-  const user = await currentUser();
+async function owns(id: string, request: Request): Promise<boolean> {
+  const user = await currentUserFromRequest(request);
   if (!user) return false;
   const invitation = await getInvitation(id);
   return Boolean(invitation && canManage(invitation, user));
@@ -63,7 +63,7 @@ function capacityError() {
 
 export async function POST(request: Request, ctx: { params: Promise<{ id: string }> }) {
   const { id } = await ctx.params;
-  const user = await currentUser();
+  const user = await currentUserFromRequest(request);
   const invitation = await getInvitation(id);
   if (!user || !invitation || !canManage(invitation, user)) {
     return NextResponse.json({ error: 'Not found' }, { status: 404 });
@@ -159,7 +159,7 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
 
 export async function PATCH(request: Request, ctx: { params: Promise<{ id: string }> }) {
   const { id } = await ctx.params;
-  if (!(await owns(id))) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+  if (!(await owns(id, request))) return NextResponse.json({ error: 'Not found' }, { status: 404 });
   const body = (await request.json().catch(() => null)) as
     | { guestId?: string; patch?: Partial<Guest> }
     | null;
@@ -192,7 +192,7 @@ export async function PATCH(request: Request, ctx: { params: Promise<{ id: strin
 
 export async function DELETE(request: Request, ctx: { params: Promise<{ id: string }> }) {
   const { id } = await ctx.params;
-  if (!(await owns(id))) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+  if (!(await owns(id, request))) return NextResponse.json({ error: 'Not found' }, { status: 404 });
   const guestId = new URL(request.url).searchParams.get('guestId');
   if (!guestId) return NextResponse.json({ error: 'Missing guest' }, { status: 400 });
 

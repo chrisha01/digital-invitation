@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { canManage } from '@/lib/access';
-import { currentUser } from '@/lib/auth';
+import { currentUserFromRequest } from '@/lib/auth';
 import { guestFromCopy } from '@/lib/guest-restore';
 import { mergeGuests } from '@/lib/guest-merge';
 import { guestsOnPlan } from '@/lib/plan-caps';
@@ -31,7 +31,7 @@ type MergeUndo = {
  */
 export async function POST(request: Request, ctx: { params: Promise<{ id: string }> }) {
   const { id } = await ctx.params;
-  const user = await currentUser();
+  const user = await currentUserFromRequest(request);
   const invitation = await getInvitation(id);
   if (!invitation || !canManage(invitation, user)) {
     return NextResponse.json({ error: 'Not found' }, { status: 404 });

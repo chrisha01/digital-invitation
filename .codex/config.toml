@@ -1,0 +1,27 @@
+[agents]
+enabled = true
+max_concurrent_threads_per_session = 4
+
+[agents.project_planner]
+description = "Maps Gatherly features, defines acceptance criteria, and assigns clear file ownership before implementation."
+config_file = "agents/project-planner.toml"
+
+[agents.ux_reviewer]
+description = "Reviews Gatherly interfaces for usability, responsive behavior, and consistency; returns findings without editing."
+config_file = "agents/ux-reviewer.toml"
+
+[agents.frontend_developer]
+description = "Implements bounded Gatherly web UI changes in assigned files."
+config_file = "agents/frontend-developer.toml"
+
+[agents.backend_developer]
+description = "Implements bounded Gatherly API, service, or database changes in assigned files."
+config_file = "agents/backend-developer.toml"
+
+[agents.backend_reviewer]
+description = "Traces API, persistence, and service behavior and reports correctness or security risks without editing."
+config_file = "agents/backend-reviewer.toml"
+
+[agents.quality_reviewer]
+description = "Reviews an integrated Gatherly diff for bugs, regressions, and missing verification without editing."
+config_file = "agents/quality-reviewer.toml"

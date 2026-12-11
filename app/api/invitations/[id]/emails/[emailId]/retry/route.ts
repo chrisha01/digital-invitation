@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { appOrigin } from '@/lib/app-origin';
 import { canManage, isOwner } from '@/lib/access';
-import { currentUser, getUserById } from '@/lib/auth';
+import { currentUserFromRequest, getUserById } from '@/lib/auth';
 import { authEmailOrigin } from '@/lib/auth-origin';
 import { pendingCoHostNonce } from '@/lib/co-host-grants';
 import { coHostNotice, coHostNoticeText, sendCoHostNotice } from '@/lib/co-host-notice';
@@ -144,9 +144,9 @@ async function retryGuests(
  * Sends a recorded row again, updating that row in place so a retried send does
  * not leave a duplicate in the history.
  */
-export async function POST(_request: Request, ctx: { params: Promise<{ id: string; emailId: string }> }) {
+export async function POST(request: Request, ctx: { params: Promise<{ id: string; emailId: string }> }) {
   const { id, emailId } = await ctx.params;
-  const user = await currentUser();
+  const user = await currentUserFromRequest(request);
   const invitation = await getInvitation(id);
   if (!user || !invitation || !canManage(invitation, user)) {
     return NextResponse.json({ error: 'Not found' }, { status: 404 });

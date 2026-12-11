@@ -1,5 +1,6 @@
 import {
   DeleteObjectCommand,
+  GetObjectCommand,
   ListObjectsV2Command,
   PutObjectCommand,
   S3Client,
@@ -8,6 +9,9 @@ import { randomBytes } from 'node:crypto';
 
 /** Matches the limit the editor enforces before it even sends the file. */
 export const MAX_IMAGE_BYTES = 3_500_000;
+/** Generous account-level ceiling so unused uploads cannot grow without bound. */
+export const MAX_ACCOUNT_IMAGE_BYTES = 128 * 1024 * 1024;
+export const MAX_ACCOUNT_IMAGE_OBJECTS = 1_000;
 
 const EXTENSIONS: Record<string, string> = {
   'image/jpeg': 'jpg',
@@ -43,7 +47,7 @@ type Settings = {
   secretAccessKey: string;
   endpoint?: string;
   region: string;
-  publicBase: string;
+  legacyPublicBase?: string;
 };
 
 type PrivateSettings = {
@@ -59,8 +63,7 @@ function settings(): Settings | null {
   const bucket = process.env.S3_BUCKET?.trim();
   const accessKeyId = process.env.S3_ACCESS_KEY_ID?.trim();
   const secretAccessKey = process.env.S3_SECRET_ACCESS_KEY?.trim();
-  const publicBase = process.env.S3_PUBLIC_BASE_URL?.trim().replace(/\/+$/, '');
-  if (!bucket || !accessKeyId || !secretAccessKey || !publicBase) return null;
+  if (!bucket || !accessKeyId || !secretAccessKey) return null;
 
   // R2 needs an endpoint and region=auto; plain S3 needs neither.
   const endpoint = process.env.S3_ENDPOINT?.trim() || undefined;
@@ -70,7 +73,9 @@ function settings(): Settings | null {
     secretAccessKey,
     endpoint,
     region: process.env.S3_REGION?.trim() || (endpoint ? 'auto' : 'us-east-1'),
-    publicBase,
+    // Kept only so older public R2/S3 URLs already stored in invitations can
+    // still be recognized for replacement and cleanup.
+    legacyPublicBase: process.env.S3_PUBLIC_BASE_URL?.trim().replace(/\/+$/, '') || undefined,
   };
 }
 
@@ -139,9 +144,35 @@ function privateStorage() {
 /** Key behind a URL this app stored; null for data URLs and foreign links. */
 export function objectKey(url: string): string | null {
   const current = settings();
-  if (!current || !url.startsWith(`${current.publicBase}/`)) return null;
-  const key = url.slice(current.publicBase.length + 1).split('?')[0];
-  return key ? decodeURIComponent(key) : null;
+  if (!current) return null;
+  const privatePrefix = '/api/images/';
+  if (url.startsWith(privatePrefix)) {
+    try {
+      const encodedKey = url.slice(privatePrefix.length).split('?')[0];
+      const key = encodedKey.split('/').map(decodeURIComponent).join('/');
+      return /^invitations\/[A-Za-z0-9_-]{1,128}\/[A-Za-z0-9-]+\.(jpg|png|webp|gif|avif)$/i.test(key)
+        ? key
+        : null;
+    } catch {
+      return null;
+    }
+  }
+  if (!current.legacyPublicBase || !url.startsWith(`${current.legacyPublicBase}/`)) return null;
+  const legacyPath = url.slice(current.legacyPublicBase.length + 1).split('?')[0];
+  try {
+    const key = legacyPath ? decodeURIComponent(legacyPath) : '';
+    return /^invitations\/[A-Za-z0-9_-]{1,128}\/[A-Za-z0-9-]+\.(jpg|png|webp|gif|avif)$/i.test(key)
+      ? key
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Rewrites legacy public storage links to this app's private-bucket route. */
+export function privateImageUrl(url: string): string {
+  const key = objectKey(url);
+  return key ? `/api/images/${key.split('/').map(encodeURIComponent).join('/')}` : url;
 }
 
 /** Stores one image and returns the URL to keep in the invitation document. */
@@ -166,7 +197,58 @@ export async function putImage(
     }),
   );
 
-  return `${current.publicBase}/${key}`;
+  return `/api/images/${key.split('/').map(encodeURIComponent).join('/')}`;
+}
+
+/** Reads a public invitation image from the private bucket for the image route. */
+export async function getStoredImage(key: string): Promise<{ bytes: Uint8Array; contentType: string } | null> {
+  if (!key.startsWith('invitations/')) return null;
+  const { client, settings: current } = storage();
+  try {
+    const object = await client.send(new GetObjectCommand({ Bucket: current.bucket, Key: key }));
+    if (!object.Body) return null;
+    const contentType = object.ContentType || 'application/octet-stream';
+    return { bytes: await object.Body.transformToByteArray(), contentType };
+  } catch (error) {
+    if ((error as { $metadata?: { httpStatusCode?: number } }).$metadata?.httpStatusCode === 404) return null;
+    throw error;
+  }
+}
+
+/**
+ * Measures one account's stored invitation artwork before accepting another
+ * upload. Stop once the object-count ceiling is crossed; callers serialize this
+ * check with their account row lock so parallel uploads cannot race past quota.
+ */
+export async function imageStorageUsage(
+  ownerId: string,
+): Promise<{ bytes: number; objects: number }> {
+  const { client, settings: current } = storage();
+  const prefix = `invitations/${ownerId}/`;
+  let bytes = 0;
+  let objects = 0;
+  let token: string | undefined;
+
+  do {
+    const page = await client.send(
+      new ListObjectsV2Command({
+        Bucket: current.bucket,
+        Prefix: prefix,
+        ContinuationToken: token,
+      }),
+    );
+    for (const entry of page.Contents ?? []) {
+      if (!entry.Key) continue;
+      objects += 1;
+      bytes += entry.Size ?? 0;
+      if (objects > MAX_ACCOUNT_IMAGE_OBJECTS) {
+        return { bytes, objects };
+      }
+    }
+    token = page.IsTruncated ? page.NextContinuationToken : undefined;
+  } while (token);
+
+  return { bytes, objects };
 }
 
 /** Deletes one stored object; anything that is not ours is ignored. */

@@ -97,6 +97,27 @@ present, so a missing value looks like a broken page rather than a config error.
    `PORT`. `BIND_HOST` is only needed for a direct process requiring a different
    bind address (default `127.0.0.1`). Restart through the panel.
 
+### Rewrite legacy invitation image URLs
+
+The app can serve existing direct R2 image links through `/api/images/` while
+`S3_PUBLIC_BASE_URL` remains configured. To persist the rewrite and later remove
+that compatibility setting, run this from a trusted full repository checkout
+with `DATABASE_URL` and the old `S3_PUBLIC_BASE_URL` set in its protected
+environment. The migration script is not included in the prebuilt runtime ZIP.
+
+```bash
+npm run db:rewrite-image-urls -- --dry-run
+# Back up the database and review the counts and sample invitation IDs.
+npm run db:rewrite-image-urls -- --apply
+```
+
+Dry-run is the default. The script rewrites only matching invitation image
+keys, updates each changed invitation's `updatedAt` timestamp, and leaves the
+objects in R2 untouched. Keep `S3_PUBLIC_BASE_URL` configured until a later
+dry-run reports zero matching slots. The app's R2 key needs ListBucket on the
+`invitations/` prefix, plus PutObject, GetObject, and DeleteObject for those
+objects.
+
 ### Verified co-host migration
 
 Migration `0009_verified_co_hosts.sql` removes legacy email-only co-host grants.

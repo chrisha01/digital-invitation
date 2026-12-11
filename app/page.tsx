@@ -196,6 +196,25 @@ export default async function HomePage({
         publisher: { '@id': `${origin}/#organization` },
       },
       {
+        '@type': 'WebApplication',
+        '@id': `${origin}/#application`,
+        name: 'Gatherly',
+        url: `${origin}/`,
+        description: siteDescription,
+        applicationCategory: 'EventPlanningApplication',
+        operatingSystem: 'Any',
+        browserRequirements: 'Requires a modern web browser.',
+        isAccessibleForFree: true,
+        featureList: [
+          'Create and share online invitations',
+          'Collect and track guest RSVPs',
+          'Manage guest lists and personal RSVP links',
+          'Customize invitation designs, photos, colours and fonts',
+          'Manage event seating and guest check-in',
+        ],
+        publisher: { '@id': `${origin}/#organization` },
+      },
+      {
         '@type': 'FAQPage',
         '@id': `${origin}/#faq`,
         mainEntity: HOME_FAQ.map((item) => ({

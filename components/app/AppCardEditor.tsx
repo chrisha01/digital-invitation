@@ -1,11 +1,13 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import EditorSaveFeedback from '@/components/EditorSaveFeedback';
 import InvitationCard from '@/components/InvitationCard';
 import { useInvitationEditor } from '@/components/useInvitationEditor';
 import PlanBadge from '@/components/PlanBadge';
+import { FONTS } from '@/lib/fonts';
+import { uploadImage } from '@/lib/upload-image';
 import {
   DESIGNS,
   defaultBackdrop,
@@ -14,7 +16,7 @@ import {
   getDesign,
 } from '@/lib/designs';
 import { designAllowed, designsOnPlan, type PlanKey } from '@/lib/plan-caps';
-import type { Invitation } from '@/lib/types';
+import type { Invitation, PortraitShape } from '@/lib/types';
 import styles from './AppCardEditor.module.css';
 
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -55,14 +57,23 @@ export default function AppCardEditor({
   initial: Invitation;
   plan: PlanKey;
 }) {
-  const { inv, update, status, retry, leaving, afterSave } = useInvitationEditor(initial, 700);
+  const { inv, update: saveUpdate, status, retry, leaving, afterSave } = useInvitationEditor(initial, 700);
   const [zoom, setZoom] = useState(false);
+  const [canvasTool, setCanvasTool] = useState<'select' | 'pan' | 'text' | 'look' | 'details' | 'more'>('select');
+  const [canvasZoom, setCanvasZoom] = useState(1);
+  const [canvasPan, setCanvasPan] = useState({ x: 0, y: 0 });
+  const [drawerExpanded, setDrawerExpanded] = useState(false);
+  const [uploading, setUploading] = useState<'photo' | 'portrait' | null>(null);
+  const [uploadError, setUploadError] = useState('');
   const [section, setSection] = useState<Section | ''>('');
   const [adjustingLayerId, setAdjustingLayerId] = useState<string | null>(null);
   const [activeLayerId, setActiveLayerId] = useState<string | null>(null);
   const [designFilter, setDesignFilter] = useState('');
+  const current = useRef(initial);
+  const history = useRef<{ past: Invitation[]; future: Invitation[] }>({ past: [], future: [] });
+  const [, setHistoryRevision] = useState(0);
   const invitationHref = `/app/i/${inv.id}`;
-  const done = () => void afterSave(`${invitationHref}?guide=open`);
+  const done = () => void afterSave(`${invitationHref}?guide=after-edit`);
   const fullEditorHref = `/create?id=${encodeURIComponent(inv.id)}`;
   const fieldId = useId();
   const headings = useRef<Partial<Record<Section, HTMLHeadingElement | null>>>({});
@@ -71,6 +82,101 @@ export default function AppCardEditor({
   const dialogRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const focusBack = useRef<HTMLElement | null>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
+  const panStart = useRef<{ x: number; y: number; originX: number; originY: number } | null>(null);
+  const portraitInput = useRef<HTMLInputElement>(null);
+  const photoInput = useRef<HTMLInputElement>(null);
+
+  function applySnapshot(snapshot: Invitation) {
+    const next = structuredClone(snapshot);
+    current.current = next;
+    saveUpdate((draft) => Object.assign(draft, next));
+  }
+
+  function update(mutate: (draft: Invitation) => void) {
+    const before = current.current;
+    const next = structuredClone(before);
+    mutate(next);
+    if (JSON.stringify(next) === JSON.stringify(before)) return;
+    history.current.past.push(before);
+    if (history.current.past.length > 50) history.current.past.shift();
+    history.current.future = [];
+    setHistoryRevision((revision) => revision + 1);
+    applySnapshot(next);
+  }
+
+  function undo() {
+    const previous = history.current.past.pop();
+    if (!previous) return;
+    history.current.future.unshift(current.current);
+    applySnapshot(previous);
+    setHistoryRevision((revision) => revision + 1);
+  }
+
+  function redo() {
+    const next = history.current.future.shift();
+    if (!next) return;
+    history.current.past.push(current.current);
+    applySnapshot(next);
+    setHistoryRevision((revision) => revision + 1);
+  }
+
+  async function pickImage(file: File | null, slot: 'photo' | 'portrait') {
+    if (!file) return;
+    if (file.size > 3_500_000) {
+      setUploadError('Choose an image under 3.5 MB.');
+      return;
+    }
+    setUploadError('');
+    setUploading(slot);
+    try {
+      const url = await uploadImage(file);
+      update((draft) => {
+        if (slot === 'photo') draft.card.photo = url;
+        else {
+          draft.card.portrait = url;
+          if (typeof draft.card.portraitX !== 'number') seatPortrait(draft);
+        }
+      });
+    } catch (error) {
+      setUploadError(error instanceof Error ? error.message : 'That image could not be uploaded.');
+    } finally {
+      setUploading(null);
+    }
+  }
+
+  function seatPortrait(draft: Invitation) {
+    const size = draft.card.portraitSize ?? 16;
+    const shape = draft.card.portraitShape ?? 'circle';
+    const aspect = shape === 'arch' ? 1.16 : shape === 'oval' ? 4 / 3 : 1;
+    const height = (size * aspect) / 1.4;
+    const topLine = draft.card.layers.filter((layer) => layer.visible).reduce<number | null>(
+      (min, layer) => min === null || layer.y < min ? layer.y : min,
+      null,
+    ) ?? 14;
+    const hosts = draft.card.layers.find((layer) => layer.name === 'Hosts' && layer.visible);
+    draft.card.portraitX = hosts ? Math.round((hosts.x + hosts.width / 2) * 10) / 10 : 50;
+    draft.card.portraitY = Math.round(Math.max(topLine - 1 - height / 2, height / 2 + 0.5) * 10) / 10;
+  }
+
+  function changeZoom(delta: number) {
+    setCanvasZoom((value) => Math.max(1, Math.min(2.4, Math.round((value + delta) * 10) / 10)));
+    if (canvasZoom + delta <= 1) setCanvasPan({ x: 0, y: 0 });
+  }
+
+  function handleStagePointerDown(event: ReactPointerEvent<HTMLDivElement>) {
+    if (canvasTool !== 'pan' || (event.target as HTMLElement).closest('button')) return;
+    event.preventDefault();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    panStart.current = { x: event.clientX, y: event.clientY, originX: canvasPan.x, originY: canvasPan.y };
+  }
+
+  function handleStagePointerMove(event: ReactPointerEvent<HTMLDivElement>) {
+    const start = panStart.current;
+    if (start) setCanvasPan({ x: start.originX + event.clientX - start.x, y: start.originY + event.clientY - start.y });
+  }
+
+  function handleStagePointerUp() { panStart.current = null; }
 
   function jumpTo(section: Section) {
     const heading = headings.current[section];
@@ -106,6 +212,12 @@ export default function AppCardEditor({
       input.select();
       input.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }, 320);
+  }
+  function updateLayer(layerId: string, patch: Partial<Invitation['card']['layers'][number]>) {
+    update((draft) => {
+      const target = draft.card.layers.find((row) => row.id === layerId);
+      if (target) Object.assign(target, patch);
+    });
   }
   // The enlarged preview is a modal: Escape closes it, focus starts on Close,
   // Tab stays inside, and the Preview button gets focus back on the way out.
@@ -144,6 +256,24 @@ export default function AppCardEditor({
       focusBack.current?.focus?.({ preventScroll: true });
     };
   }, [zoom]);
+
+  useEffect(() => {
+    const onHistoryKey = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (target?.closest('input, textarea, select, [contenteditable="true"]')) return;
+      if (!(event.metaKey || event.ctrlKey) || event.altKey) return;
+      if (event.key.toLowerCase() === 'z') {
+        event.preventDefault();
+        if (event.shiftKey) redo();
+        else undo();
+      } else if (event.key.toLowerCase() === 'y') {
+        event.preventDefault();
+        redo();
+      }
+    };
+    window.addEventListener('keydown', onHistoryKey);
+    return () => window.removeEventListener('keydown', onHistoryKey);
+  });
 
   function applyDesign(slug: string) {
     update((draft) => {
@@ -191,8 +321,115 @@ export default function AppCardEditor({
     });
   }
 
+  const canvasTools = (
+    <nav className={styles.canvasTools} aria-label="Card editing tools">
+      {(['select', 'pan', 'text', 'look', 'details', 'more'] as const).map((tool) => (
+        <button key={tool} type="button" className={canvasTool === tool ? styles.toolActive : ''} aria-pressed={canvasTool === tool} onClick={() => { setCanvasTool(tool); if (tool === 'details' || tool === 'look') setDrawerExpanded(true); }}>
+          <span aria-hidden="true">{tool === 'select' ? '↖' : tool === 'pan' ? '✋' : tool === 'text' ? 'T' : tool === 'look' ? '◐' : tool === 'details' ? '◷' : '•••'}</span>
+          {tool === 'select' ? 'Select' : tool === 'pan' ? 'Pan' : tool === 'text' ? 'Text' : tool === 'look' ? 'Style' : tool === 'details' ? 'Details' : 'More'}
+        </button>
+      ))}
+    </nav>
+  );
+
+  const canvasContext = (
+    <section className={`${styles.contextPanel} ${drawerExpanded ? styles.drawerExpanded : ''}`} aria-label={`${canvasTool} controls`}>
+      <div className={styles.drawerHandle}><span aria-hidden="true" /><button type="button" aria-expanded={drawerExpanded} onClick={() => setDrawerExpanded((value) => !value)}>{drawerExpanded ? 'Collapse tools' : 'Expand tools'}</button></div>
+      {canvasTool === 'text' ? (() => {
+        const layer = inv.card.layers.find((row) => row.id === activeLayerId);
+        if (!layer) return <p>Tap a line on the card to select and edit it.</p>;
+        return <>
+          <div className={styles.panelTitle}><strong>{layer.name}</strong><button type="button" onClick={() => updateLayer(layer.id, { visible: !layer.visible })}>{layer.visible ? 'Hide' : 'Show'}</button></div>
+          <input className="input" aria-label={`Edit ${layer.name}`} value={layer.text} onChange={(e) => updateLayer(layer.id, { text: e.target.value })} />
+          <label className={styles.canvasField}>Font <select className="input" value={layer.font} onChange={(e) => updateLayer(layer.id, { font: e.target.value })}>{FONTS.map((font) => <option key={font.stack} value={font.stack}>{font.label}</option>)}</select></label>
+          <label className={styles.canvasRange}>Size <input type="range" min={1.5} max={14} step={0.1} value={layer.size} onChange={(e) => updateLayer(layer.id, { size: Number(e.target.value) })} /></label>
+          <div className={styles.textStyleRow}><label className={styles.inkPicker}>Color <input type="color" value={layer.color} onChange={(e) => updateLayer(layer.id, { color: e.target.value })} /></label><button type="button" aria-pressed={layer.italic} onClick={() => updateLayer(layer.id, { italic: !layer.italic })}>Italic</button><button type="button" aria-pressed={layer.weight >= 600} onClick={() => updateLayer(layer.id, { weight: layer.weight >= 600 ? 400 : 700 })}>Bold</button><button type="button" aria-pressed={layer.uppercase} onClick={() => updateLayer(layer.id, { uppercase: !layer.uppercase })}>Aa</button></div>
+          <div className={styles.panelActions}>
+            {([-1, 1] as const).flatMap((dy) => [-1, 1].map((dx) => <button key={`${dx}-${dy}`} type="button" aria-label={`Move ${layer.name} ${dy < 0 ? 'up' : 'down'} ${dx < 0 ? 'left' : 'right'}`} onClick={() => updateLayer(layer.id, { x: Math.max(0, Math.min(100, layer.x + dx)), y: Math.max(0, Math.min(100, layer.y + dy)) })}>{dy < 0 ? '↑' : '↓'}{dx < 0 ? '←' : '→'}</button>))}
+            {(['left', 'center', 'right'] as const).map((align) => <button key={align} type="button" aria-pressed={layer.align === align} onClick={() => updateLayer(layer.id, { align })}>{align === 'center' ? 'Centre' : align}</button>)}
+          </div>
+        </>;
+      })() : canvasTool === 'look' ? <>
+        <div className={styles.panelTitle}><strong>Design & colour</strong></div>
+        <div className={styles.designChips} aria-label="Choose a design">
+          {DESIGNS.map((design, index) => {
+            const locked = !designAllowed(plan, index) && inv.designSlug !== design.slug;
+            return <button key={design.slug} type="button" disabled={locked} aria-pressed={inv.designSlug === design.slug} className={inv.designSlug === design.slug ? styles.designChipActive : ''} onClick={() => { if (!locked) applyDesign(design.slug); }}>{design.name}{locked ? ' ◆' : ''}</button>;
+          })}
+        </div>
+        <div className={styles.textStyleRow}><label className={styles.inkPicker}>Paper <input aria-label="Card paper color" type="color" value={inv.card.background} onChange={(e) => update((draft) => { draft.card.background = e.target.value; })} /></label><label className={styles.inkPicker}>Ink <input aria-label="Card ink color" type="color" value={inv.card.ink} onChange={(e) => setInk(e.target.value)} /></label><label className={styles.inkPicker}>Accent <input aria-label="Card accent color" type="color" value={inv.card.accent} onChange={(e) => update((draft) => { draft.card.accent = e.target.value; draft.card.borderColor = e.target.value; })} /></label></div>
+        <div className={styles.artworkBlock}><strong>Portrait</strong><input ref={portraitInput} className={styles.hiddenUpload} type="file" accept="image/*" disabled={uploading !== null} onChange={(e) => { void pickImage(e.target.files?.[0] ?? null, 'portrait'); e.target.value = ''; }} /><div className={styles.panelActions}><button type="button" disabled={uploading !== null} onClick={() => portraitInput.current?.click()}>{uploading === 'portrait' ? 'Uploading…' : inv.card.portrait ? 'Replace' : 'Add portrait'}</button>{inv.card.portrait ? <button type="button" onClick={() => update((draft) => { draft.card.portrait = null; draft.card.portraitX = undefined; draft.card.portraitY = undefined; })}>Remove</button> : null}{typeof inv.card.portraitX === 'number' ? <button type="button" onClick={() => update((draft) => { draft.card.portraitX = undefined; draft.card.portraitY = undefined; })}>Reset position</button> : null}</div><div className={styles.textStyleRow}><label className={styles.canvasField}>Frame <select className="input" value={inv.card.portraitShape ?? 'circle'} onChange={(e) => update((draft) => { draft.card.portraitShape = e.target.value as PortraitShape; if (typeof draft.card.portraitX !== 'number') seatPortrait(draft); })}><option value="circle">Circle</option><option value="arch">Arch</option><option value="oval">Oval</option><option value="soft">Soft square</option></select></label><label className={styles.canvasRange}>Size <input type="range" min={8} max={46} step={1} value={inv.card.portraitSize ?? 16} onChange={(e) => update((draft) => { draft.card.portraitSize = Number(e.target.value); if (typeof draft.card.portraitX !== 'number') seatPortrait(draft); })} /></label></div></div>
+        <div className={styles.artworkBlock}><strong>Card photo</strong><input ref={photoInput} className={styles.hiddenUpload} type="file" accept="image/*" disabled={uploading !== null} onChange={(e) => { void pickImage(e.target.files?.[0] ?? null, 'photo'); e.target.value = ''; }} /><div className={styles.panelActions}><button type="button" disabled={uploading !== null} onClick={() => photoInput.current?.click()}>{uploading === 'photo' ? 'Uploading…' : inv.card.photo ? 'Replace photo' : 'Add photo'}</button>{inv.card.photo ? <button type="button" onClick={() => update((draft) => { draft.card.photo = null; })}>Remove</button> : null}</div>{inv.card.photo ? <label className={styles.canvasRange}>Opacity <input type="range" min={0.05} max={1} step={0.05} value={inv.card.photoOpacity} onChange={(e) => update((draft) => { draft.card.photoOpacity = Number(e.target.value); })} /></label> : null}</div>
+        {uploadError ? <p className={styles.uploadError} role="alert">{uploadError}</p> : null}
+      </> : canvasTool === 'details' ? <>
+        <label className={styles.canvasField}>Invitation name<input className="input" value={inv.title} onChange={(e) => update((draft) => { draft.title = e.target.value; })} /></label>
+        <label className={styles.canvasField}>Event title<input className="input" value={inv.event.title} onChange={(e) => update((draft) => { draft.event.title = e.target.value; })} /></label>
+        <label className={styles.canvasField}>Hosts<input className="input" value={inv.event.host} onChange={(e) => update((draft) => { draft.event.host = e.target.value; })} /></label>
+        <label className={styles.canvasField}>Starts<input className="input" type="datetime-local" value={toLocalInput(inv.event.startsAt)} onChange={(e) => update((draft) => { const date = new Date(e.target.value); if (!Number.isNaN(date.getTime())) draft.event.startsAt = date.toISOString(); })} /></label>
+        <label className={styles.canvasField}>Venue<input className="input" value={inv.event.location} onChange={(e) => update((draft) => { draft.event.location = e.target.value; })} /></label>
+        <label className={styles.canvasField}>Address<input className="input" value={inv.event.address} onChange={(e) => update((draft) => { draft.event.address = e.target.value; })} /></label>
+        <label className={styles.canvasField}>Description<textarea className="input" rows={2} value={inv.event.description} onChange={(e) => update((draft) => { draft.event.description = e.target.value; })} /></label>
+      </> : canvasTool === 'more' ? <>
+        <strong>More editing tools</strong><p>Access the full controls for portraits, artwork, envelopes, and RSVP settings.</p>
+        <Link className="btn btn-ghost" href={fullEditorHref} onNavigate={(event) => { event.preventDefault(); void afterSave(fullEditorHref); }}>Open full editor</Link>
+      </> : canvasTool === 'pan' ? <p>Drag to move the canvas. Use the zoom buttons or reset to fit the card.</p> : <p>Tap a line to select it. Drag to move it, or choose Text, Style, or Details below.</p>}
+    </section>
+  );
+
+  const canvasStage = (
+    <div
+      ref={stageRef}
+      className={`${styles.canvasStage} ${canvasTool === 'pan' ? styles.panMode : ''}`}
+      onPointerDown={handleStagePointerDown}
+      onPointerMove={handleStagePointerMove}
+      onPointerUp={handleStagePointerUp}
+      onPointerCancel={handleStagePointerUp}
+    >
+      <div className={styles.canvasCardViewport} style={{ transform: `translate(${canvasPan.x}px, ${canvasPan.y}px) scale(${canvasZoom})` }}>
+        <InvitationCard
+          inv={inv}
+          editable={canvasTool !== 'pan'}
+          selectedLayerId={activeLayerId}
+          guides
+          onSelectLayer={(id) => { setActiveLayerId(id); setCanvasTool('text'); }}
+          onLayerClick={(id) => { setActiveLayerId(id); setCanvasTool('text'); }}
+          onLayerChange={updateLayer}
+          onPortraitMove={(x, y) => update((draft) => { draft.card.portraitX = x; draft.card.portraitY = y; })}
+          onPortraitClick={() => { if (canvasTool !== 'pan') setCanvasTool('look'); }}
+          onPhotoClick={() => { if (canvasTool !== 'pan') setCanvasTool('look'); }}
+          onCardClick={() => { if (canvasTool !== 'pan') setCanvasTool('look'); }}
+        />
+      </div>
+      <div className={styles.canvasHud}>
+        <div className={styles.hudGroup} aria-label="History">
+          <button type="button" aria-label="Undo" title="Undo" disabled={!history.current.past.length} onClick={undo}>↶</button>
+          <button type="button" aria-label="Redo" title="Redo" disabled={!history.current.future.length} onClick={redo}>↷</button>
+        </div>
+        <div className={styles.hudGroup} aria-label="Zoom">
+          <button type="button" aria-label="Zoom out" title="Zoom out" disabled={canvasZoom <= 1} onClick={() => changeZoom(-0.2)}>−</button>
+          <span>{Math.round(canvasZoom * 100)}%</span>
+          <button type="button" aria-label="Zoom in" title="Zoom in" disabled={canvasZoom >= 2.4} onClick={() => changeZoom(0.2)}>+</button>
+          <button type="button" aria-label="Reset zoom and position" title="Fit card" onClick={() => { setCanvasZoom(1); setCanvasPan({ x: 0, y: 0 }); }}>Fit</button>
+        </div>
+      </div>
+    </div>
+  );
+
   return (
     <main className={`m-page m-page-editor ${styles.page}`}>
+      <section className={`${styles.mobileCanvasWorkspace} m-mobile-canvas`} aria-label="Card canvas workspace">
+        <header className={styles.mobileCanvasHeader}>
+          <Link href={invitationHref} prefetch={false} onNavigate={(event) => { event.preventDefault(); void afterSave(invitationHref); }}>‹ Back</Link>
+          <h1>Edit card</h1>
+          <div className={styles.mobileCanvasActions}>
+            <EditorSaveFeedback status={status} retry={retry} className="m-edit-live" />
+            <button type="button" className="btn btn-primary" onClick={done} disabled={leaving}>Done</button>
+          </div>
+        </header>
+        {canvasStage}
+        {canvasTools}
+        {canvasContext}
+      </section>
       <Link
         href={invitationHref}
         prefetch={false}
@@ -585,20 +822,18 @@ export default function AppCardEditor({
           className="m-edit-overlay"
           role="dialog"
           aria-modal="true"
-          aria-label="Card preview"
+          aria-label="Edit card on canvas"
           onClick={() => setZoom(false)}
         >
-          <div className={`m-edit-overlay-inner ${styles.dialogBody}`} onClick={(e) => e.stopPropagation()}>
-            <InvitationCard inv={inv} onLayerClick={jumpToLayer} />
-            <p className="m-edit-hint">Tap a line to edit it</p>
-            <button
-              ref={closeRef}
-              type="button"
-              className={`btn btn-ghost ${styles.closePreview}`}
-              onClick={() => setZoom(false)}
-            >
-              Close preview
-            </button>
+          <div className={`m-edit-overlay-inner ${styles.dialogBody} ${styles.canvasEditor}`} onClick={(e) => e.stopPropagation()}>
+            <header className={styles.canvasHeader}>
+              <button ref={closeRef} type="button" className={styles.canvasClose} onClick={() => setZoom(false)} aria-label="Close card editor">×</button>
+              <span>Edit on card</span>
+              <EditorSaveFeedback status={status} retry={retry} className="m-edit-live" />
+            </header>
+            {canvasStage}
+            {canvasTools}
+            {canvasContext}
           </div>
         </div>
       ) : null}

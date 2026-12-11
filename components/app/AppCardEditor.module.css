@@ -160,6 +160,127 @@
   background: var(--surface);
 }
 
+.canvasEditor {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  align-items: stretch;
+  gap: 0;
+  color: var(--ink);
+}
+
+.mobileCanvasWorkspace { display: none; }
+
+.canvasHeader,
+.canvasTools,
+.contextPanel {
+  background: var(--surface);
+}
+
+.canvasHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 56px;
+  padding: 8px 14px;
+  font-weight: 650;
+}
+
+.canvasClose,
+.canvasTools button,
+.panelActions button,
+.panelTitle button,
+.contextPanel > button {
+  min-width: 44px;
+  min-height: 44px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+}
+
+.canvasClose { font-size: 26px; }
+.canvasHeader :global(.m-edit-live) { font-size: 11px; }
+
+.canvasStage {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: 1;
+  min-height: 0;
+  padding: 12px;
+  overflow: hidden;
+  background: #332d28;
+}
+
+.canvasStage :global(.inv-card) {
+  width: min(100%, 390px, max(140px, calc((100dvh - 390px) / 1.4)));
+}
+
+.canvasCardViewport { display: grid; place-items: center; width: min(100%, 390px); transform-origin: center; transition: transform 120ms ease-out; touch-action: none; }
+.panMode { cursor: grab; touch-action: none; }
+.panMode:active { cursor: grabbing; }
+.canvasHud { position: absolute; inset: 8px 8px auto; display: flex; justify-content: space-between; align-items: flex-start; pointer-events: none; }
+.hudGroup { display: flex; align-items: center; gap: 3px; padding: 4px; border: 1px solid rgba(255,255,255,.18); border-radius: 12px; background: rgba(28,24,21,.76); color: white; pointer-events: auto; backdrop-filter: blur(8px); }
+.hudGroup button { min-width: 36px; min-height: 36px; border: 0; border-radius: 8px; background: transparent; color: inherit; font: inherit; font-size: 17px; }
+.hudGroup button:disabled { opacity: .4; }
+.hudGroup span { min-width: 42px; text-align: center; font-size: 11px; }
+
+.canvasTools {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  padding: 8px 10px;
+  border-top: 1px solid var(--line);
+}
+
+.canvasTools button {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  border-color: transparent;
+  font-size: 12px;
+}
+
+.canvasTools button span { font-size: 18px; }
+.canvasTools .toolActive { background: color-mix(in srgb, var(--accent) 12%, var(--surface)); border-color: var(--accent); }
+
+.contextPanel {
+  display: grid;
+  gap: 10px;
+  padding: 10px 14px max(14px, env(safe-area-inset-bottom));
+  border-top: 1px solid var(--line);
+  max-height: 32dvh;
+  overflow: auto;
+}
+
+.contextPanel p { margin: 0; font-size: 13px; color: var(--muted); }
+.panelTitle,.panelActions { display: flex; align-items: center; gap: 7px; }
+.panelTitle { justify-content: space-between; }
+.panelActions { flex-wrap: wrap; }
+.panelActions button { padding: 0 10px; }
+.panelActions button[aria-pressed="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--surface)); }
+.canvasRange { display: grid; grid-template-columns: 42px 1fr; align-items: center; gap: 10px; font-size: 13px; }
+.canvasRange input { min-height: 44px; width: 100%; }
+.canvasField { display: grid; gap: 4px; min-width: 0; font-size: 12px; color: var(--muted); }
+.canvasField :global(.input) { width: 100%; min-height: 42px; color: var(--ink); font-size: 15px; }
+.drawerHandle { display: flex; align-items: center; justify-content: space-between; min-height: 28px; }
+.drawerHandle > span { width: 34px; height: 4px; border-radius: 5px; background: var(--line-strong); }
+.drawerHandle button { border: 0; background: transparent; color: var(--muted); font: inherit; font-size: 11px; }
+.drawerExpanded { max-height: 52dvh; }
+.textStyleRow { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.textStyleRow > button { min-height: 40px; padding: 0 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); color: var(--ink); font: inherit; font-size: 12px; }
+.textStyleRow > button[aria-pressed="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--surface)); }
+.artworkBlock { display: grid; gap: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
+.hiddenUpload { display: none; }
+.uploadError { color: #9b3024 !important; }
+.inkPicker { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); }
+.inkPicker input { width: 44px; height: 40px; border: 0; background: transparent; }
+.designChips { display: flex; gap: 7px; overflow-x: auto; padding: 2px 1px 6px; }
+.designChips button { flex: 0 0 auto; min-height: 40px; padding: 0 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--ink); font: inherit; font-size: 12px; }
+.designChips .designChipActive { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--surface)); }
+.designChips button:disabled { opacity: 0.55; }
+
 .page .closePreview:focus-visible {
   outline-color: var(--surface);
 }
@@ -169,6 +290,65 @@
 }
 
 @media (max-width: 1023px) {
+  .mobileCanvasWorkspace {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    flex: none;
+    width: 100%;
+    height: min(800px, calc(100dvh - 40px));
+    min-height: 420px;
+    overflow: hidden;
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    background: #332d28;
+    box-shadow: 0 14px 38px -26px rgba(30, 20, 12, .65);
+  }
+
+  .page > :global(.m-back),
+  .page > :global(.m-head),
+  .page > .workspace > .rail { display: none; }
+
+  .page { gap: 14px; }
+
+  .mobileCanvasHeader {
+    display: grid;
+    grid-template-columns: minmax(62px, 1fr) auto minmax(120px, 1fr);
+    align-items: center;
+    gap: 6px;
+    min-height: 54px;
+    padding: 6px 10px;
+    background: var(--surface);
+    color: var(--ink);
+    font-size: 13px;
+  }
+
+  .mobileCanvasHeader > a { color: var(--ink); text-decoration: none; font-size: 12px; }
+  .mobileCanvasHeader > h1 { margin: 0; font-size: 14px; white-space: nowrap; }
+  .mobileCanvasActions { display: flex; align-items: center; justify-content: flex-end; gap: 7px; min-width: 0; }
+  .mobileCanvasActions :global(.m-edit-live) { max-width: 74px; overflow: hidden; font-size: 10px; white-space: nowrap; }
+  .mobileCanvasActions :global(.btn) { min-height: 40px; padding: 5px 10px; }
+
+  .mobileCanvasWorkspace > .canvasStage { flex: 1; min-height: 0; }
+  .mobileCanvasWorkspace > .canvasStage :global(.inv-card) { width: min(100%, 340px, max(120px, calc((100dvh - 430px) / 1.4))); }
+  .mobileCanvasWorkspace > .canvasTools { flex: none; grid-template-columns: repeat(6, minmax(0, 1fr)); padding: 5px 6px; }
+  .mobileCanvasWorkspace > .canvasTools button { min-width: 0; min-height: 48px; padding-inline: 2px; font-size: 9px; }
+  .mobileCanvasWorkspace > .contextPanel { flex: none; max-height: 24dvh; min-height: 52px; padding: 6px 10px max(8px, env(safe-area-inset-bottom)); overflow: auto; }
+  .mobileCanvasWorkspace > .contextPanel.drawerExpanded { position: absolute; z-index: 5; inset-inline: 0; bottom: 0; max-height: 48dvh; border-radius: 16px 16px 0 0; box-shadow: 0 -12px 36px -20px rgba(30, 20, 12, .45); }
+  .mobileCanvasWorkspace .panelActions { gap: 5px; }
+  .mobileCanvasWorkspace .panelActions button { min-width: 42px; min-height: 40px; padding: 0 8px; font-size: 12px; }
+  .mobileCanvasWorkspace .contextPanel .input { min-height: 42px; font-size: 16px; }
+  .mobileCanvasWorkspace .canvasHud { inset: 6px 6px auto; }
+  .mobileCanvasWorkspace .hudGroup { gap: 0; padding: 3px; }
+  .mobileCanvasWorkspace .hudGroup button { min-width: 32px; min-height: 34px; }
+  .mobileCanvasWorkspace .hudGroup span { min-width: 34px; font-size: 10px; }
+
+  .dialogBody:global(.m-edit-overlay-inner) {
+    width: 100%;
+    height: 100%;
+    max-height: 100dvh;
+  }
+
   .desktopSub {
     display: none;
   }

@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { isOwner } from '@/lib/access';
-import { currentUser } from '@/lib/auth';
+import { currentUserFromRequest } from '@/lib/auth';
 import { authEmailOrigin } from '@/lib/auth-origin';
 import { addCoHostGrant, removeCoHostGrant } from '@/lib/co-host-grants';
 import { coHostNotice, sendCoHostNotice } from '@/lib/co-host-notice';
@@ -14,8 +14,8 @@ export const dynamic = 'force-dynamic';
 // Require one plain mailbox, not a provider address list or display name.
 const PLAIN_MAILBOX = /^[a-z0-9!#$%&'*+/=?^_`{|}~-]+(?:\.[a-z0-9!#$%&'*+/=?^_`{|}~-]+)*@[a-z0-9-]+(?:\.[a-z0-9-]+)+$/;
 
-async function ownerOnly(id: string) {
-  const user = await currentUser();
+async function ownerOnly(id: string, request: Request) {
+  const user = await currentUserFromRequest(request);
   if (!user) return { error: NextResponse.json({ error: 'Sign in first.' }, { status: 401 }) };
   const invitation = await getInvitation(id);
   if (!invitation) return { error: NextResponse.json({ error: 'Not found' }, { status: 404 }) };
@@ -27,7 +27,7 @@ async function ownerOnly(id: string) {
 
 export async function POST(request: Request, ctx: { params: Promise<{ id: string }> }) {
   const { id } = await ctx.params;
-  const check = await ownerOnly(id);
+  const check = await ownerOnly(id, request);
   if (check.error) return check.error;
 
   const body = (await request.json().catch(() => null)) as { email?: unknown } | null;
@@ -99,7 +99,7 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
 
 export async function DELETE(request: Request, ctx: { params: Promise<{ id: string }> }) {
   const { id } = await ctx.params;
-  const check = await ownerOnly(id);
+  const check = await ownerOnly(id, request);
   if (check.error) return check.error;
 
   const email = (new URL(request.url).searchParams.get('email') ?? '').trim().toLowerCase();

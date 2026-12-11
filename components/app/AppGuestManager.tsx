@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import CopyFallback from '@/components/CopyFallback';
+import ContextualGuide from '@/components/app/ContextualGuide';
 import { useCopy } from '@/components/useCopy';
 import { guestsOnPlan, PLAN_LABELS, type PlanKey } from '@/lib/plan-caps';
 import type { Guest, Invitation, RsvpStatus } from '@/lib/types';
@@ -53,6 +54,9 @@ export default function AppGuestManager({
   const [household, setHousehold] = useState('');
   const [adding, setAdding] = useState(false);
   const [addedGuest, setAddedGuest] = useState<Guest | null>(null);
+  const [firstGuestGuide, setFirstGuestGuide] = useState<string | null>(null);
+  const [nativeShareAvailable, setNativeShareAvailable] = useState(false);
+  const [shared, setShared] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
   const [removedGuest, setRemovedGuest] = useState<Guest | null>(null);
@@ -64,6 +68,9 @@ export default function AppGuestManager({
   useEffect(() => {
     if (editing) editName.current?.focus();
   }, [editing]);
+  useEffect(() => {
+    setNativeShareAvailable(typeof navigator.share === 'function');
+  }, []);
   const [error, setError] = useState<string | null>(null);
   const [addError, setAddError] = useState<string | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
@@ -101,6 +108,9 @@ export default function AppGuestManager({
       // The single-guest POST appends this guest in the locked update. Use
       // that response row, not a name match or a diff against stale state.
       setAddedGuest(next.at(-1) ?? null);
+      if (initial.guests.length === 0 && next.length === 1) {
+        setFirstGuestGuide(next[0]?.id ?? null);
+      }
       setName('');
       setEmail('');
       setHousehold('');
@@ -190,12 +200,29 @@ export default function AppGuestManager({
   // Only people who left a number and agreed to be texted may be copied out.
   const phoneList = guests.filter((guest) => guest.phone && guest.smsConsent);
 
-  async function copyGuestLink(guest: Guest) {
+  async function shareGuestLink(guest: Guest) {
     const code = guestLinks[guest.id];
     if (!code) return;
     clearCopy();
     const path = `/g/${encodeURIComponent(code)}`;
-    const result = await clipboardCopy(origin ? `${origin}${path}` : path);
+    const url = origin ? `${origin}${path}` : `${window.location.origin}${path}`;
+    if (typeof navigator.share === 'function') {
+      try {
+        await navigator.share({
+          title: `${guest.name}’s invitation`,
+          text: `Share this personal invitation link with ${guest.name}.`,
+          url,
+        });
+        setShared(guest.id);
+        window.setTimeout(() => setShared(null), 1600);
+        return;
+      } catch (problem) {
+        // A dismissed native share sheet is an intentional user choice. Only
+        // fall back to copying when the share action itself failed.
+        if (problem instanceof DOMException && problem.name === 'AbortError') return;
+      }
+    }
+    const result = await clipboardCopy(url);
     if (result?.outcome === 'copied') {
       setCopied(guest.id);
       window.setTimeout(() => setCopied(null), 1600);
@@ -217,6 +244,14 @@ export default function AppGuestManager({
 
   return (
     <main className="m-page m-guest-page">
+      <ContextualGuide
+        invitationId={initial.id}
+        trigger={firstGuestGuide ? `first-guest-${firstGuestGuide}` : null}
+        href={firstGuestGuide ? `#${guestRowId(firstGuestGuide)}` : '#guest-replies'}
+        title="Your guest’s RSVP link is ready"
+        description="Find their personal link in the guest list and send it directly to them."
+        action="View guest"
+      />
       <Link href={`/app/i/${initial.id}`} className="m-back">
         ‹ Invitation
       </Link>
@@ -422,10 +457,10 @@ export default function AppGuestManager({
                     type="button"
                     className="btn btn-ghost btn-small"
                     disabled={!guestLinks[guest.id]}
-                    aria-label={`Copy ${guest.name}'s personal link`}
-                    onClick={() => void copyGuestLink(guest)}
+                    aria-label={`${nativeShareAvailable ? 'Share' : 'Copy'} ${guest.name}'s personal link`}
+                    onClick={() => void shareGuestLink(guest)}
                   >
-                    {copied === guest.id ? 'Copied' : 'Copy link'}
+                    {shared === guest.id ? 'Shared' : copied === guest.id ? 'Copied' : nativeShareAvailable ? 'Share' : 'Copy link'}
                   </button>
                   <button
                     type="button"
