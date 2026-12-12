@@ -332,6 +332,27 @@ export default function AppSeatingPlan({ initial }: { initial: Invitation }) {
     }));
   }
 
+  function nudgeFloorObject(
+    event: React.KeyboardEvent<HTMLElement>,
+    kind: 'table' | 'item',
+    id: string,
+    x: number,
+    y: number,
+  ) {
+    const step = event.shiftKey ? 2 : 0.5;
+    const delta = {
+      x: event.key === 'ArrowLeft' ? -step : event.key === 'ArrowRight' ? step : 0,
+      y: event.key === 'ArrowUp' ? -step : event.key === 'ArrowDown' ? step : 0,
+    };
+    if (!delta.x && !delta.y) return;
+    event.preventDefault();
+    setSelected({ kind, id });
+    setHint(null);
+    const position = { x: clamp(x + delta.x, 3, 97), y: clamp(y + delta.y, 3, 97) };
+    if (kind === 'table') changeTable(id, position);
+    else changeItem(id, position);
+  }
+
   function reseatChanged() {
     setPlan((prev) => reseatDrifted(prev, initial.guests));
     setHint('Parties are back on the rail where a table no longer has the chairs they need.');
@@ -542,7 +563,14 @@ export default function AppSeatingPlan({ initial }: { initial: Invitation }) {
                     .filter(Boolean)
                     .join(' ')}
                   data-shape={item.shape}
-                  data-floor-id={item.id}
+                  data-floor-id={item.id}
+                  role="group"
+                  tabIndex={0}
+                  aria-label={`Move ${item.label}. Use arrow keys to position; hold Shift to move farther.`}
+                  onFocus={() => setSelected({ kind: 'item', id: item.id })}
+                  onKeyDown={(event) => nudgeFloorObject(event, 'item', item.id, item.x, item.y)}
+
+
                   style={{
                     left: `${item.x}%`,
                     top: `${item.y}%`,
@@ -577,7 +605,14 @@ export default function AppSeatingPlan({ initial }: { initial: Invitation }) {
                       top: `${table.y}%`,
                       transform: `translate(-50%, -50%) rotate(${table.rotation ?? 0}deg)`,
                     }}
-                    data-floor-id={table.id}
+                    data-floor-id={table.id}
+                    role="group"
+                    tabIndex={0}
+                    aria-label={`Move ${table.name}, ${tableLoad(table)} of ${table.seats} seats used. Use arrow keys to position; hold Shift to move farther.`}
+                    onFocus={() => setSelected({ kind: 'table', id: table.id })}
+                    onKeyDown={(event) => nudgeFloorObject(event, 'table', table.id, table.x, table.y)}
+
+
                     onPointerDown={(e) => beginMove(e, 'table', table.id, table.x, table.y)}
                   >
                     <span className="seat-table-name">{table.name}</span>

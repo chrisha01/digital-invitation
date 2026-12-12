@@ -12,13 +12,15 @@ export default function ResetForm({ token, next, canEmail }: { token?: string; n
   const [password, setPassword] = useState('');
   const [link, setLink] = useState<string | null>(null);
   const [requested, setRequested] = useState(false);
-  // busy state removed for instant button response
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const { copy: clipboardCopy, outcome: copyOutcome, clear: clearCopy } = useCopy();
 
   async function requestLink(e: React.FormEvent) {
     e.preventDefault();
+    if (busy) return;
+    setBusy(true);
     setError(null);
     try {
       const res = await fetch('/api/auth/reset/request', {
@@ -35,11 +37,15 @@ export default function ResetForm({ token, next, canEmail }: { token?: string; n
       }
     } catch {
       setError('Network problem — please try again.');
+    } finally {
+      setBusy(false);
     }
   }
 
   async function setNewPassword(e: React.FormEvent) {
     e.preventDefault();
+    if (busy) return;
+    setBusy(true);
     setError(null);
     try {
       const res = await fetch('/api/auth/reset/confirm', {
@@ -56,6 +62,8 @@ export default function ResetForm({ token, next, canEmail }: { token?: string; n
       }
     } catch {
       setError('Network problem — please try again.');
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -82,8 +90,8 @@ export default function ResetForm({ token, next, canEmail }: { token?: string; n
             {error}
           </p>
         ) : null}
-        <button className="btn btn-primary btn-wide">
-          Save password and sign in
+        <button className="btn btn-primary btn-wide" disabled={busy} aria-busy={busy}>
+          {busy ? 'Saving password…' : 'Save password and sign in'}
         </button>
       </form>
     );
@@ -161,7 +169,9 @@ export default function ResetForm({ token, next, canEmail }: { token?: string; n
         )
       ) : null}
 
-      <button className="btn btn-primary btn-wide">Make reset link</button>
+      <button className="btn btn-primary btn-wide" disabled={busy} aria-busy={busy}>
+        {busy ? 'Making reset link…' : 'Make reset link'}
+      </button>
       <a className="muted small" href={authPageHref('/signin', next)}>
         Back to sign in
       </a>

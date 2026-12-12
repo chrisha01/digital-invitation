@@ -1,5 +1,5 @@
 import { defaultBackdrop, defaultCard, defaultEnvelope, getDesign, type Design } from './designs';
-import type { Invitation, TextLayer } from './types';
+import type { CardLayout, Invitation, TextLayer } from './types';
 
 export function newId(prefix = 'id'): string {
   const rand =
@@ -41,7 +41,7 @@ function deadlineBefore(startsAt: string): string {
 export function sampleLayers(design: Design): TextLayer[] {
   const ink = design.card.ink;
   const s = design.sample;
-  return [
+  const layers = [
     layer({
       name: 'Eyebrow',
       text: s?.eyebrow ?? 'Please join us',
@@ -114,6 +114,74 @@ export function sampleLayers(design: Design): TextLayer[] {
       y: 86,
     }),
   ];
+
+  const layout = design.cardLayout ?? 'classic';
+  if (layout === 'classic') return layers;
+
+  const compositions: Record<Exclude<CardLayout, 'classic'>, Record<string, Partial<TextLayer>>> = {
+    editorial: {
+      Eyebrow: { x: 12, y: 10, width: 76, size: 2, align: 'left', tracking: 0.27 },
+      Hosts: { x: 12, y: 21, width: 76, size: 8.1, align: 'left', lineHeight: 1.02 },
+      Occasion: { x: 12, y: 35, width: 74, size: 3, align: 'left' },
+      Date: { x: 12, y: 51, width: 70, size: 2.65, align: 'left', tracking: 0.09, uppercase: false },
+      Time: { x: 12, y: 56, width: 70, size: 2.65, align: 'left' },
+      Venue: { x: 12, y: 69, width: 75, size: 5.2, align: 'left' },
+      Address: { x: 12, y: 77, width: 73, size: 2.25, align: 'left' },
+      Note: { x: 12, y: 88, width: 76, size: 2.25, align: 'left' },
+    },
+    poster: {
+      Eyebrow: { x: 6, y: 10, width: 88, size: 2, tracking: 0.36 },
+      Hosts: { x: 6, y: 22, width: 88, size: 9.4, lineHeight: 0.96, tracking: -0.025 },
+      Occasion: { x: 9, y: 41, width: 82, size: 3.4, italic: false },
+      Date: { x: 10, y: 60, width: 80, size: 3, tracking: 0.16 },
+      Time: { x: 12, y: 66, width: 76, size: 2.65 },
+      Venue: { x: 6, y: 77, width: 88, size: 5.7, lineHeight: 1.03 },
+      Address: { x: 10, y: 85, width: 80, size: 2.2, tracking: 0.03 },
+      Note: { x: 9, y: 92, width: 82, size: 2.05, italic: true },
+    },
+    program: {
+      Eyebrow: { x: 10, y: 8.5, width: 80, size: 1.9, tracking: 0.29 },
+      Hosts: { x: 8, y: 18, width: 84, size: 7.1, lineHeight: 1.02 },
+      Occasion: { x: 12, y: 29, width: 76, size: 2.8 },
+      Date: { x: 12, y: 43, width: 76, size: 2.55, tracking: 0.1 },
+      Time: { x: 12, y: 49, width: 76, size: 2.55 },
+      Venue: { x: 9, y: 62, width: 82, size: 4.8 },
+      Address: { x: 12, y: 69, width: 76, size: 2.2 },
+      Note: { x: 12, y: 85, width: 76, size: 2.2, italic: true },
+    },
+    letter: {
+      Eyebrow: { x: 13, y: 10, width: 74, size: 2.1, align: 'left', tracking: 0.16, uppercase: false },
+      Hosts: { x: 13, y: 21, width: 74, size: 7, align: 'left', lineHeight: 1.1 },
+      Occasion: { x: 13, y: 33, width: 73, size: 2.85, align: 'left' },
+      Date: { x: 13, y: 57, width: 74, size: 2.6, align: 'left', tracking: 0, uppercase: false },
+      Time: { x: 13, y: 63, width: 74, size: 2.6, align: 'left' },
+      Venue: { x: 13, y: 74, width: 74, size: 4.7, align: 'left' },
+      Address: { x: 13, y: 81, width: 74, size: 2.2, align: 'left' },
+      Note: { x: 13, y: 44, width: 74, size: 2.45, align: 'left', italic: true, lineHeight: 1.45 },
+    },
+  };
+
+  return layers.map((item) => ({ ...item, ...compositions[layout][item.name] }));
+}
+
+/** Recompose standard invitation copy for a newly selected design while keeping
+ * the host's wording, visibility and layer IDs. Custom layers keep their layout. */
+export function layersForDesign(design: Design, current: TextLayer[]): TextLayer[] {
+  const composed = sampleLayers(design);
+  const currentByName = new Map(current.map((item) => [item.name, item]));
+  const standardNames = new Set(composed.map((item) => item.name));
+  const standard = composed.map((layout) => {
+    const existing = currentByName.get(layout.name);
+    if (!existing) return layout;
+    return {
+      ...layout,
+      id: existing.id,
+      text: existing.text,
+      visible: existing.visible,
+    };
+  });
+  const custom = current.filter((item) => !standardNames.has(item.name));
+  return [...standard, ...custom];
 }
 
 export function buildInvitation(designSlug?: string): Invitation {

@@ -50,10 +50,16 @@ export type Card = {
   layers: TextLayer[];
 };
 
+/** Starting typography composition applied to a newly created template. */
+export type CardLayout = 'classic' | 'editorial' | 'poster' | 'program' | 'letter';
+
 export type LinerPattern = 'none' | 'solid' | 'stripe' | 'dots' | 'scallop' | 'bloom';
 
 /** Silhouette of the closing flap. */
 export type FlapShape = 'pointed' | 'rounded' | 'flat';
+
+/** Physical envelope construction used by a design template. */
+export type EnvelopeForm = 'classic' | 'gatefold' | 'belly-band' | 'square' | 'folio' | 'slipcase' | 'ribbon-wrap';
 
 /** Surface of the paper stock. */
 export type PaperTexture = 'smooth' | 'laid' | 'grain';
@@ -62,10 +68,12 @@ export type PaperTexture = 'smooth' | 'laid' | 'grain';
 export type SealStyle = 'none' | 'monogram' | 'rosette';
 
 /** How the envelope opens when a guest taps it. */
-export type EnvelopeAnimation = 'classic' | 'quick' | 'slow' | 'wide';
+export type EnvelopeAnimation = 'classic' | 'quick' | 'slow' | 'wide' | 'gatefold' | 'band' | 'pop' | 'folio' | 'slide' | 'untie';
 
 export type Envelope = {
   enabled: boolean;
+  /** Missing on saved invitations created before envelope forms were added. */
+  form?: EnvelopeForm;
   color: string;
   flap: FlapShape;
   texture: PaperTexture;

@@ -72,6 +72,29 @@ const EXTRAS: { title: string; body: string; visual: 'checkin' | 'seating' | 're
   },
 ];
 
+const ENVELOPE_FORM_NAMES: Record<string, string> = {
+  classic: 'Classic pocket',
+  gatefold: 'Opera gatefold',
+  'belly-band': 'Vellum belly band',
+  square: 'Square mailer',
+  folio: 'Booklet folio',
+  slipcase: 'Side-slip sleeve',
+  'ribbon-wrap': 'Ribbon wrap',
+};
+
+const ENVELOPE_MOTION_NAMES: Record<string, string> = {
+  classic: 'classic peel',
+  quick: 'quick open',
+  slow: 'slow reveal',
+  wide: 'wide reveal',
+  gatefold: 'doors swing wide',
+  band: 'band slides away',
+  pop: 'pocket lift',
+  folio: 'folio folds open',
+  slide: 'sleeve glides away',
+  untie: 'bow unties, card lifts',
+};
+
 /**
  * The create button for a first draft in the hero.
  *
@@ -266,13 +289,22 @@ export default async function HomePage({
             const preview = buildInvitation(design.slug);
             const card = (
               <>
-                <div className="gallery-card">
-                  <InvitationCard inv={{ ...preview, card: { ...preview.card, drift: null } }} />
+                <div className="gallery-stage">
+                  <div className="gallery-card">
+                    <InvitationCard inv={{ ...preview, card: { ...preview.card, drift: null } }} />
+                  </div>
+                  <div className="gallery-envelope" aria-hidden="true">
+                    <EnvelopeCard envelope={preview.envelope} designSlug={design.slug} guestName="You are invited" />
+                  </div>
                 </div>
                 <div className="gallery-meta">
-                  <span className="gallery-tag">{design.category}</span>
+                  <div className="gallery-meta-heading">
+                    <span className="gallery-tag">{design.category}</span>
+                    {design.newTemplate ? <span className="gallery-new-badge">New</span> : null}
+                  </div>
                   <strong>{design.name}</strong>
                   <span className="muted small">{availability} · {design.blurb}</span>
+                  <span className="gallery-envelope-meta">{ENVELOPE_FORM_NAMES[design.envelope.form ?? 'classic']} · {ENVELOPE_MOTION_NAMES[design.envelope.openAnimation ?? 'classic']}</span>
                 </div>
               </>
             );

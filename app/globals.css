@@ -392,6 +392,7 @@ button {
 .seg button {
   border: none;
   background: transparent;
+  min-height: 44px;
   padding: 6px 12px;
   font-size: 12.5px;
   cursor: pointer;
@@ -947,6 +948,24 @@ input[type='range'] {
   display: block;
 }
 
+.gallery-stage {
+  position: relative;
+}
+
+.gallery-envelope {
+  position: absolute;
+  z-index: 2;
+  right: 9px;
+  bottom: 9px;
+  width: 47%;
+  padding: 4px;
+  border: 1px solid rgba(80, 62, 36, .16);
+  border-radius: 7px;
+  background: #fffdf8;
+  box-shadow: 0 9px 22px rgba(45, 32, 18, .2);
+  pointer-events: none;
+}
+
 .gallery-item-upgrade {
   width: 100%;
   padding: 0;
@@ -996,11 +1015,39 @@ input[type='range'] {
   padding-top: 12px;
 }
 
+.gallery-meta-heading {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.gallery-new-badge {
+  display: inline-flex;
+  min-height: 21px;
+  align-items: center;
+  padding: 0 9px;
+  border: 1px solid rgba(56, 83, 64, .2);
+  border-radius: 999px;
+  background: #e7efe7;
+  color: #36533f;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: .1em;
+  line-height: 1;
+  text-transform: uppercase;
+}
+
 .gallery-tag {
   font-size: 10px;
   letter-spacing: 0.18em;
   text-transform: uppercase;
   color: var(--accent);
+}
+
+.gallery-envelope-meta {
+  color: #716454;
+  font-size: 11px;
+  letter-spacing: .02em;
 }
 
 /* Occasion filters above the gallery; plain links, so they work without JS. */
@@ -4003,6 +4050,18 @@ input[type='range'] {
   min-height: 44px;
 }
 
+.nearby-events-nearby-toggle {
+  min-height: 44px;
+}
+
+.nearby-events-options {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  flex: 1 0 100%;
+  justify-content: flex-end;
+}
+
 .nearby-events-privacy,
 .nearby-events-message {
   margin: 14px 4px;
@@ -4074,6 +4133,7 @@ input[type='range'] {
   .nearby-events-controls { align-items: stretch; flex-direction: column; }
   .discover-city-filter { width: 100%; min-width: 0; flex-direction: column; align-items: stretch; }
   .nearby-events-radius { justify-content: space-between; }
+  .nearby-events-options { flex-direction: column; align-items: stretch; }
   .nearby-events-radius .input,
   .discover-city-filter .input,
   .nearby-events-controls .btn { width: 100%; }
@@ -4197,6 +4257,12 @@ input[type='range'] {
 
 .seat-table:hover {
   border-color: var(--ink);
+}
+
+.seat-table:focus-visible,
+.venue-item:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 4px;
 }
 
 .seat-table.is-selected {
@@ -5198,12 +5264,15 @@ input[type='range'] {
 .create-workspace {
   display: grid;
   grid-template-columns: minmax(270px, 370px) minmax(0, 1fr);
+  grid-template-areas:
+    "setup setup"
+    "design preview";
   align-items: start;
   gap: clamp(18px, 3vw, 36px);
 }
 
 .create-design-picker {
-  grid-column: 1 / -1;
+  grid-area: design;
   min-width: 0;
   padding: 18px;
   border: 1px solid var(--line);
@@ -5307,6 +5376,7 @@ input[type='range'] {
 }
 
 .create-setup {
+  grid-area: setup;
   display: grid;
   gap: 16px;
   padding: 24px;
@@ -5377,6 +5447,7 @@ input[type='range'] {
 }
 
 .create-preview {
+  grid-area: preview;
   min-width: 0;
   padding: 16px;
   border: 1px solid var(--line);
@@ -5431,19 +5502,14 @@ input[type='range'] {
 
   .create-workspace {
     grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "setup"
+      "design"
+      "preview";
     gap: 14px;
   }
 
   .create-design-picker {
-    grid-row: 1;
-  }
-
-  .create-setup {
-    grid-row: 2;
-  }
-
-  .create-preview {
-    grid-row: 3;
     padding: 10px;
   }
 
@@ -6085,9 +6151,23 @@ input[type='range'] {
 }
 
 .m-design-card {
+  position: relative;
   display: block;
   width: 100%;
   pointer-events: none;
+}
+
+.m-design-envelope {
+  position: absolute;
+  z-index: 1;
+  right: 4%;
+  bottom: 4%;
+  width: 53%;
+  padding: 3px;
+  border: 1px solid rgba(80, 62, 36, .16);
+  border-radius: 6px;
+  background: #fffdf8;
+  box-shadow: 0 7px 15px rgba(45, 32, 18, .19);
 }
 
 .m-design-card .inv-card {
@@ -6228,6 +6308,21 @@ input[type='range'] {
   /* Safari zooms the whole page when a focused form control is below 16px. */
   .m-app .input:not([type='file']),
   .m-app .m-select {
+    font-size: 16px;
+  }
+
+  .m-page input:not([type='file']),
+  .m-page select,
+  .m-page textarea,
+  .m-app input:not([type='file']),
+  .m-app select,
+  .m-app textarea,
+  .auth-main input:not([type='file']),
+  .auth-main select,
+  .auth-main textarea,
+  .nearby-events input:not([type='file']),
+  .nearby-events select,
+  .nearby-events textarea {
     font-size: 16px;
   }
 

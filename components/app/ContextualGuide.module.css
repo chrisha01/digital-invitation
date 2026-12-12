@@ -13,18 +13,20 @@
   animation: guide-in 180ms ease-out both;
 }
 
-.copy { padding-right: 22px; }
+.copy { padding-right: 48px; }
 .copy strong { display: block; font-size: 15px; }
 .copy p { margin: 5px 0 0; color: #62594f; font-size: 13.5px; line-height: 1.45; }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
-.actions :global(.btn) { min-height: 36px; }
-.turnOff { padding: 6px 2px; border: 0; background: transparent; color: #62594f; font: inherit; font-size: 12px; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.actions :global(.btn) { min-height: 44px; }
+.turnOff { display: inline-flex; min-height: 44px; align-items: center; justify-content: center; padding: 8px; border: 0; background: transparent; color: #62594f; font: inherit; font-size: 12px; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
 .close {
   position: absolute;
-  top: 8px;
-  right: 10px;
-  width: 30px;
-  height: 30px;
+  top: 4px;
+  right: 4px;
+  display: grid;
+  width: 44px;
+  height: 44px;
+  place-items: center;
   border: 0;
   border-radius: 50%;
   background: transparent;
@@ -34,7 +36,7 @@
   cursor: pointer;
 }
 .close:hover { background: #f1ece4; }
-.preference { display: flex; align-items: center; gap: 8px; margin-top: 14px; color: #62594f; font-size: 13px; cursor: pointer; }
+.preference { display: flex; min-height: 44px; align-items: center; gap: 8px; margin-top: 14px; color: #62594f; font-size: 13px; cursor: pointer; }
 .preference input { accent-color: #29241f; }
 
 @keyframes guide-in {

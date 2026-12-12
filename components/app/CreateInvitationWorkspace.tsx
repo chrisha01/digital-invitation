@@ -117,34 +117,6 @@ export default function CreateInvitationWorkspace({
 
   return (
     <div className="create-workspace">
-      <section className="create-design-picker" aria-labelledby="create-design-title">
-        <div className="create-design-heading">
-          <div>
-            <p className="create-eyebrow">CHOOSE A LOOK</p>
-            <h2 id="create-design-title">Card designs</h2>
-          </div>
-          <span>{designs.length} designs</span>
-        </div>
-        <div className="create-design-list" role="group" aria-label="Choose a card design">
-          {designArtworks.map((item) => {
-            const selected = selectedDesign === item.slug;
-            return (
-              <button
-                key={item.slug}
-                type="button"
-                className={`create-design-option${selected ? ' is-selected' : ''}`}
-                aria-pressed={selected}
-                onClick={() => setSelectedDesign(item.slug)}
-              >
-                <span className="create-design-art"><InvitationCard inv={item.artwork} /></span>
-                <span className="create-design-name">{item.name}</span>
-                <span className="create-design-category">{item.category}</span>
-              </button>
-            );
-          })}
-        </div>
-      </section>
-
       <form className="create-setup" onSubmit={start}>
         <div>
           <p className="create-eyebrow">QUICK SETUP</p>
@@ -179,6 +151,35 @@ export default function CreateInvitationWorkspace({
             : 'No account needed to begin. This browser keeps your draft for up to a year; create an account to claim it and keep it in your workspace.'}
         </p>
       </form>
+
+      <section className="create-design-picker" aria-labelledby="create-design-title">
+        <div className="create-design-heading">
+          <div>
+            <p className="create-eyebrow">CHOOSE A LOOK</p>
+            <h2 id="create-design-title">Card designs</h2>
+          </div>
+          <span>{designs.length} designs</span>
+        </div>
+        <div className="create-design-list" role="group" aria-label="Choose a card design">
+          {designArtworks.map((item) => {
+            const selected = selectedDesign === item.slug;
+            return (
+              <button
+                key={item.slug}
+                type="button"
+                className={`create-design-option${selected ? ' is-selected' : ''}`}
+                aria-label={`Choose ${item.name}, ${item.category} design`}
+                aria-pressed={selected}
+                onClick={() => setSelectedDesign(item.slug)}
+              >
+                <span className="create-design-art"><InvitationCard inv={item.artwork} /></span>
+                <span className="create-design-name">{item.name}</span>
+                <span className="create-design-category">{item.category}</span>
+              </button>
+            );
+          })}
+        </div>
+      </section>
 
       <section className="create-preview" aria-label="Live invitation preview">
         <div className="create-preview-top">

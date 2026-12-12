@@ -7,6 +7,7 @@ import InvitationCard from '@/components/InvitationCard';
 import { useInvitationEditor } from '@/components/useInvitationEditor';
 import { FONTS } from '@/lib/fonts';
 import { uploadImage } from '@/lib/upload-image';
+import { layersForDesign } from '@/lib/defaults';
 import {
   DESIGNS,
   defaultBackdrop,
@@ -313,7 +314,7 @@ export default function AppCardEditor({
         portrait,
         portraitX,
         portraitY,
-        layers: draft.card.layers.map((layer) => ({
+        layers: layersForDesign(design, draft.card.layers).map((layer) => ({
           ...layer,
           color: design.card.ink,
           font: thin.has(layer.name) ? design.heading : design.body,
@@ -322,7 +323,6 @@ export default function AppCardEditor({
       draft.envelope = {
         ...defaultEnvelope(design),
         enabled: draft.envelope.enabled,
-        openAnimation: draft.envelope.openAnimation ?? 'classic',
         returnAddress: draft.envelope.returnAddress,
       };
       draft.backdrop = defaultBackdrop(design);

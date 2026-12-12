@@ -1,4 +1,4 @@
-import type { Backdrop, Card, DriftId, Envelope, PageStyle, PortraitShape } from './types';
+import type { Backdrop, Card, CardLayout, DriftId, Envelope, EnvelopeAnimation, EnvelopeForm, PageStyle, PortraitShape } from './types';
 import { fontBody, fontHeading } from './fonts';
 
 /**
@@ -29,6 +29,10 @@ export type Design = {
   name: string;
   category: string;
   blurb: string;
+  /** New catalogue entries display a temporary New badge until reviewed/retired. */
+  newTemplate?: boolean;
+  /** The starting text composition, separate from the invitation's saved layers. */
+  cardLayout?: CardLayout;
   /** Optional starting copy; designs without it fall back to the supper sample. */
   sample?: DesignSample;
   card: Pick<Card, 'background' | 'ink' | 'accent' | 'motif' | 'border' | 'borderColor'> & {
@@ -51,7 +55,10 @@ export type Design = {
     | 'stamp'
     | 'stampColor'
     | 'font'
-  >;
+  > & {
+    form?: EnvelopeForm;
+    openAnimation?: EnvelopeAnimation;
+  };
   backdrop: Pick<Backdrop, 'pattern' | 'color1' | 'color2'>;
   page: Pick<PageStyle, 'background' | 'text' | 'accent'>;
 };
@@ -2010,6 +2017,292 @@ export const DESIGNS: Design[] = [
   },
 ];
 
+/** New physical envelope constructions, not just new card palettes. */
+function distinctEnvelopeDesign(options: {
+  slug: string;
+  name: string;
+  category: string;
+  blurb: string;
+  cardLayout: CardLayout;
+  cardBackground: string;
+  cardInk: string;
+  accent: string;
+  motif: Card['motif'];
+  drift: DriftId | null;
+  cardBorder: Card['border'];
+  heading: string;
+  body: string;
+  envelopeColor: string;
+  linerColor: string;
+  linerColor2: string;
+  seal: Envelope['seal'];
+  stamp: string;
+  stampColor: string;
+  form: EnvelopeForm;
+  motion: EnvelopeAnimation;
+  backdrop: Design['backdrop'];
+  page: Design['page'];
+  sample: DesignSample;
+}): Design {
+  return {
+    slug: options.slug,
+    name: options.name,
+    category: options.category,
+    blurb: options.blurb,
+    newTemplate: true,
+    cardLayout: options.cardLayout,
+    card: {
+      background: options.cardBackground,
+      ink: options.cardInk,
+      accent: options.accent,
+      motif: options.motif,
+      border: options.cardBorder,
+      borderColor: options.accent,
+      drift: options.drift,
+      portrait: { shape: 'circle', size: 15 },
+    },
+    heading: options.heading,
+    body: options.body,
+    envelope: {
+      form: options.form,
+      openAnimation: options.motion,
+      color: options.envelopeColor,
+      flap: options.form === 'gatefold' ? 'flat' : options.form === 'square' ? 'rounded' : 'pointed',
+      texture: options.form === 'belly-band' ? 'smooth' : 'grain',
+      seal: options.seal,
+      sealColor: options.accent,
+      linerPattern: options.form === 'square' ? 'dots' : 'bloom',
+      linerColor: options.linerColor,
+      linerColor2: options.linerColor2,
+      stamp: options.stamp,
+      stampColor: options.stampColor,
+      font: options.heading,
+    },
+    backdrop: options.backdrop,
+    page: options.page,
+    sample: options.sample,
+  };
+}
+
+DESIGNS.push(
+  distinctEnvelopeDesign({
+    slug: 'opera-gatefold',
+    name: 'Opera Gatefold',
+    category: 'Formal',
+    blurb: 'Twin doors open wide on midnight-blue stock, revealing a gold-edged card.',
+    cardLayout: 'editorial',
+    cardBackground: '#f7f1e5', cardInk: '#202a3c', accent: '#c7a86b', motif: 'deco',
+    drift: 'sparkle', cardBorder: 'double', heading: '"Bodoni Moda", Georgia, serif',
+    body: '"Jost", "Helvetica Neue", Arial, sans-serif', envelopeColor: '#26344c',
+    linerColor: '#f7f1e5', linerColor2: '#c7a86b', seal: 'rosette', stamp: 'deco',
+    stampColor: '#c7a86b', form: 'gatefold', motion: 'gatefold',
+    backdrop: { pattern: 'sunburst', color1: '#28354a', color2: '#111a2b' },
+    page: { background: '#f7f1e5', text: '#202a3c', accent: '#a88038' },
+    sample: {
+      title: 'The Winter Opera', eventTitle: 'Winter Gala', subject: 'An evening at the opera',
+      description: 'A candlelit dinner, a little music, and the company of our favorite people.',
+      dressCode: 'Black tie optional', startsAt: '2027-12-04T18:30', endsAt: '2027-12-04T23:00',
+      eyebrow: 'An evening in good company', hosts: 'Clara & James', occasion: 'the winter gala',
+      date: 'Saturday, the fourth of December', time: 'Half past six', venue: 'The Glasshouse',
+      address: '8 Regent Street · London', note: 'Dinner, music & dancing', host: 'Clara & James',
+    },
+  }),
+  distinctEnvelopeDesign({
+    slug: 'vellum-belly-band',
+    name: 'Vellum Belly Band',
+    category: 'Celebration',
+    blurb: 'A translucent paper band slips away to reveal a bright botanical invitation.',
+    cardLayout: 'letter',
+    cardBackground: '#fff8f2', cardInk: '#49323a', accent: '#bd7b86', motif: 'bloom',
+    drift: 'petals', cardBorder: 'frame', heading: '"Cormorant Garamond", Georgia, serif',
+    body: '"Jost", "Helvetica Neue", Arial, sans-serif', envelopeColor: '#ecd5d2',
+    linerColor: '#fff8f2', linerColor2: '#d8a4a1', seal: 'none', stamp: 'bloom',
+    stampColor: '#8d5967', form: 'belly-band', motion: 'band',
+    backdrop: { pattern: 'linen', color1: '#f4e2dc', color2: '#dfc7c2' },
+    page: { background: '#fff8f2', text: '#49323a', accent: '#9e5e6a' },
+    sample: {
+      title: 'A garden in bloom', eventTitle: 'Midsummer Birthday', subject: 'Come celebrate in the garden',
+      description: 'An afternoon of flowers, cake and a long table under the old apple tree.',
+      dressCode: 'Garden party', startsAt: '2027-06-19T15:00', endsAt: '2027-06-19T20:00',
+      eyebrow: 'Please join us for', hosts: 'Maya & Elise', occasion: 'a midsummer birthday',
+      date: 'Saturday, the nineteenth of June', time: 'Three in the afternoon', venue: 'Rosewood Garden',
+      address: '12 Orchard Walk · Bath', note: 'Cake, flowers & summer supper', host: 'Maya & Elise',
+    },
+  }),
+  distinctEnvelopeDesign({
+    slug: 'square-mailer',
+    name: 'Square Mailer',
+    category: 'Party',
+    blurb: 'A compact square mailer with a short flap and a lively, spring-loaded reveal.',
+    cardLayout: 'poster',
+    cardBackground: '#edf5f2', cardInk: '#183f42', accent: '#df7d53', motif: 'terrazzo',
+    drift: 'motes', cardBorder: 'rule', heading: '"Playfair Display", Georgia, serif',
+    body: '"DM Sans", "Helvetica Neue", Arial, sans-serif', envelopeColor: '#d9ece7',
+    linerColor: '#edf5f2', linerColor2: '#e7ad72', seal: 'monogram', stamp: 'balloon',
+    stampColor: '#28696a', form: 'square', motion: 'pop',
+    backdrop: { pattern: 'confetti', color1: '#e7f1ec', color2: '#d5e8e2' },
+    page: { background: '#f7fbf8', text: '#183f42', accent: '#ba603d' },
+    sample: {
+      title: 'Good things in the courtyard', eventTitle: 'Summer Block Party', subject: 'Save a place at the table',
+      description: 'Bring a dish, a story and something for the shared playlist. We will bring the lemonade.',
+      dressCode: 'Color encouraged', startsAt: '2027-07-24T16:00', endsAt: '2027-07-24T22:00',
+      eyebrow: 'You’re invited to', hosts: 'The Maple Street Neighbors', occasion: 'a summer block party',
+      date: 'Saturday, the twenty-fourth of July', time: 'Four o’clock', venue: 'Maple Street Courtyard',
+      address: 'Maple Street · Bristol', note: 'Food, music & neighbors', host: 'The Maple Street Neighbors',
+    },
+  }),
+  distinctEnvelopeDesign({
+    slug: 'saltwater-folio',
+    name: 'Saltwater Folio',
+    category: 'Wedding',
+    blurb: 'A portrait folio hinges open like a keepsake, revealing a coastal letterpress.',
+    cardLayout: 'editorial',
+    cardBackground: '#edf3f0', cardInk: '#183943', accent: '#a86f50', motif: 'rings',
+    drift: 'motes', cardBorder: 'rule', heading: '"Libre Baskerville", Georgia, serif',
+    body: '"Jost", "Helvetica Neue", Arial, sans-serif', envelopeColor: '#d5e3e0',
+    linerColor: '#f7f5ee', linerColor2: '#8eaaa3', seal: 'monogram', stamp: 'field',
+    stampColor: '#315c62', form: 'folio', motion: 'folio',
+    backdrop: { pattern: 'linen', color1: '#e2ebe7', color2: '#c9dad5' },
+    page: { background: '#f7f5ee', text: '#183943', accent: '#a86f50' },
+    sample: {
+      title: 'Where the tide turns', eventTitle: 'A Coastal Wedding', subject: 'Join us by the water',
+      description: 'A small ceremony on the headland, followed by supper as the light leaves the bay.',
+      dressCode: 'Coastal formal', startsAt: '2027-09-18T16:00', endsAt: '2027-09-18T23:00',
+      eyebrow: 'With the sea as witness', hosts: 'Nora & Leo', occasion: 'begin a life together',
+      date: 'Saturday, the eighteenth of September', time: 'Four in the afternoon', venue: 'North Point House',
+      address: 'Cliff Road · Whitby', note: 'Ceremony, supper & the last light', host: 'Nora & Leo',
+    },
+  }),
+  distinctEnvelopeDesign({
+    slug: 'picture-house',
+    name: 'Picture House',
+    category: 'Romance',
+    blurb: 'A film-house sleeve slides aside to reveal a bold, midnight screening poster.',
+    cardLayout: 'poster',
+    cardBackground: '#241c2a', cardInk: '#f8e8c7', accent: '#e27c5a', motif: 'stars',
+    drift: 'sparkle', cardBorder: 'none', heading: '"Playfair Display", Georgia, serif',
+    body: '"Space Mono", ui-monospace, monospace', envelopeColor: '#38283b',
+    linerColor: '#f8e8c7', linerColor2: '#e27c5a', seal: 'none', stamp: 'star',
+    stampColor: '#e27c5a', form: 'slipcase', motion: 'slide',
+    backdrop: { pattern: 'sunburst', color1: '#38283b', color2: '#1e1826' },
+    page: { background: '#241c2a', text: '#f8e8c7', accent: '#e27c5a' },
+    sample: {
+      title: 'Our feature presentation', eventTitle: 'One Night Only', subject: 'A date with the silver screen',
+      description: 'Old films, warm popcorn and the company we like best. Doors open before the previews.',
+      dressCode: 'Come as you are', startsAt: '2027-10-23T19:00', endsAt: '2027-10-23T22:00',
+      eyebrow: 'Now showing', hosts: 'Ava & Kit', occasion: 'a night at the picture house',
+      date: 'Saturday · October 23', time: 'Doors at seven', venue: 'The Bijou Cinema',
+      address: '14 Lantern Street · Brighton', note: 'One screen · two seats saved', host: 'Ava & Kit',
+    },
+  }),
+  distinctEnvelopeDesign({
+    slug: 'satin-ribbon-keepsake',
+    name: 'Satin Ribbon Keepsake',
+    category: 'Wedding',
+    blurb: 'A soft satin bow unties and unfurls before the keepsake invitation is revealed.',
+    cardLayout: 'letter',
+    cardBackground: '#fbf5ed', cardInk: '#482f36', accent: '#b87479', motif: 'bloom',
+    drift: 'petals', cardBorder: 'double', heading: '"Cormorant Garamond", Georgia, serif',
+    body: '"Jost", "Helvetica Neue", Arial, sans-serif', envelopeColor: '#e6d5cf',
+    linerColor: '#9d5966', linerColor2: '#f4e5dd', seal: 'none', stamp: 'bloom',
+    stampColor: '#9d5966', form: 'ribbon-wrap', motion: 'untie',
+    backdrop: { pattern: 'linen', color1: '#eee1db', color2: '#d8c3bb' },
+    page: { background: '#fbf5ed', text: '#482f36', accent: '#a9616d' },
+    sample: {
+      title: 'A promise in the garden', eventTitle: 'Nora & Leo’s Wedding', subject: 'A day we would love to share with you',
+      description: 'A garden ceremony, a candlelit table and a little dancing beneath the old trees.',
+      dressCode: 'Garden formal', startsAt: '2027-08-28T16:00', endsAt: '2027-08-28T23:00',
+      eyebrow: 'With love, we invite you', hosts: 'Nora & Leo', occasion: 'to celebrate our wedding',
+      date: 'Saturday, the twenty-eighth of August', time: 'Four in the afternoon', venue: 'The Walled Garden',
+      address: 'Ashcombe House · Somerset', note: 'Ceremony, supper & dancing', host: 'Nora & Leo',
+    },
+  }),
+  distinctEnvelopeDesign({
+    slug: 'botanical-banquet-program',
+    name: 'Botanical Banquet',
+    category: 'Garden',
+    blurb: 'A double-door gatefold opens onto an illustrated dinner program in soft garden colors.',
+    cardLayout: 'program',
+    cardBackground: '#f6f3e8', cardInk: '#344336', accent: '#a97851', motif: 'field',
+    drift: 'leaves', cardBorder: 'frame', heading: '"Cormorant Garamond", Georgia, serif',
+    body: '"Jost", "Helvetica Neue", Arial, sans-serif', envelopeColor: '#d9e1d1',
+    linerColor: '#f6f3e8', linerColor2: '#bb9977', seal: 'rosette', stamp: 'field',
+    stampColor: '#718366', form: 'gatefold', motion: 'gatefold',
+    backdrop: { pattern: 'linen', color1: '#e5eadf', color2: '#cfd9c7' },
+    page: { background: '#f8f6ed', text: '#344336', accent: '#8b684e' },
+    sample: {
+      title: 'An evening in the garden', eventTitle: 'The Garden Table', subject: 'Join us for supper among the flowers',
+      description: 'A long table, a garden in bloom and a relaxed evening shared with friends.',
+      dressCode: 'Garden party', startsAt: '2027-06-12T17:30', endsAt: '2027-06-12T22:00',
+      eyebrow: 'A summer gathering', hosts: 'Mara & James', occasion: 'at the garden table',
+      date: 'Saturday, the twelfth of June', time: 'Half past five', venue: 'Willowmere Garden',
+      address: 'Somerset · England', note: 'Drinks, dinner & a garden stroll', host: 'Mara & James',
+    },
+  }),
+  distinctEnvelopeDesign({
+    slug: 'citrus-postcard-picnic',
+    name: 'Citrus Postcard Picnic',
+    category: 'Birthday',
+    blurb: 'A bright square mailer opens onto a playful, poster-style picnic invitation.',
+    cardLayout: 'poster',
+    cardBackground: '#fff5da', cardInk: '#573820', accent: '#e88a38', motif: 'sun',
+    drift: 'motes', cardBorder: 'rule', heading: '"DM Sans", Arial, sans-serif',
+    body: '"Jost", "Helvetica Neue", Arial, sans-serif', envelopeColor: '#f1c774',
+    linerColor: '#fff5da', linerColor2: '#e88a38', seal: 'monogram', stamp: 'balloon',
+    stampColor: '#be6734', form: 'square', motion: 'pop',
+    backdrop: { pattern: 'confetti', color1: '#f8e6b8', color2: '#efc777' },
+    page: { background: '#fff8e8', text: '#573820', accent: '#d96f32' },
+    sample: {
+      title: 'A little zest for turning thirty', eventTitle: 'A Citrus Picnic', subject: 'Bring your favorite picnic snack',
+      description: 'Lemonade, blankets on the grass and a birthday cake under the orange trees.',
+      dressCode: 'Sunny colors', startsAt: '2027-05-30T13:00', endsAt: '2027-05-30T18:00',
+      eyebrow: 'Save a sunny afternoon', hosts: 'Riley & Sam', occasion: 'for a birthday picnic',
+      date: 'Sunday, the thirtieth of May', time: 'One in the afternoon', venue: 'Cedar Grove Park',
+      address: 'North Lawn · Austin', note: 'Lemonade, lunch & birthday cake', host: 'Riley & Sam',
+    },
+  }),
+  distinctEnvelopeDesign({
+    slug: 'moonrise-correspondence',
+    name: 'Moonrise Correspondence',
+    category: 'Romance',
+    blurb: 'A keepsake folio opens to a quiet night-sky letter with a refined editorial layout.',
+    cardLayout: 'editorial',
+    cardBackground: '#20263a', cardInk: '#f1e8d5', accent: '#c49b67', motif: 'stars',
+    drift: 'sparkle', cardBorder: 'double', heading: '"Libre Baskerville", Georgia, serif',
+    body: '"Space Mono", ui-monospace, monospace', envelopeColor: '#343d58',
+    linerColor: '#f1e8d5', linerColor2: '#c49b67', seal: 'rosette', stamp: 'star',
+    stampColor: '#d0ae77', form: 'folio', motion: 'folio',
+    backdrop: { pattern: 'sunburst', color1: '#333b55', color2: '#1e2337' },
+    page: { background: '#20263a', text: '#f1e8d5', accent: '#c49b67' },
+    sample: {
+      title: 'A note beneath the moon', eventTitle: 'An Evening for Two', subject: 'Meet me where the city lights fade',
+      description: 'A rooftop table, a favorite song and the first cool evening of autumn.',
+      dressCode: 'Evening attire', startsAt: '2027-10-02T19:30', endsAt: '2027-10-02T23:30',
+      eyebrow: 'A little note for you', hosts: 'Alex & Jules', occasion: 'one evening, just us',
+      date: 'Saturday, the second of October', time: 'Half past seven', venue: 'The Moonroom',
+      address: '18 Lantern Lane · New York', note: 'Supper, music & a view of the stars', host: 'Alex & Jules',
+    },
+  }),
+);
+
+// Keep the established collection varied too: formal and minimal events lean
+// editorial, celebrations use poster/program hierarchy, and softer occasions
+// use a letter-like arrangement. Existing saved invitations keep their layers.
+for (const [index, design] of DESIGNS.entries()) {
+  if (design.cardLayout) continue;
+  if (design.slug === 'gilded-arch') {
+    design.cardLayout = 'classic';
+  } else if (['Formal', 'Evening', 'Wedding', 'Minimal', 'Graduation', 'Cocktail'].includes(design.category)) {
+    design.cardLayout = index % 2 === 0 ? 'editorial' : 'program';
+  } else if (['Party', 'Birthday', 'Summer', 'New Year'].includes(design.category)) {
+    design.cardLayout = index % 2 === 0 ? 'poster' : 'program';
+  } else if (['Garden', 'Romantic', 'Baby', 'Spring', 'Holiday', 'Autumn', 'Housewarming'].includes(design.category)) {
+    design.cardLayout = index % 2 === 0 ? 'letter' : 'classic';
+  } else {
+    design.cardLayout = (['classic', 'editorial', 'poster', 'program', 'letter'] as CardLayout[])[index % 5];
+  }
+}
+
 export function getDesign(slug: string): Design {
   return DESIGNS.find((d) => d.slug === slug) ?? DESIGNS[0];
 }
@@ -2034,6 +2327,7 @@ export function defaultCard(design: Design) {
 export function defaultEnvelope(design: Design): Envelope {
   return {
     enabled: true,
+    form: design.envelope.form ?? 'classic',
     color: design.envelope.color,
     flap: design.envelope.flap,
     texture: design.envelope.texture,
@@ -2045,7 +2339,7 @@ export function defaultEnvelope(design: Design): Envelope {
     stamp: design.envelope.stamp,
     stampColor: design.envelope.stampColor,
     font: design.envelope.font,
-    openAnimation: 'classic',
+    openAnimation: design.envelope.openAnimation ?? 'classic',
     returnAddress: '',
   };
 }

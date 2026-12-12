@@ -1,9 +1,10 @@
 'use client';
 
-import type { CSSProperties, ReactNode } from 'react';
+import { useId, type CSSProperties, type ReactNode } from 'react';
 import { normalizeHex, readableOn, shade, withAlpha } from '@/lib/color';
 import { resolveEnvelope } from '@/lib/designs';
 import type { Envelope, FlapShape } from '@/lib/types';
+import styles from './EnvelopeForms.module.css';
 
 /** Soft crease shadows along each flap silhouette, in a 100×100 envelope box. */
 const FOLD_PATHS: Record<FlapShape, string> = {
@@ -201,7 +202,9 @@ export default function EnvelopeCard({
   className = '',
   onClick,
 }: Props) {
+  const foldFilterId = `env-fold-${useId().replaceAll(':', '')}`;
   const env = resolveEnvelope(envelope, designSlug);
+  const form = env.form ?? 'classic';
   const base = normalizeHex(env.color);
   const nameColor = readableOn(base);
   const name = guestName?.trim() ? guestName.trim() : 'Guest name';
@@ -211,8 +214,9 @@ export default function EnvelopeCard({
 
   return (
     <div
-      className={`env ${open ? 'is-open' : ''} ${className}`}
+      className={`env ${styles.envelopeRoot} ${open ? 'is-open' : ''} ${className}`}
       data-flap={env.flap}
+      data-form={form}
       data-texture={env.texture}
       data-animation={env.openAnimation}
       onClick={onClick}
@@ -220,34 +224,98 @@ export default function EnvelopeCard({
       <div className="env-body" style={{ background: base }}>
         <div className="env-liner" style={linerStyle(env)} />
 
-        <div
-          className="env-pocket"
-          style={{ background: `linear-gradient(184deg, ${shade(base, 0.035)}, ${base} 34%, ${shade(base, -0.025)})` }}
-        />
-
-        <svg className="env-fold" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden>
-          <defs>
-            <filter id="env-fold-blur" x="-30%" y="-30%" width="160%" height="160%">
-              <feGaussianBlur stdDeviation="0.7" />
-            </filter>
-          </defs>
-          <path
-            d={FOLD_PATHS[env.flap]}
-            fill="none"
-            stroke={crease}
-            strokeWidth="1.1"
-            filter="url(#env-fold-blur)"
+        {form === 'gatefold' ? (
+          <>
+            <div
+              className={`${styles.gatefoldDoor} ${styles.gatefoldLeft}`}
+              style={{ background: `linear-gradient(105deg, ${shade(base, 0.04)}, ${base} 75%, ${shade(base, -0.04)})` }}
+            />
+            <div
+              className={`${styles.gatefoldDoor} ${styles.gatefoldRight}`}
+              style={{ background: `linear-gradient(255deg, ${shade(base, 0.04)}, ${base} 75%, ${shade(base, -0.04)})` }}
+            />
+          </>
+        ) : form === 'folio' ? (
+          <div
+            className={styles.folioCover}
+            style={{ background: `linear-gradient(100deg, ${shade(base, -0.035)}, ${base} 18%, ${shade(base, 0.035)} 19%, ${base} 22%, ${shade(base, -0.02)})` }}
           />
-        </svg>
+        ) : form === 'slipcase' ? (
+          <div
+            className={styles.slipcaseSleeve}
+            style={{ background: `linear-gradient(165deg, ${shade(base, 0.06)}, ${base} 60%, ${shade(base, -0.06)})` }}
+          />
+        ) : (
+          <>
+            <div
+              className="env-pocket"
+              style={{ background: `linear-gradient(184deg, ${shade(base, 0.035)}, ${base} 34%, ${shade(base, -0.025)})` }}
+            />
 
-        <div
-          className="env-flap"
-          style={{
-            background: `linear-gradient(158deg, ${shade(base, 0.07)}, ${base} 62%, ${shade(base, -0.02)})`,
-          }}
-        >
-          <div className="env-flap-back" style={linerStyle(env)} />
-        </div>
+            {form !== 'belly-band' ? (
+              <svg className="env-fold" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden>
+                <defs>
+                  <filter id={foldFilterId} x="-30%" y="-30%" width="160%" height="160%">
+                    <feGaussianBlur stdDeviation="0.7" />
+                  </filter>
+                </defs>
+                <path
+                  d={form === 'square' ? 'M0 1 L50 35 M100 1 L50 35' : FOLD_PATHS[env.flap]}
+                  fill="none"
+                  stroke={crease}
+                  strokeWidth="1.1"
+                  filter={`url(#${foldFilterId})`}
+                />
+              </svg>
+            ) : null}
+
+            {form !== 'belly-band' ? (
+              <div
+                className="env-flap"
+                style={{
+                  background: `linear-gradient(158deg, ${shade(base, 0.07)}, ${base} 62%, ${shade(base, -0.02)})`,
+                }}
+              >
+                <div className="env-flap-back" style={linerStyle(env)} />
+              </div>
+            ) : null}
+          </>
+        )}
+
+        {form === 'belly-band' ? (
+          <div
+            className={styles.bellyBand}
+            style={{
+              background: `linear-gradient(100deg, ${shade(env.linerColor, -0.025)}, ${normalizeHex(env.linerColor)} 48%, ${shade(env.linerColor, -0.045)})`,
+              borderColor: withAlpha(env.sealColor, 0.32),
+            }}
+          >
+            <span className={styles.bellyBandLabel}>A note for you</span>
+            {env.seal !== 'none' ? (
+              <span
+                className={styles.bellyBandSeal}
+                style={{
+                  background: `radial-gradient(90% 90% at 32% 24%, ${shade(env.sealColor, 0.22)}, ${normalizeHex(env.sealColor)} 58%, ${shade(env.sealColor, -0.16)})`,
+                  color: readableOn(env.sealColor),
+                }}
+              >
+                <Seal style={env.seal} initial={initial} />
+              </span>
+            ) : null}
+          </div>
+        ) : null}
+
+        {form === 'ribbon-wrap' ? (
+          <div className={styles.ribbonWrap} aria-hidden="true">
+            <span className={styles.ribbonVertical} style={{ background: `linear-gradient(90deg, ${shade(env.linerColor, -0.09)}, ${normalizeHex(env.linerColor)} 48%, ${shade(env.linerColor, -0.06)})` }} />
+            <span className={styles.ribbonHorizontal} style={{ background: `linear-gradient(180deg, ${shade(env.linerColor, -0.08)}, ${normalizeHex(env.linerColor)} 46%, ${shade(env.linerColor, -0.1)})` }} />
+            <span className={`${styles.ribbonLoop} ${styles.ribbonLoopLeft}`} style={{ borderColor: env.sealColor }} />
+            <span className={`${styles.ribbonLoop} ${styles.ribbonLoopRight}`} style={{ borderColor: env.sealColor }} />
+            <span className={styles.ribbonKnot} style={{ background: `radial-gradient(circle at 35% 25%, ${shade(env.sealColor, 0.18)}, ${normalizeHex(env.sealColor)} 70%)` }} />
+            <span className={`${styles.ribbonTail} ${styles.ribbonTailLeft}`} style={{ background: `linear-gradient(90deg, ${shade(env.linerColor, -0.08)}, ${normalizeHex(env.linerColor)})` }} />
+            <span className={`${styles.ribbonTail} ${styles.ribbonTailRight}`} style={{ background: `linear-gradient(90deg, ${normalizeHex(env.linerColor)}, ${shade(env.linerColor, -0.08)})` }} />
+          </div>
+        ) : null}
 
         <div className="env-address" style={{ color: nameColor }}>
           <span className="env-for">For</span>
@@ -268,7 +336,7 @@ export default function EnvelopeCard({
           </div>
         ) : null}
 
-        {env.seal !== 'none' ? (
+        {form !== 'belly-band' && form !== 'ribbon-wrap' && env.seal !== 'none' ? (
           <div
             className={`env-seal is-${env.seal}`}
             style={{

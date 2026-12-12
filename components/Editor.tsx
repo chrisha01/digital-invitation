@@ -12,7 +12,7 @@ import { normalizeHex } from '@/lib/color';
 import { backdropStyle } from '@/lib/backdrop';
 import { uploadImage } from '@/lib/upload-image';
 import { DESIGNS, defaultBackdrop, defaultCard, defaultEnvelope, getDesign, resolveEnvelope } from '@/lib/designs';
-import { buildInvitation, newId } from '@/lib/defaults';
+import { buildInvitation, layersForDesign, newId } from '@/lib/defaults';
 import { ENVELOPE_ANIMATIONS, envelopeAnimation } from '@/lib/envelope-animations';
 import { FONTS } from '@/lib/fonts';
 import type { PlanKey } from '@/lib/plan-caps';
@@ -282,7 +282,7 @@ export default function Editor({
 }) {
   const { inv, update: set, status, retry, leaving, afterSave } = useInvitationEditor(initial, 650);
   const invitationHref = inv.ownerId ? `/app/i/${inv.id}` : `/i/${inv.id}`;
-  const guestsHref = `/host/${inv.id}`;
+  const guestsHref = inv.ownerId ? `/app/i/${inv.id}/guests` : `/host/${inv.id}`;
   const previewHref = inv.ownerId
     ? `${invitationHref}/guest?from=${explicitFullEditor ? 'full-editor' : 'editor'}`
     : `/i/${inv.id}`;
@@ -407,7 +407,7 @@ export default function Editor({
         portrait,
         portraitX,
         portraitY,
-        layers: draft.card.layers.map((layer) => ({
+        layers: layersForDesign(design, draft.card.layers).map((layer) => ({
           ...layer,
           color: design.card.ink,
           font: thin.has(layer.name) ? design.heading : design.body,
@@ -416,7 +416,6 @@ export default function Editor({
       draft.envelope = {
         ...defaultEnvelope(design),
         enabled: draft.envelope.enabled,
-        openAnimation: draft.envelope.openAnimation ?? 'classic',
         returnAddress: draft.envelope.returnAddress,
       };
       draft.backdrop = defaultBackdrop(design);

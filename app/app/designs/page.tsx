@@ -2,7 +2,7 @@ import DesignFonts from '@/components/DesignFonts';
 import DesignGallery from '@/components/app/DesignGallery';
 import { requireUser } from '@/lib/auth';
 import { sampleLayers } from '@/lib/defaults';
-import { defaultCard, DESIGNS } from '@/lib/designs';
+import { defaultCard, defaultEnvelope, DESIGNS } from '@/lib/designs';
 
 export const dynamic = 'force-dynamic';
 
@@ -29,9 +29,11 @@ export default async function AppDesignsPage() {
           category,
           designs: designs.map((design) => ({
             name: design.name,
+            isNew: design.newTemplate,
             artwork: {
               designSlug: design.slug,
               card: { ...defaultCard(design), layers: sampleLayers(design) },
+              envelope: defaultEnvelope(design),
             },
           })),
         }))}

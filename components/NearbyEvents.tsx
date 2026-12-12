@@ -46,6 +46,8 @@ export default function NearbyEvents() {
   const [city, setCity] = useState('');
   const [activeCity, setActiveCity] = useState('');
   const [radiusKm, setRadiusKm] = useState(30);
+  const [nearbyOptionsOpen, setNearbyOptionsOpen] = useState(false);
+  const [nearbyStage, setNearbyStage] = useState<'location' | 'events' | null>(null);
   const [offset, setOffset] = useState(0);
   const [hasMore, setHasMore] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -80,6 +82,7 @@ export default function NearbyEvents() {
       setMode('all');
       setActiveCity('');
       setCity('');
+      setNearbyOptionsOpen(false);
     } catch (problem) {
       setError(problem instanceof Error ? problem.message : 'Could not load public events.');
     } finally {
@@ -103,6 +106,7 @@ export default function NearbyEvents() {
       setOffset(page.events.length);
       setMode('city');
       setActiveCity(value);
+      setNearbyOptionsOpen(false);
     } catch (problem) {
       setError(problem instanceof Error ? problem.message : 'Could not search this city.');
     } finally {
@@ -116,6 +120,7 @@ export default function NearbyEvents() {
       return;
     }
 
+    setNearbyStage('location');
     setLoading(true);
     setError('');
     try {
@@ -126,6 +131,7 @@ export default function NearbyEvents() {
           timeout: 12_000,
         });
       });
+      setNearbyStage('events');
       const response = await fetch('/api/discover/nearby', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
@@ -153,6 +159,7 @@ export default function NearbyEvents() {
         : problem instanceof Error ? problem.message : 'Could not find nearby events.');
     } finally {
       setLoading(false);
+      setNearbyStage(null);
     }
   }
 
@@ -207,17 +214,30 @@ export default function NearbyEvents() {
               Search city
             </button>
           </form>
-          <label className="nearby-events-radius">
-            Within
-            <select className="input" value={radiusKm} onChange={(event) => setRadiusKm(Number(event.target.value))}>
-              <option value={5}>5 km</option>
-              <option value={10}>10 km</option>
-              <option value={30}>30 km</option>
-            </select>
-          </label>
-          <button className="btn btn-primary" type="button" onClick={() => void findNearby()} disabled={loading}>
-            {loading ? 'Loading events…' : 'Use my location'}
+          <button
+            className="btn btn-ghost nearby-events-nearby-toggle"
+            type="button"
+            aria-expanded={nearbyOptionsOpen}
+            aria-controls="discover-nearby-options"
+            onClick={() => setNearbyOptionsOpen((open) => !open)}
+          >
+            {nearbyOptionsOpen ? 'Close nearby search' : 'Find nearby events'}
           </button>
+          {nearbyOptionsOpen ? (
+            <div className="nearby-events-options" id="discover-nearby-options">
+              <label className="nearby-events-radius">
+                Within
+                <select className="input" value={radiusKm} onChange={(event) => setRadiusKm(Number(event.target.value))}>
+                  <option value={5}>5 km</option>
+                  <option value={10}>10 km</option>
+                  <option value={30}>30 km</option>
+                </select>
+              </label>
+              <button className="btn btn-primary" type="button" onClick={() => void findNearby()} disabled={loading}>
+                {nearbyStage === 'location' ? 'Getting your location…' : nearbyStage === 'events' ? 'Finding events…' : 'Use my location'}
+              </button>
+            </div>
+          ) : null}
         </div>
       </div>
       <p className="nearby-events-privacy">Your location is used only when you choose Nearby and is not saved to your account.</p>
