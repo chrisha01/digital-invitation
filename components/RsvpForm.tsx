@@ -42,6 +42,7 @@ export default function RsvpForm({
   const [message, setMessage] = useState(guest?.message ?? '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [capacityPrompt, setCapacityPrompt] = useState(false);
 
   const closed =
     !!inv.settings.deadline && new Date(inv.settings.deadline).getTime() < Date.now();
@@ -55,8 +56,7 @@ export default function RsvpForm({
     );
   }
 
-  async function submit(e: React.FormEvent) {
-    e.preventDefault();
+  async function sendReply(joinWaitlist = false) {
     if (busy) return;
     if (!name.trim()) {
       setError('Please tell us your name.');
@@ -72,6 +72,7 @@ export default function RsvpForm({
     const preserveParty = Boolean(guestToken && guest?.status === 'yes' && attending === 'yes' && !partyChanged);
     setBusy(true);
     setError(null);
+    setCapacityPrompt(false);
     try {
       const res = await fetch(`/api/invitations/${inv.id}/rsvp`, {
         method: 'POST',
@@ -85,6 +86,7 @@ export default function RsvpForm({
           phone: phone.trim(),
           smsConsent: phone.trim() ? smsConsent : false,
           attending,
+          ...(joinWaitlist ? { joinWaitlist: true } : {}),
           ...(preserveParty ? {} : {
             plusOnes: inv.settings.allowPlusOnes ? plusOnes : 0,
             adults: inv.settings.headcount ? Math.max(1, adults) : 1,
@@ -99,7 +101,8 @@ export default function RsvpForm({
       });
       const data = await res.json();
       if (!res.ok) {
-        setError(data?.error ?? 'That did not save. Please try again.');
+        if (data?.waitlistAvailable) setCapacityPrompt(true);
+        else setError(data?.error ?? 'That did not save. Please try again.');
       } else {
         const saved: SavedReplyGuest = { ...data.guest, replyCompanions: data.replyCompanions };
         onSaved(saved, (data.guestToken as string | null) ?? null);
@@ -111,9 +114,15 @@ export default function RsvpForm({
     }
   }
 
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    await sendReply(false);
+  }
+
   return (
     <form className="rsvp-card" onSubmit={submit}>
       <h3>{guest && guest.status !== 'invited' ? 'Your reply' : 'Will you join us?'}</h3>
+      {inv.settings.requireApproval ? <p className="field-hint">The host reviews requests to attend. You can return to this link to check your status.</p> : null}
       {/* Replying is a name, an answer and a button. The guest's own details
           are kept for the fold below, so the question comes first. */}
       <label className="field">
@@ -321,7 +330,16 @@ export default function RsvpForm({
         </p>
       ) : null}
 
-      <button className="btn btn-primary btn-wide" disabled={busy}>Send reply</button>
+      {capacityPrompt ? (
+        <div className="rsvp-capacity-prompt" role="group" aria-label="Join the waitlist">
+          <p>This event is full. Would you like to join the waitlist?</p>
+          <button type="button" className="btn btn-ghost btn-wide" disabled={busy} onClick={() => void sendReply(true)}>
+            {busy ? 'Saving…' : 'Join the waitlist'}
+          </button>
+        </div>
+      ) : null}
+
+      <button className="btn btn-primary btn-wide" disabled={busy}>{busy ? 'Saving…' : inv.settings.requireApproval && attending === 'yes' ? 'Request to attend' : 'Send reply'}</button>
     </form>
   );
 }

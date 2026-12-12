@@ -10,31 +10,21 @@ export default async function AppCreatePage() {
   return (
     <main className="m-page m-page-create">
       <header className="m-head">
-        <h1 className="m-title">Start an invitation</h1>
-        <p className="m-sub">Choose a design or start blank. Either way, you’ll edit your draft first.</p>
+        <p className="m-eyebrow">Quick start</p>
+        <h1 className="m-title">Start with the essentials</h1>
+        <p className="m-sub">Save a draft in a few seconds. You can refine the card and event page whenever you’re ready.</p>
       </header>
 
       <div className="m-create-options">
-        <div className="m-panel">
-          <h2>Choose a design</h2>
-          <p>Browse designs available on your plan, then customize your card, envelope and stamp.</p>
-          <Link className="btn btn-ghost" href="/app/designs">
-            Browse designs
-          </Link>
-        </div>
-
-        <div className="m-panel">
-          <h2>Blank card</h2>
-          <p>Start with a simple card and replace the sample event details before sharing.</p>
-          <StartInvitation>
-            Start blank
+        <section className="m-panel m-quick-start-panel">
+          <h2>Your event basics</h2>
+          <StartInvitation quickSetup>
+            Create draft &amp; design card
           </StartInvitation>
-        </div>
+        </section>
       </div>
 
-      <p className="m-note">
-        Type, colours, portrait and envelope lining are set in the full card editor.
-      </p>
+      <p className="m-note">Want to choose a style first? <Link href="/app/designs">Browse designs</Link></p>
     </main>
   );
 }

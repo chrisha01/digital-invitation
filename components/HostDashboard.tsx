@@ -26,6 +26,7 @@ import {
   type SmsFacts,
 } from '@/lib/manage';
 import { guestHeads } from '@/lib/checkin';
+import { isAwaitingApproval, isConfirmedAttendee, isWaitlisted } from '@/lib/rsvp-status';
 import useManageTools from './useManageTools';
 import type {
   Guest,
@@ -60,6 +61,13 @@ const STATUS_LABEL: Record<RsvpStatus, string> = {
   no: 'Declined',
   maybe: 'Maybe',
 };
+
+function guestStatusLabel(guest: Guest): string {
+  if (guest.approvalStatus === 'pending') return 'Awaiting approval';
+  if (guest.approvalStatus === 'waitlisted') return 'Waitlisted';
+  if (guest.approvalStatus === 'declined') return 'Request declined';
+  return STATUS_LABEL[guest.status];
+}
 
 /** The two rows, their plus-ones and the seat plan a merge replaced, as the server kept them. */
 type MergeUndo = {
@@ -211,9 +219,11 @@ export default function HostDashboard({
   const startsEmpty = guests.length === 0;
   const firstList = parseGuestLines(firstNames);
 
-  const yes = guests.filter((g) => g.status === 'yes');
+  const yes = guests.filter(isConfirmedAttendee);
   const no = guests.filter((g) => g.status === 'no');
   const pending = guests.filter((g) => g.status === 'invited');
+  const approvalRequests = guests.filter((guest) => !guest.companionOf && isAwaitingApproval(guest));
+  const waitlisted = guests.filter((guest) => !guest.companionOf && isWaitlisted(guest));
   const headcount = yes.reduce((sum, g) => sum + guestHeads(g), 0);
   const answered = guests.filter((g) => g.status !== 'invited').length;
   const sharePath = `/i/${inv.id}`;
@@ -221,7 +231,7 @@ export default function HostDashboard({
   const guestFilter = guestQuery.trim().toLowerCase();
   const filtering = guestFilter.length > 0 || guestStatus !== 'all';
   const visibleGuests = guests.filter((g) => {
-    if (guestStatus !== 'all' && g.status !== guestStatus) return false;
+    if (guestStatus === 'yes' ? !isConfirmedAttendee(g) : guestStatus !== 'all' && g.status !== guestStatus) return false;
     if (!guestFilter) return true;
     return [g.name, g.email, g.household, g.tag, g.phone]
       .filter(Boolean)
@@ -272,7 +282,7 @@ export default function HostDashboard({
       const key = guest.household?.trim() || guest.tag?.trim() || 'Unassigned';
       const entry = map.get(key) ?? { invited: 0, attending: 0, checkedIn: 0, names: [] };
       entry.invited += 1;
-      if (guest.status === 'yes') entry.attending += 1;
+      if (isConfirmedAttendee(guest)) entry.attending += 1;
       if (guest.checkedInAt) entry.checkedIn += 1;
       entry.names.push(guest.name);
       map.set(key, entry);
@@ -498,7 +508,7 @@ export default function HostDashboard({
       g.phone ?? '',
       g.phone ? (g.smsConsent ? 'Yes' : 'No') : '',
       g.tag,
-      STATUS_LABEL[g.status],
+      guestStatusLabel(g),
       String(g.plusOnes),
       String(g.adults),
       String(g.children),
@@ -675,6 +685,14 @@ export default function HostDashboard({
                 <span className="stat-label">Awaiting</span>
               </div>
               <div className="stat">
+                <span className="stat-value">{approvalRequests.length}</span>
+                <span className="stat-label">Approval requests</span>
+              </div>
+              <div className="stat">
+                <span className="stat-value">{waitlisted.length}</span>
+                <span className="stat-label">Waitlisted</span>
+              </div>
+              <div className="stat">
                 <span className="stat-value">
                   {guests.length ? Math.round((answered / guests.length) * 100) : 0}%
                 </span>
@@ -693,6 +711,14 @@ export default function HostDashboard({
               <p className="muted small">
                 Capacity {inv.settings.capacity}. {headcount} seats taken.
                 {headcount >= inv.settings.capacity ? ' The event is full.' : ''}
+              </p>
+            ) : null}
+            {approvalRequests.length || waitlisted.length ? (
+              <p className="muted small">
+                {approvalRequests.length ? `${approvalRequests.length} request${approvalRequests.length === 1 ? '' : 's'} awaiting approval` : null}
+                {approvalRequests.length && waitlisted.length ? ' · ' : null}
+                {waitlisted.length ? `${waitlisted.length} on the waitlist` : null}
+                {' · '}<Link href={`/app/i/${inv.id}/guests`}>Review guests</Link>
               </p>
             ) : null}
           </>
@@ -835,7 +861,7 @@ export default function HostDashboard({
                   .filter((guest) => guest.id !== mergeFrom.id)
                   .map((guest) => (
                     <option key={guest.id} value={guest.id}>
-                      {guest.name} — {STATUS_LABEL[guest.status]}
+                      {guest.name} — {guestStatusLabel(guest)}
                       {guest.email ? ` — ${guest.email}` : ''}
                     </option>
                   ))}
@@ -967,9 +993,22 @@ export default function HostDashboard({
                               </option>
                             ))}
                           </select>
+                          {guest.approvalStatus === 'pending' ? <small className="m-approval-state">Awaiting host approval</small> : null}
+                          {guest.approvalStatus === 'waitlisted' ? <small className="m-waitlist-state">Waitlisted</small> : null}
+                          {guest.approvalStatus === 'declined' ? <small className="m-approval-state">Request declined</small> : null}
+                          {!guest.companionOf && guest.approvalStatus === 'pending' ? (
+                            <span className="guest-approval-actions">
+                              <button type="button" className="btn btn-ghost btn-small" onClick={() => void patchGuest(guest.id, { approvalStatus: 'approved' })}>Approve</button>
+                              {inv.settings.waitlistEnabled === true ? <button type="button" className="btn btn-ghost btn-small" onClick={() => void patchGuest(guest.id, { approvalStatus: 'waitlisted' })}>Waitlist</button> : null}
+                              <button type="button" className="btn btn-ghost btn-small" onClick={() => void patchGuest(guest.id, { approvalStatus: 'declined' })}>Decline</button>
+                            </span>
+                          ) : null}
+                          {!guest.companionOf && guest.approvalStatus === 'waitlisted' ? (
+                            <button type="button" className="btn btn-ghost btn-small" onClick={() => void patchGuest(guest.id, { approvalStatus: 'approved' })}>Approve place</button>
+                          ) : null}
                         </td>
                         <td data-label="Party">
-                          {guest.status === 'yes'
+                          {isConfirmedAttendee(guest)
                             ? `${Math.max(1, guest.adults + guest.children, 1 + guest.plusOnes)}`
                             : '—'}
                         </td>

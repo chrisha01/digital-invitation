@@ -4,6 +4,7 @@ import { notFound } from 'next/navigation';
 import DesignFonts from '@/components/DesignFonts';
 import Loading from '@/components/Loading';
 import { invitationForRequest } from '@/lib/invitation-cache';
+import { isExpiredInvitationDraft } from '@/lib/store';
 import { shareDescription, shareTitle, siteUrl } from '@/lib/share';
 import { GuestCard } from './guest-card';
 
@@ -27,6 +28,25 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const { id } = await params;
   const invitation = await invitationForRequest(id);
   if (!invitation) return { title: 'Invitation not found' };
+  if (await isExpiredInvitationDraft(id)) return { title: 'Invitation expired | Gatherly', robots: { index: false, follow: false } };
+
+  // Link unfurlers do not carry an invited guest's bearer proof. Never put a
+  // private event title, date, location or artwork into their cached previews.
+  if (invitation.settings.visibility === 'private') {
+    return {
+      title: 'Private invitation | Gatherly',
+      description: 'This invitation is shared with invited guests.',
+      robots: { index: false, follow: false, googleBot: { index: false, follow: false } },
+      referrer: 'no-referrer',
+      openGraph: {
+        type: 'website',
+        siteName: 'Gatherly',
+        title: 'Private invitation',
+        description: 'This invitation is shared with invited guests.',
+      },
+      twitter: { card: 'summary', title: 'Private invitation', description: 'Shared with invited guests.' },
+    };
+  }
 
   const title = shareTitle(invitation);
   const description = shareDescription(invitation);
@@ -56,20 +76,21 @@ export default async function InvitationPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ g?: string; t?: string }>;
+  searchParams: Promise<{ g?: string; t?: string; view?: string }>;
 }) {
   const { id } = await params;
-  const { g, t } = await searchParams;
+  const { g, t, view } = await searchParams;
   // The card has to exist before anything streams, or a missing link would be
   // answered with a 200 shell instead of a real 404.
   const invitation = await invitationForRequest(id);
-  if (!invitation) notFound();
+  if (!invitation || await isExpiredInvitationDraft(id)) notFound();
+
 
   return (
     <>
       <DesignFonts />
       <Suspense fallback={<Loading />}>
-        <GuestCard invitation={invitation} id={id} g={g} t={t} />
+        <GuestCard invitation={invitation} id={id} g={g} t={t} startAtDetails={view === 'details'} />
       </Suspense>
     </>
   );

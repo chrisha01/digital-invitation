@@ -1,4 +1,5 @@
 import type { Guest, TextAudience } from './types';
+import { isConfirmedAttendee } from './rsvp-status';
 
 export type SmsProvider = 'twilio' | 'webhook' | null;
 
@@ -33,7 +34,7 @@ export function smsSetup(): SmsSetup {
 export function textRecipients(guests: Guest[], audience: TextAudience): Guest[] {
   return guests.filter((guest) => {
     if (!guest.phone || !guest.smsConsent) return false;
-    if (audience === 'attending') return guest.status === 'yes';
+    if (audience === 'attending') return isConfirmedAttendee(guest);
     if (audience === 'pending') return guest.status === 'invited';
     return true;
   });

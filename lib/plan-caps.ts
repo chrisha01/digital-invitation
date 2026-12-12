@@ -21,28 +21,10 @@ export const PLAN_CAPS: Record<PlanKey, number> = {
  *
  * Note and Letter cap the guest list; Suite has no ceiling. Every route that
  * adds a guest reads guestsOnPlan, so the browser and the server agree on a
- * plan's limit. Designs are gated separately: paid plans open all of them.
+ * plan's limit. Every plan includes the full invitation design catalog.
  */
-export const NOTE_GUEST_LIMIT = 5;
+export const NOTE_GUEST_LIMIT = 20;
 export const LETTER_GUEST_LIMIT = 80;
-export const NOTE_DESIGN_LIMIT = 5;
-
-/**
- * How many of the catalogue's designs a plan opens, counted by catalogue order.
- *
- * Every place that decides whether a design is available reads this, so the
- * editor's lock, the design gallery and the create route cannot disagree about
- * where the line is: the grid never offers a design the server refuses, and the
- * server never refuses one the grid offers. Paid plans open all of them.
- */
-export function designsOnPlan(value: string | null | undefined): number {
-  return planKey(value) === 'note' ? NOTE_DESIGN_LIMIT : Number.POSITIVE_INFINITY;
-}
-
-/** Whether the design at this catalogue position is open to the plan. */
-export function designAllowed(value: string | null | undefined, index: number): boolean {
-  return index >= 0 && index < designsOnPlan(value);
-}
 
 /** Guests one invitation may hold on this plan. */
 export function guestsOnPlan(value: string | null | undefined): number {
@@ -99,11 +81,11 @@ export function textsOnPlan(value: string | null | undefined): number {
 
 /**
  * Price-list lines only a paid plan opens, as patterns rather than whole
- * strings: the copy adds punctuation and a count around them ("All 41 designs,
- * every font"). Only gated features belong here — a badge on something every
+ * strings: the copy adds punctuation and a count around them ("Text updates
+ * to guests — 100 texts a month"). Only gated features belong here — a badge on something every
  * plan gets would advertise a limit the build does not enforce.
  */
-const PREMIUM_FEATURES: RegExp[] = [/all\s+(?:\d+\s+)?designs/];
+const PREMIUM_FEATURES: RegExp[] = [/seating plan/, /text updates/, /moments/];
 
 /** Whether this feature label names a premium-only one. */
 export function isPremiumFeature(label: string): boolean {

@@ -64,6 +64,7 @@ export default function GuestView({
   readOnly = false,
   embeddedSample = false,
   preserveSampleScroll = false,
+  startAtDetails = false,
   cameraUrl,
 }: {
   inv: GuestFacingInvitation;
@@ -77,8 +78,12 @@ export default function GuestView({
   embeddedSample?: boolean;
   /** A sticky sample should not move the page when its internal focus changes. */
   preserveSampleScroll?: boolean;
+  /** Explore links can land directly on the event details page. */
+  startAtDetails?: boolean;
 }) {
-  const [stage, setStage] = useState<Stage>(inv.envelope.enabled ? 'closed' : 'card');
+  const [stage, setStage] = useState<Stage>(
+    startAtDetails ? 'page' : inv.envelope.enabled ? 'closed' : 'card',
+  );
   const [guest, setGuest] = useState<Guest | null>(viewer.guest);
   // A reply on an open link is given a token back, so a correction later in the
   // same visit is still recognised as this guest rather than a new row.
@@ -385,6 +390,33 @@ export default function GuestView({
               </section>
             ))}
 
+            {!embeddedSample && (inv.updates.length || inv.rsvpMomentum) ? (
+              <section className="guest-block guest-event-feed" aria-label="Event updates and RSVP activity">
+                <h2 style={{ fontFamily: inv.page.fontHeading }}>The gathering is coming together</h2>
+                {inv.updates.map((update) => (
+                  <article className="guest-event-update" key={update.id}>
+                    <p>{update.message}</p>
+                    <time dateTime={update.createdAt}>{new Date(update.createdAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</time>
+                  </article>
+                ))}
+                {inv.rsvpMomentum ? (
+                  <p className="guest-rsvp-activity">
+                    {inv.headcount} {inv.headcount === 1 ? 'guest is' : 'guests are'} looking forward to it
+                  </p>
+                ) : null}
+              </section>
+            ) : null}
+
+            {!embeddedSample && guest?.status === 'yes' && guest.approvalStatus && guest.approvalStatus !== 'approved' ? (
+              <p className="guest-approval-note" role="status">
+                {guest.approvalStatus === 'pending'
+                  ? 'Your request to attend is waiting for the host’s approval. Return to this invitation link to check your status.'
+                  : guest.approvalStatus === 'waitlisted'
+                    ? 'You’re on the waitlist. Return to this invitation link to check for updates.'
+                    : 'The host could not approve this request. You can contact them if you have questions.'}
+              </p>
+            ) : null}
+
             {sampleReply ?? (inv.settings.collectRsvp ? (
               readOnly ? (
                 <p className="guest-link-note">Replies are disabled in this preview.</p>
@@ -394,8 +426,14 @@ export default function GuestView({
                   <div role="status">
                     <h3>Thank you{guest?.name ? `, ${guest.name.split(' ')[0]}` : ''}.</h3>
                     <p>
-                      {guest?.status === 'yes'
-                        ? 'Your reply is in — we cannot wait to see you.'
+                      {guest?.status === 'yes' && guest.approvalStatus === 'pending'
+                        ? 'Your request is with the host. Return to this invitation link to check your status.'
+                        : guest?.status === 'yes' && guest.approvalStatus === 'waitlisted'
+                          ? 'You’re on the waitlist. Return to this invitation link to check for updates.'
+                          : guest?.status === 'yes' && guest.approvalStatus === 'declined'
+                            ? 'The host could not approve this request. You can contact them if you have questions.'
+                            : guest?.status === 'yes'
+                              ? 'Your reply is in — we cannot wait to see you.'
                         : guest?.status === 'no'
                           ? 'Your reply is in. You will be missed.'
                           : 'Your reply is in. Let us know if anything changes.'}

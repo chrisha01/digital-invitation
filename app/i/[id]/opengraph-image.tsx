@@ -1,6 +1,6 @@
 import { ImageResponse } from 'next/og';
 import { formatWhen } from '@/lib/dates';
-import { getInvitation } from '@/lib/store';
+import { getInvitation, isExpiredInvitationDraft } from '@/lib/store';
 import { clip, sharePalette, shareTitle } from '@/lib/share';
 
 /**
@@ -15,12 +15,13 @@ import { clip, sharePalette, shareTitle } from '@/lib/share';
 export const alt = 'Invitation';
 export const size = { width: 1200, height: 630 };
 export const contentType = 'image/png';
+export const dynamic = 'force-dynamic';
 
 export default async function Image({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const invitation = await getInvitation(id);
 
-  if (!invitation) {
+  if (!invitation || await isExpiredInvitationDraft(id)) {
     return new ImageResponse(
       (
         <div
@@ -39,6 +40,27 @@ export default async function Image({ params }: { params: Promise<{ id: string }
         </div>
       ),
       { ...size },
+    );
+  }
+
+  if (invitation.settings.visibility === 'private') {
+    return new ImageResponse(
+      (
+        <div style={{
+          width: '100%',
+          height: '100%',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          background: '#f7f2e7',
+          color: '#2b2a26',
+          fontSize: 42,
+          letterSpacing: 5,
+        }}>
+          PRIVATE INVITATION · GATHERLY
+        </div>
+      ),
+      { ...size, headers: { 'cache-control': 'private, no-store' } },
     );
   }
 

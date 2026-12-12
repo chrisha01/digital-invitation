@@ -25,6 +25,7 @@ import {
   usableSeats,
 } from '@/lib/seating';
 import type { SeatMode } from '@/lib/seating';
+import { isAwaitingApproval, isConfirmedAttendee, isWaitlisted } from '@/lib/rsvp-status';
 import type {
   Invitation,
   SeatShape,
@@ -125,7 +126,7 @@ export default function SeatingPlanEditor({ inv }: { inv: Invitation }) {
   // Memoised so a plan without venue items keeps one array across renders:
   // a fresh `[]` each time would retrigger the save effect forever.
   const items = useMemo(() => plan.items ?? [], [plan.items]);
-  const attending = useMemo(() => inv.guests.filter((guest) => guest.status === 'yes'), [inv.guests]);
+  const attending = useMemo(() => inv.guests.filter(isConfirmedAttendee), [inv.guests]);
   const seated = useMemo(() => seatedGuestIds(plan), [plan]);
   const unseated = attending.filter((guest) => !seated.has(guest.id));
   const totalSeats = plan.tables.reduce((sum, table) => sum + table.seats, 0);
@@ -135,6 +136,8 @@ export default function SeatingPlanEditor({ inv }: { inv: Invitation }) {
   const drift = useMemo(() => seatingDrift(plan, inv.guests), [plan, inv.guests]);
   const replied = inv.guests.filter((guest) => guest.status !== 'invited').length;
   const awaiting = inv.guests.length - replied;
+  const approvalRequests = inv.guests.filter((guest) => !guest.companionOf && isAwaitingApproval(guest)).length;
+  const waitlisted = inv.guests.filter((guest) => !guest.companionOf && isWaitlisted(guest)).length;
 
   // One next step at a time: guests, tables, replies, chairs, drift, final.
   const guidance = useMemo(() => {
@@ -173,6 +176,12 @@ export default function SeatingPlanEditor({ inv }: { inv: Invitation }) {
         text: 'Everyone is seated, but some parties changed size after you placed them. Reseat them, then mark the plan final.',
       };
     }
+    if (approvalRequests || waitlisted) {
+      return {
+        tone: 'wait',
+        text: `${approvalRequests ? `${approvalRequests} request${approvalRequests === 1 ? '' : 's'} await approval` : ''}${approvalRequests && waitlisted ? ' · ' : ''}${waitlisted ? `${waitlisted} guest${waitlisted === 1 ? '' : 's'} waitlisted` : ''}. They do not count as seated until approved.`,
+      };
+    }
     if (!plan.finalized) {
       return {
         tone: 'ready',
@@ -183,7 +192,7 @@ export default function SeatingPlanEditor({ inv }: { inv: Invitation }) {
       tone: 'done',
       text: 'The plan is final. Each guest sees their table and chair on their invitation; while you keep arranging, seats stay hidden.',
     };
-  }, [plan.tables.length, plan.finalized, inv.guests, awaiting, unseated.length, drift.length]);
+  }, [plan.tables.length, plan.finalized, inv.guests, awaiting, unseated.length, drift.length, approvalRequests, waitlisted]);
 
   const put = useCallback(
     async (body: string, keepalive = false) => {

@@ -1,33 +1,47 @@
 import { NextResponse } from 'next/server';
 import { canManage } from '@/lib/access';
 import { currentUserFromRequest } from '@/lib/auth';
+import { hasDraftAccess } from '@/lib/draft-access';
 import { newId } from '@/lib/defaults';
 import { guestFromCopy } from '@/lib/guest-restore';
 import { guestsOnPlan, PLAN_LABELS } from '@/lib/plan-caps';
-import { clearParty, fitsCapacity, partySize } from '@/lib/rsvp-rules';
+import { clearParty, fitsCapacity, partySize, requestedPartySize } from '@/lib/rsvp-rules';
+import { dropUnknownChairs } from '@/lib/seating';
+import { isConfirmedAttendee } from '@/lib/rsvp-status';
 import { getInvitation, mutateInvitation, ownerPlan } from '@/lib/store';
-import type { Guest, Invitation, RsvpStatus } from '@/lib/types';
+import type { Guest, Invitation, RsvpApprovalStatus, RsvpStatus } from '@/lib/types';
 
 export const dynamic = 'force-dynamic';
 
 const STATUSES: RsvpStatus[] = ['invited', 'yes', 'no', 'maybe'];
+const APPROVAL_STATUSES: RsvpApprovalStatus[] = ['pending', 'approved', 'waitlisted', 'declined'];
 
-/** The guest list belongs to the invitation's owner, never to a guest link. */
-async function owns(id: string, request: Request): Promise<boolean> {
+/** Only an invitation owner/co-host or its anonymous-draft browser can manage guests. */
+async function canManageGuests(invitation: Invitation, id: string, request: Request): Promise<boolean> {
   const user = await currentUserFromRequest(request);
-  if (!user) return false;
+  if (user && canManage(invitation, user)) return true;
+  // A draft bearer must never grant access to an invitation that has been
+  // claimed by an account, even if an old draft cookie remains in the browser.
+  return !invitation.ownerId && await hasDraftAccess(request, id);
+}
+
+async function owns(id: string, request: Request): Promise<boolean> {
   const invitation = await getInvitation(id);
-  return Boolean(invitation && canManage(invitation, user));
+  return Boolean(invitation && await canManageGuests(invitation, id, request));
 }
 
 async function respond(id: string, mutate: (invitation: Invitation) => Guest | void) {
   let removed: Guest | void = undefined;
   try {
-    const updated = await mutateInvitation(id, (invitation) => { removed = mutate(invitation); });
+    const updated = await mutateInvitation(id, (invitation) => {
+      removed = mutate(invitation);
+      if (invitation.seating) invitation.seating = dropUnknownChairs(invitation.seating, invitation.guests);
+    });
     if (!updated) return NextResponse.json({ error: 'Not found' }, { status: 404 });
     return NextResponse.json({ guests: updated.guests, removed });
   } catch (error) {
     if (error instanceof GuestCapacityError) return capacityError();
+    if (error instanceof GuestWaitlistError) return NextResponse.json({ error: 'The waitlist is turned off for this event.' }, { status: 409 });
     if (error instanceof GuestMissingError) return NextResponse.json({ error: 'Guest not found' }, { status: 404 });
     throw error;
   }
@@ -55,6 +69,7 @@ function blankGuest(name: string, email = '', household = '', tag = ''): Guest {
 class GuestCapError extends Error {}
 class GuestExistsError extends Error {}
 class GuestCapacityError extends Error {}
+class GuestWaitlistError extends Error {}
 class GuestMissingError extends Error {}
 
 function capacityError() {
@@ -63,9 +78,8 @@ function capacityError() {
 
 export async function POST(request: Request, ctx: { params: Promise<{ id: string }> }) {
   const { id } = await ctx.params;
-  const user = await currentUserFromRequest(request);
   const invitation = await getInvitation(id);
-  if (!user || !invitation || !canManage(invitation, user)) {
+  if (!invitation || !(await canManageGuests(invitation, id, request))) {
     return NextResponse.json({ error: 'Not found' }, { status: 404 });
   }
 
@@ -172,13 +186,40 @@ export async function PATCH(request: Request, ctx: { params: Promise<{ id: strin
     const guest = invitation.guests.find((candidate) => candidate.id === body.guestId);
     if (!guest) throw new GuestMissingError();
     if (patch.status && STATUSES.includes(patch.status)) {
-      if (patch.status === 'yes' && guest.status !== 'yes' &&
-          !fitsCapacity(invitation, null, partySize({ ...guest, status: 'yes' }))) {
+      if (patch.status === 'yes' && !isConfirmedAttendee(guest) &&
+          !fitsCapacity(invitation, null, requestedPartySize(invitation.guests, { ...guest, status: 'yes' }))) {
         throw new GuestCapacityError();
       }
       guest.status = patch.status;
       guest.respondedAt = new Date().toISOString();
-      if (patch.status !== 'yes') clearParty(guest);
+      if (patch.status === 'yes') {
+        delete guest.approvalStatus;
+        for (const companion of invitation.guests.filter((row) => row.companionOf === guest.id)) {
+          delete companion.approvalStatus;
+          companion.status = 'yes';
+        }
+      } else {
+        delete guest.approvalStatus;
+        clearParty(guest);
+        invitation.guests = invitation.guests.filter((row) => row.companionOf !== guest.id);
+      }
+    }
+    if (patch.approvalStatus && APPROVAL_STATUSES.includes(patch.approvalStatus)) {
+      if (guest.status !== 'yes') {
+        throw new GuestMissingError();
+      }
+      if (patch.approvalStatus === 'waitlisted' && invitation.settings.waitlistEnabled !== true) {
+        throw new GuestWaitlistError();
+      }
+      if (patch.approvalStatus === 'approved' &&
+          !fitsCapacity(invitation, guest.id, requestedPartySize(invitation.guests, guest))) {
+        throw new GuestCapacityError();
+      }
+      guest.approvalStatus = patch.approvalStatus;
+      for (const companion of invitation.guests.filter((row) => row.companionOf === guest.id)) {
+        companion.status = 'yes';
+        companion.approvalStatus = patch.approvalStatus;
+      }
     }
     if (name !== undefined) guest.name = name;
     if (typeof patch.email === 'string') guest.email = patch.email.slice(0, 200);

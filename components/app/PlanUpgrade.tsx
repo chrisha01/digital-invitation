@@ -6,7 +6,6 @@ import { createPortal } from 'react-dom';
 import { authPageHref, checkoutDestination } from '@/lib/auth-destination';
 import { PLANS } from '@/lib/plans';
 import {
-  NOTE_DESIGN_LIMIT,
   PLAN_CAPS,
   PLAN_LABELS,
   PLAN_PRICES,
@@ -16,7 +15,7 @@ import {
   type PlanKey,
 } from '@/lib/plan-caps';
 
-type OfferReason = 'designs' | 'guests' | 'invitations' | 'seating' | 'texting' | 'moments';
+type OfferReason = 'guests' | 'invitations' | 'seating' | 'texting' | 'moments';
 
 /** Suite has no guest ceiling, so it is described as such rather than with a number. */
 function guestsLine(plan: PlanKey): string {
@@ -42,7 +41,7 @@ export default function PlanUpgrade({
   plan?: PlanKey;
   /** What the trigger says; the reason supplies the usual words. */
   label?: ReactNode;
-  /** Optional rich trigger content, such as a locked design card. */
+  /** Optional rich content inside the upgrade trigger. */
   children?: ReactNode;
   /** Anonymous visitors are sent through sign-in before checkout. */
   signedIn?: boolean;
@@ -167,18 +166,16 @@ export default function PlanUpgrade({
 
         {reason ? (
           <p className="m-upgrade-reason">
-            {reason === 'designs'
-              ? `The Note plan lets you choose from ${NOTE_DESIGN_LIMIT} designs. A larger plan opens all of them.`
-              : reason === 'guests'
-                ? `The ${PLAN_LABELS[plan]} plan holds up to ${room} guests on each invitation. ` +
+            {reason === 'guests'
+              ? `The ${PLAN_LABELS[plan]} plan holds up to ${room} guests on each invitation. ` +
                   (unlimited ? `${PLAN_LABELS[unlimited]} has no guest limit.` : 'A larger plan holds more.')
-                : reason === 'seating'
-                  ? `The ${PLAN_LABELS[plan]} plan lists guests; seating plans start on Letter. A larger plan seats every party.`
-                  : reason === 'texting'
-                    ? `The ${PLAN_LABELS[plan]} plan sends by email only. Text messages start on Letter, with ${PLAN_TEXT_ALLOWANCE.letter} a month; Suite includes ${PLAN_TEXT_ALLOWANCE.suite}.`
-                    : reason === 'moments'
-                      ? 'Gatherly Moments gives guests a shared event camera and private album. It’s included with Suite.'
-                      : 'A larger plan holds more invitations at a time.'}
+              : reason === 'seating'
+                ? `The ${PLAN_LABELS[plan]} plan lists guests; seating plans start on Letter. A larger plan seats every party.`
+                : reason === 'texting'
+                  ? `The ${PLAN_LABELS[plan]} plan sends by email only. Text messages start on Letter, with ${PLAN_TEXT_ALLOWANCE.letter} a month; Suite includes ${PLAN_TEXT_ALLOWANCE.suite}.`
+                  : reason === 'moments'
+                    ? 'Gatherly Moments gives guests a shared event camera and private album. It’s included with Suite.'
+                    : 'A larger plan holds more invitations at a time.'}
           </p>
         ) : null}
 
@@ -194,7 +191,7 @@ export default function PlanUpgrade({
                 <span className="m-plan-copy">
                   <span className="m-plan-name">{PLAN_LABELS[plan]} plan</span>
                   <span className="m-meta">
-                    {PLAN_CAPS[plan]} invitations at a time · {guestsLine(plan)} · every design · paid once
+                    {PLAN_CAPS[plan]} invitations at a time · {guestsLine(plan)} · paid once
                   </span>
                 </span>
                 {showPlanDetails && details ? (
@@ -252,13 +249,11 @@ export default function PlanUpgrade({
         aria-label={typeof label === 'string' ? label : undefined}
       >
         {children ?? label ??
-          (reason === 'designs'
-            ? 'See all designs'
-            : reason === 'guests'
-              ? 'Invite more guests'
-              : reason === 'seating'
-                ? 'Seating plan'
-                : 'See plans')}
+          (reason === 'guests'
+            ? 'Invite more guests'
+            : reason === 'seating'
+              ? 'Seating plan'
+              : 'See plans')}
       </button>
 
       {show ? createPortal(dialog, document.body) : null}

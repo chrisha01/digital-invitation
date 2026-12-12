@@ -1,4 +1,8 @@
-import { getInvitationImage } from '@/lib/store';
+import { canManage } from '@/lib/access';
+import { currentUserFromRequest } from '@/lib/auth';
+import { verifiedInvitationGuest } from '@/lib/private-guest-access';
+import { getInvitation, getInvitationImage, isExpiredInvitationDraft } from '@/lib/store';
+import { hasDraftAccess } from '@/lib/draft-access';
 
 export const dynamic = 'force-dynamic';
 
@@ -20,12 +24,27 @@ type Slot = (typeof SLOTS)[number];
  */
 
 export async function GET(
-  _request: Request,
+  request: Request,
   ctx: { params: Promise<{ id: string; slot: string }> },
 ) {
   const { id, slot } = await ctx.params;
   if (!SLOTS.includes(slot as Slot)) {
     return new Response('Not found', { status: 404 });
+  }
+
+  const invitation = await getInvitation(id);
+  if (!invitation || await isExpiredInvitationDraft(id)) return new Response('Not found', { status: 404 });
+  const privateEvent = invitation.settings.visibility === 'private';
+  if (privateEvent) {
+    const url = new URL(request.url);
+    const guest = await verifiedInvitationGuest(
+      invitation,
+      url.searchParams.get('g'),
+      url.searchParams.get('t'),
+    );
+    const user = guest ? null : await currentUserFromRequest(request);
+    const draftOwner = !guest && !canManage(invitation, user) && await hasDraftAccess(request, id);
+    if (!guest && !canManage(invitation, user) && !draftOwner) return new Response('Not found', { status: 404 });
   }
 
   const value = await getInvitationImage(id, slot as Slot);
@@ -42,7 +61,7 @@ export async function GET(
       'content-type': contentType,
       'content-length': String(bytes.byteLength),
       // The URL carries the invitation's updatedAt, so this version never changes.
-      'cache-control': 'public, max-age=31536000, immutable',
+      'cache-control': privateEvent ? 'private, no-store' : 'public, max-age=31536000, immutable',
       'x-content-type-options': 'nosniff',
     },
   });

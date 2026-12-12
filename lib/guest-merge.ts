@@ -54,6 +54,7 @@ export function mergeGuests(guests: Guest[], fromId: string, intoId: string): Gu
     household: into.household || from.household,
     tag: into.tag || from.tag,
     status: reply.status,
+    approvalStatus: reply.approvalStatus,
     plusOnes: reply.plusOnes,
     adults: reply.adults,
     children: reply.children,

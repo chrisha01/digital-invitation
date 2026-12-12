@@ -145,6 +145,10 @@ export function buildInvitation(designSlug?: string): Invitation {
     },
     settings: {
       collectRsvp: true,
+      // New invitations are private until the host deliberately opens access.
+      visibility: 'private',
+      requireApproval: false,
+      waitlistEnabled: true,
       showGuestList: true,
       allowPlusOnes: true,
       maxPlusOnes: 2,

@@ -63,7 +63,11 @@ describe('invitation metadata', () => {
   it('opts out of indexing without removing invitation share copy', async () => {
     const { buildInvitation } = await import('../lib/defaults');
     vi.doMock('../lib/invitation-cache', () => ({
-      invitationForRequest: async () => buildInvitation('gilded-arch'),
+      invitationForRequest: async () => {
+        const invitation = buildInvitation('gilded-arch');
+        invitation.settings.visibility = 'link-only';
+        return invitation;
+      },
     }));
     try {
       const { generateMetadata } = await import('../app/i/[id]/page');

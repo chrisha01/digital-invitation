@@ -1,0 +1,67 @@
+.loading {
+  display: grid;
+  gap: 18px;
+  min-width: 0;
+}
+
+.heading,
+.line {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  isolation: isolate;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--line) 62%, var(--surface));
+}
+
+.heading::after,
+.line::after {
+  position: absolute;
+  inset: 0;
+  content: '';
+  background: linear-gradient(100deg, transparent 18%, rgba(255, 255, 255, .58) 50%, transparent 82%);
+  transform: translateX(-110%);
+  animation: invitation-skeleton-shimmer 1.5s ease-in-out infinite;
+}
+
+.heading {
+  width: min(220px, 66%);
+  height: 21px;
+  margin-bottom: 8px;
+}
+
+.card {
+  border-color: color-mix(in srgb, var(--line) 76%, transparent);
+}
+
+.line {
+  height: 12px;
+}
+
+.title {
+  width: min(360px, 78%);
+  height: 17px;
+}
+
+.date {
+  width: min(190px, 46%);
+}
+
+.location {
+  width: min(240px, 58%);
+}
+
+.counts {
+  width: min(280px, 68%);
+  height: 10px;
+  margin-top: 3px;
+}
+
+@keyframes invitation-skeleton-shimmer {
+  to { transform: translateX(110%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .heading::after,
+  .line::after { animation: none; display: none; }
+}

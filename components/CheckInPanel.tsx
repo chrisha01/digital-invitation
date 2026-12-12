@@ -5,6 +5,7 @@ import jsQR from 'jsqr';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import styles from './CheckIn.module.css';
 import { checkInCounts, guestHeads } from '@/lib/checkin';
+import { isBlockedFromCheckIn, isConfirmedAttendee } from '@/lib/rsvp-status';
 import type { Guest, Invitation } from '@/lib/types';
 
 type DetectedBarcode = { rawValue: string };
@@ -23,6 +24,13 @@ const STATUS_LABEL: Record<Guest['status'], string> = {
   maybe: 'Maybe',
 };
 
+function guestStatusLabel(guest: Guest): string {
+  if (guest.approvalStatus === 'pending') return 'Awaiting approval';
+  if (guest.approvalStatus === 'waitlisted') return 'Waitlisted';
+  if (guest.approvalStatus === 'declined') return 'Request declined';
+  return STATUS_LABEL[guest.status];
+}
+
 export default function CheckInPanel({ inv }: { inv: Invitation }) {
   const [guests, setGuests] = useState<Guest[]>(inv.guests);
   const [query, setQuery] = useState('');
@@ -37,7 +45,7 @@ export default function CheckInPanel({ inv }: { inv: Invitation }) {
   const busyRef = useRef(false);
 
   const counts = useMemo(() => checkInCounts({ ...inv, guests }), [inv, guests]);
-  const walkIns = guests.filter((guest) => guest.checkedInAt && guest.status !== 'yes').length;
+  const walkIns = guests.filter((guest) => guest.checkedInAt && !isConfirmedAttendee(guest)).length;
 
   const visible = useMemo(() => {
     const needle = query.trim().toLowerCase();
@@ -192,7 +200,7 @@ export default function CheckInPanel({ inv }: { inv: Invitation }) {
     const rows = guests.map((guest) => [
       guest.name,
       guest.household ?? '',
-      STATUS_LABEL[guest.status],
+      guestStatusLabel(guest),
       guest.status === 'yes' ? String(guestHeads(guest)) : '0',
       guest.checkedInAt ? new Date(guest.checkedInAt).toLocaleString() : 'No',
       guest.checkedInBy ?? '',
@@ -343,8 +351,8 @@ export default function CheckInPanel({ inv }: { inv: Invitation }) {
                       ) : null}
                     </td>
                     <td data-label="Household">{guest.household || '—'}</td>
-                    <td data-label="Reply">{STATUS_LABEL[guest.status]}</td>
-                    <td data-label="Party">{guest.status === 'yes' ? guestHeads(guest) : '—'}</td>
+                    <td data-label="Reply">{guestStatusLabel(guest)}</td>
+                    <td data-label="Party">{isConfirmedAttendee(guest) ? guestHeads(guest) : '—'}</td>
                     <td data-label="Arrived">
                       {guest.checkedInAt ? (
                         <>
@@ -372,10 +380,11 @@ export default function CheckInPanel({ inv }: { inv: Invitation }) {
                       ) : (
                         <button
                           className="btn btn-primary btn-small"
+                          disabled={isBlockedFromCheckIn(guest)}
                           
                           onClick={() => submit({ guestId: guest.id })}
                         >
-                          Check in
+                          {isBlockedFromCheckIn(guest) ? 'Awaiting approval' : 'Check in'}
                         </button>
                       )}
                     </td>

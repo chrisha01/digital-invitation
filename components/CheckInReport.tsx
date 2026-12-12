@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import styles from './CheckIn.module.css';
 import { checkInCounts, guestHeads } from '@/lib/checkin';
+import { isConfirmedAttendee } from '@/lib/rsvp-status';
 import type { Guest, Invitation } from '@/lib/types';
 
 const houseOf = (guest: Guest) => guest.household?.trim() || guest.tag?.trim() || 'Unassigned';
@@ -10,7 +11,7 @@ const houseOf = (guest: Guest) => guest.household?.trim() || guest.tag?.trim() |
 export default function CheckInReport({ inv }: { inv: Invitation }) {
   const guests = inv.guests;
   const counts = checkInCounts(inv);
-  const confirmed = guests.filter((guest) => guest.status === 'yes');
+  const confirmed = guests.filter(isConfirmedAttendee);
   const noShows = confirmed.filter((guest) => !guest.checkedInAt);
   const walkIns = guests.filter((guest) => guest.checkedInAt && guest.status !== 'yes');
   const missingHeads = noShows.reduce((sum, guest) => sum + guestHeads(guest), 0);
@@ -28,9 +29,9 @@ export default function CheckInReport({ inv }: { inv: Invitation }) {
     const entry = households.get(key) ?? { rows: 0, confirmed: 0, here: 0, missing: 0, guests: [] };
     entry.rows += 1;
     entry.guests.push(guest.name);
-    if (guest.status === 'yes') entry.confirmed += guestHeads(guest);
+    if (isConfirmedAttendee(guest)) entry.confirmed += guestHeads(guest);
     if (guest.checkedInAt) entry.here += Math.max(1, guestHeads(guest));
-    if (guest.status === 'yes' && !guest.checkedInAt) entry.missing += guestHeads(guest);
+    if (isConfirmedAttendee(guest) && !guest.checkedInAt) entry.missing += guestHeads(guest);
     households.set(key, entry);
   }
 
@@ -48,11 +49,18 @@ export default function CheckInReport({ inv }: { inv: Invitation }) {
       'Dietary',
       'Accessibility',
     ];
+  const statusLabel = (guest: Guest) => guest.approvalStatus === 'pending'
+    ? 'Awaiting approval'
+    : guest.approvalStatus === 'waitlisted'
+      ? 'Waitlisted'
+      : guest.approvalStatus === 'declined'
+        ? 'Request declined'
+        : guest.status;
     const rows = guests.map((guest) => [
       guest.name,
       guest.household ?? '',
-      guest.status,
-      guest.status === 'yes' ? String(guestHeads(guest)) : '0',
+      statusLabel(guest),
+      isConfirmedAttendee(guest) ? String(guestHeads(guest)) : '0',
       guest.checkedInAt ? 'Yes' : 'No',
       guest.checkedInAt ? new Date(guest.checkedInAt).toLocaleString() : '',
       guest.dietary ?? '',

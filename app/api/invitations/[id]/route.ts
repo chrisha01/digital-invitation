@@ -3,9 +3,11 @@ import { canManage, isOwner } from '@/lib/access';
 import { currentUserFromRequest, readSession, SESSION_COOKIE } from '@/lib/auth';
 import { DESIGNS } from '@/lib/designs';
 import { discardImages, imageUrls } from '@/lib/images';
-import { designAllowed, designsOnPlan, PLAN_LABELS } from '@/lib/plan-caps';
-import { deleteInvitation, getInvitation, mutateInvitation, ownerPlan } from '@/lib/store';
+import { PLAN_LABELS } from '@/lib/plan-caps';
+import { deleteInvitation, getInvitation, mutateInvitation } from '@/lib/store';
 import type { Invitation } from '@/lib/types';
+import { clearDraftCookie, draftProofFromRequest, hasDraftAccess } from '@/lib/draft-access';
+import { isLegacyPublicImageUrl, objectKey } from '@/lib/storage';
 
 export const dynamic = 'force-dynamic';
 
@@ -19,6 +21,7 @@ const EDITABLE = [
   'backdrop',
   'event',
   'settings',
+  'discoverability',
   'page',
   'blocks',
 ] as const;
@@ -27,17 +30,17 @@ export async function GET(request: Request, ctx: { params: Promise<{ id: string 
   const user = await currentUserFromRequest(request);
   const { id } = await ctx.params;
   const invitation = await getInvitation(id);
-  if (!invitation || !canManage(invitation, user)) {
+  if (!invitation || (!canManage(invitation, user) && !(await hasDraftAccess(request, id)))) {
     return NextResponse.json({ error: 'Not found' }, { status: 404 });
   }
-  return NextResponse.json({ invitation });
+  return NextResponse.json({ invitation }, { headers: { 'cache-control': 'private, no-store' } });
 }
 
 export async function PUT(request: Request, ctx: { params: Promise<{ id: string }> }) {
   const user = await currentUserFromRequest(request);
   const { id } = await ctx.params;
   const existing = await getInvitation(id);
-  if (!existing || !canManage(existing, user)) {
+  if (!existing || (!canManage(existing, user) && !(await hasDraftAccess(request, id)))) {
     return NextResponse.json({ error: 'Not found' }, { status: 404 });
   }
 
@@ -48,27 +51,49 @@ export async function PUT(request: Request, ctx: { params: Promise<{ id: string 
   if (!body.card || !Array.isArray(body.card.layers) || !body.event || !body.settings || !body.page) {
     return NextResponse.json({ error: 'Invitation payload is missing sections' }, { status: 400 });
   }
+  if (body.settings.visibility !== undefined &&
+      !['link-only', 'private', 'public'].includes(body.settings.visibility)) {
+    return NextResponse.json({ error: 'Choose a valid invitation visibility.' }, { status: 400 });
+  }
 
-  // A save can choose a design, so it reads the same catalogue rule the create
-  // route and the editor do. The invitation's own design is always allowed to
-  // stay: a downgraded Note account keeps what it already had, it just cannot
-  // switch to another locked one. The owner's plan decides, so a co-host on a
-  // larger plan cannot hand somebody else's free invitation a paid design.
-  if (body.designSlug !== undefined && body.designSlug !== existing.designSlug) {
-    const plan = await ownerPlan(existing.ownerId);
-    const index = DESIGNS.findIndex((design) => design.slug === body.designSlug);
-    if (!designAllowed(plan, index)) {
-      return NextResponse.json(
-        {
-          error: `The ${PLAN_LABELS[plan]} plan opens ${designsOnPlan(plan)} designs. ` +
-            'Choose one of those, or ask for a larger plan.',
-          plan,
-          reason: 'designs',
-          cap: designsOnPlan(plan),
-        },
-        { status: 403 },
-      );
+  const nextVisibility = body.settings.visibility ?? existing.settings.visibility;
+  if (nextVisibility === 'private') {
+    const legacyKeys = imageUrls(existing)
+      .filter(isLegacyPublicImageUrl)
+      .map(objectKey)
+      .filter((key): key is string => key !== null);
+    const keepsPublicImage = imageUrls(body).some((url) =>
+      isLegacyPublicImageUrl(url) || legacyKeys.includes(objectKey(url) ?? ''),
+    );
+    if (keepsPublicImage) {
+      return NextResponse.json({
+        error: 'Replace or remove images from the old public storage link before saving this invitation as private. The old image URL may remain available outside Gatherly until its public storage or CDN cache is disabled or cleared.',
+      }, { status: 409 });
     }
+  }
+
+  let discoverability = body.discoverability;
+  if (discoverability !== undefined && discoverability !== null) {
+    if (typeof discoverability !== 'object' || typeof discoverability.area !== 'string') {
+      return NextResponse.json({ error: 'Enter a public area for nearby search.' }, { status: 400 });
+    }
+    const area = discoverability.area.trim().slice(0, 100);
+    const latitude = discoverability.latitude;
+    const longitude = discoverability.longitude;
+    const hasCoordinates = latitude !== undefined || longitude !== undefined;
+    if (hasCoordinates && (
+      typeof latitude !== 'number' || !Number.isFinite(latitude) || latitude < -90 || latitude > 90 ||
+      typeof longitude !== 'number' || !Number.isFinite(longitude) || longitude < -180 || longitude > 180
+    )) {
+      return NextResponse.json({ error: 'Set a valid venue location for nearby search.' }, { status: 400 });
+    }
+    discoverability = {
+      area,
+      ...(hasCoordinates ? {
+        latitude: Math.round(latitude! * 100) / 100,
+        longitude: Math.round(longitude! * 100) / 100,
+      } : {}),
+    };
   }
 
   const before = imageUrls(existing);
@@ -79,7 +104,9 @@ export async function PUT(request: Request, ctx: { params: Promise<{ id: string 
   const updated = await mutateInvitation(id, (current) => {
     const draft = current as unknown as Record<string, unknown>;
     for (const section of EDITABLE) {
-      const value = (body as Record<string, unknown>)[section];
+      const value = section === 'discoverability'
+        ? discoverability
+        : (body as Record<string, unknown>)[section];
       if (value !== undefined) draft[section] = value;
     }
     // Guests, replies, ownership, co-host access, send history and the seating
@@ -90,17 +117,15 @@ export async function PUT(request: Request, ctx: { params: Promise<{ id: string 
   // A replaced photo leaves an object behind; remove it once the save is stored.
   const after = imageUrls(updated);
   await discardImages(before.filter((url) => !after.includes(url)));
-  return NextResponse.json({ invitation: updated });
+  return NextResponse.json({ invitation: updated }, { headers: { 'cache-control': 'private, no-store' } });
 }
 
 export async function DELETE(request: NextRequest, ctx: { params: Promise<{ id: string }> }) {
   const user = await readSession(request.cookies.get(SESSION_COOKIE)?.value);
-  if (!user) {
-    return NextResponse.json({ error: 'Only the owner can delete this invitation.' }, { status: 403 });
-  }
   const { id } = await ctx.params;
   const existing = await getInvitation(id);
-  if (!existing || !isOwner(existing, user)) {
+  const isDraftOwner = Boolean(existing && !existing.ownerId && await hasDraftAccess(request, id));
+  if (!existing || (!isOwner(existing, user) && !isDraftOwner)) {
     return NextResponse.json({ error: 'Only the owner can delete this invitation.' }, { status: 403 });
   }
   try {
@@ -108,7 +133,11 @@ export async function DELETE(request: NextRequest, ctx: { params: Promise<{ id: 
     await deleteInvitation(id);
     // Deleting the row first means the reference check cannot see this invitation.
     await discardImages(removed);
-    return NextResponse.json({ ok: true });
+    const response = NextResponse.json({ ok: true });
+    if (isDraftOwner) {
+      clearDraftCookie(response, id, draftProofFromRequest(request)?.invitationId);
+    }
+    return response;
   } catch (error) {
     console.error('Error deleting invitation:', error instanceof Error ? error.stack : error);
     return NextResponse.json(
@@ -116,4 +145,4 @@ export async function DELETE(request: NextRequest, ctx: { params: Promise<{ id: 
       { status: 500 }
     );
   }
-}
+}

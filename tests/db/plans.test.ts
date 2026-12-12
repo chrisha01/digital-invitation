@@ -35,7 +35,6 @@ import { DESIGNS } from '@/lib/designs';
 import { guestToken } from '@/lib/guest-token';
 import {
   LETTER_GUEST_LIMIT,
-  NOTE_DESIGN_LIMIT,
   NOTE_GUEST_LIMIT,
   PLAN_CAPS,
   PLAN_TEXT_ALLOWANCE,
@@ -255,35 +254,17 @@ describe('the create route', () => {
   });
 });
 
-describe('the free-plan design limit', () => {
-  it('refuses a design past the fifth on the free plan', async () => {
+describe('design access on the free plan', () => {
+  it('allows a Note account to start a draft with any catalog design', async () => {
     const user = await makeUser('note');
     vi.mocked(currentUser).mockResolvedValue(user);
+    const design = DESIGNS[DESIGNS.length - 1];
 
-    const response = await POST(
-      createRequest({ design: DESIGNS[NOTE_DESIGN_LIMIT].slug }),
-    );
-
-    expect(response.status).toBe(403);
-    const body = (await response.json()) as { error: string; reason: string; cap: number };
-    expect(body.reason).toBe('designs');
-    expect(body.cap).toBe(NOTE_DESIGN_LIMIT);
-    expect(body.error).toMatch(/opens 5 designs/);
-    // Refused before the cap path, so nothing was written.
-    expect(await owned(user)).toBe(0);
-  });
-
-  it('starts the fifth design itself', async () => {
-    const user = await makeUser('note');
-    vi.mocked(currentUser).mockResolvedValue(user);
-
-    const response = await POST(
-      createRequest({ design: DESIGNS[NOTE_DESIGN_LIMIT - 1].slug }),
-    );
+    const response = await POST(createRequest({ design: design.slug }));
 
     expect(response.status).toBe(201);
     const body = (await response.json()) as { invitation: Invitation };
-    expect(body.invitation.designSlug).toBe(DESIGNS[NOTE_DESIGN_LIMIT - 1].slug);
+    expect(body.invitation.designSlug).toBe(design.slug);
   });
 
   it('opens every design on a paid plan', async () => {
@@ -297,25 +278,22 @@ describe('the free-plan design limit', () => {
     expect(body.invitation.designSlug).toBe(DESIGNS[DESIGNS.length - 1].slug);
   });
 
-  it('refuses a locked design written through a save, not just a create', async () => {
+  it('allows a Note account to switch an existing draft to any catalog design', async () => {
     const user = await makeUser('note');
     const invitation = await seedOwned(user, 0);
     vi.mocked(currentUser).mockResolvedValue(user);
+    const design = DESIGNS[DESIGNS.length - 1];
 
     const response = await saveInvitation(
       putRequest(`/api/invitations/${invitation.id}`, {
         ...invitation,
-        designSlug: DESIGNS[NOTE_DESIGN_LIMIT].slug,
+        designSlug: design.slug,
       }),
       { params: Promise.resolve({ id: invitation.id }) },
     );
 
-    expect(response.status).toBe(403);
-    const body = (await response.json()) as { reason: string; cap: number };
-    expect(body.reason).toBe('designs');
-    expect(body.cap).toBe(NOTE_DESIGN_LIMIT);
-    // The stored invitation still wears the design it was created with.
-    expect((await getInvitation(invitation.id))?.designSlug).toBe(invitation.designSlug);
+    expect(response.status).toBe(200);
+    expect((await getInvitation(invitation.id))?.designSlug).toBe(design.slug);
   });
 
   it('still saves the editor while the design stays the same', async () => {

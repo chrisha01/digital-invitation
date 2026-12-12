@@ -1,13 +1,16 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { cookies } from 'next/headers';
 import { notFound } from 'next/navigation';
 import BrandMark from '@/components/BrandMark';
 import DesignFonts from '@/components/DesignFonts';
 import Editor from '@/components/Editor';
-import StartInvitation from '@/components/app/StartInvitation';
+import CreateInvitationWorkspace from '@/components/app/CreateInvitationWorkspace';
 import { canManage } from '@/lib/access';
-import { requireUser } from '@/lib/auth';
+import { currentUser, requireUser } from '@/lib/auth';
 import { getInvitation, ownerPlan } from '@/lib/store';
+import { hasDraftAccess } from '@/lib/draft-access';
+import { DESIGNS } from '@/lib/designs';
 
 export const dynamic = 'force-dynamic';
 
@@ -29,17 +32,22 @@ export default async function CreatePage({
     : design
       ? `/create?design=${encodeURIComponent(design)}`
       : '/create';
-  const user = await requireUser(next);
+  // Starting a new invitation is intentionally available before sign-in. The
+  // create API issues a private draft credential so this browser can edit it;
+  // opening an existing invitation in the full editor still requires an account.
+  const user = id ? await requireUser(next) : await currentUser();
 
   if (id) {
     const existing = await getInvitation(id);
-    if (!existing || !canManage(existing, user)) notFound();
-    // The owner's plan, the same one the save route enforces: a co-host editing
-    // a shared invitation sees exactly the designs the server will accept.
+    const cookieHeader = (await cookies()).getAll().map(({ name, value }) => `${name}=${value}`).join('; ');
+    const draftAccess = await hasDraftAccess(new Request('http://localhost', { headers: { cookie: cookieHeader } }), id);
+    if (!existing || !user || (!canManage(existing, user) && !draftAccess)) notFound();
+    // Pass the owner's plan so co-hosts see the same guest and seating limits.
+    const plan = await ownerPlan(existing.ownerId);
     return (
       <>
         <DesignFonts />
-        <Editor key={id} initial={existing} plan={await ownerPlan(existing.ownerId)} explicitFullEditor />
+        <Editor key={id} initial={existing} plan={plan} explicitFullEditor />
       </>
     );
   }
@@ -54,16 +62,14 @@ export default async function CreatePage({
           <BrandMark />
         </Link>
         <h1 className="m-title">Start an invitation</h1>
-        <p className="m-sub">The card opens in the editor, where every word and colour is yours.</p>
+        <p className="m-sub">Choose a design, add the details, and see your invitation take shape.</p>
       </header>
 
-      <div className="m-panel">
-        <h2>{design ? 'Your chosen design' : 'A new card'}</h2>
-        <p>Nothing is sent until you share it, so start whenever you are ready.</p>
-        <StartInvitation design={design}>
-          Start the card
-        </StartInvitation>
-      </div>
+      <CreateInvitationWorkspace
+        design={design}
+        signedIn={Boolean(user)}
+        designs={DESIGNS.map(({ slug, name, category }) => ({ slug, name, category }))}
+      />
     </main>
   );
 }

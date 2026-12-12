@@ -1,7 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { appOrigin } from '@/lib/app-origin';
 import {
-  isOnlyUser,
   issueSession,
   SESSION_COOKIE,
   sessionCookieOptions,
@@ -17,7 +16,7 @@ import {
   sameGoogleState,
   verifyGoogleIdToken,
 } from '@/lib/google';
-import { claimOrphanInvitations } from '@/lib/store';
+import { applyDraftClaim } from '@/lib/draft-access';
 
 export const dynamic = 'force-dynamic';
 
@@ -62,9 +61,8 @@ export async function GET(request: NextRequest) {
     const user = await signInWithGoogle(profile);
     if (!user) return fail('taken');
 
-    if (await isOnlyUser(user.id)) await claimOrphanInvitations(user.id);
-
     const response = NextResponse.redirect(new URL(opened.next, origin.origin));
+    await applyDraftClaim(request, response, user);
     response.cookies.set(
       SESSION_COOKIE,
       await issueSession(user.id, user.sessionVersion),

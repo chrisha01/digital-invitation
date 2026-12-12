@@ -4,7 +4,7 @@ import './globals.css';
 
 const SITE_TITLE = 'Online Invitations with RSVP Tracking | Gatherly';
 const SITE_DESCRIPTION =
-  'Create and share online invitations for weddings, birthdays, and other events. Collect and track RSVPs in one place.';
+  'Create free online invitations for weddings, birthdays, and other events. Collect and track RSVPs in one place.';
 const SITE_IMAGE = {
   url: '/share-image',
   width: 1200,

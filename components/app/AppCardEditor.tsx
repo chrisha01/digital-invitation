@@ -5,7 +5,6 @@ import { useEffect, useId, useRef, useState, type PointerEvent as ReactPointerEv
 import EditorSaveFeedback from '@/components/EditorSaveFeedback';
 import InvitationCard from '@/components/InvitationCard';
 import { useInvitationEditor } from '@/components/useInvitationEditor';
-import PlanBadge from '@/components/PlanBadge';
 import { FONTS } from '@/lib/fonts';
 import { uploadImage } from '@/lib/upload-image';
 import {
@@ -15,8 +14,10 @@ import {
   defaultEnvelope,
   getDesign,
 } from '@/lib/designs';
-import { designAllowed, designsOnPlan, type PlanKey } from '@/lib/plan-caps';
+import type { PlanKey } from '@/lib/plan-caps';
 import type { Invitation, PortraitShape } from '@/lib/types';
+import ClaimDraftAction from './ClaimDraftAction';
+import EventVisibilityToggle from './EventVisibilityToggle';
 import styles from './AppCardEditor.module.css';
 
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -65,6 +66,7 @@ export default function AppCardEditor({
   const [drawerExpanded, setDrawerExpanded] = useState(false);
   const [uploading, setUploading] = useState<'photo' | 'portrait' | null>(null);
   const [uploadError, setUploadError] = useState('');
+  const [locationNotice, setLocationNotice] = useState('');
   const [section, setSection] = useState<Section | ''>('');
   const [adjustingLayerId, setAdjustingLayerId] = useState<string | null>(null);
   const [activeLayerId, setActiveLayerId] = useState<string | null>(null);
@@ -72,7 +74,7 @@ export default function AppCardEditor({
   const current = useRef(initial);
   const history = useRef<{ past: Invitation[]; future: Invitation[] }>({ past: [], future: [] });
   const [, setHistoryRevision] = useState(0);
-  const invitationHref = `/app/i/${inv.id}`;
+  const invitationHref = inv.ownerId ? `/app/i/${inv.id}` : `/i/${inv.id}`;
   const done = () => void afterSave(`${invitationHref}?guide=after-edit`);
   const fullEditorHref = `/create?id=${encodeURIComponent(inv.id)}`;
   const fieldId = useId();
@@ -86,6 +88,29 @@ export default function AppCardEditor({
   const panStart = useRef<{ x: number; y: number; originX: number; originY: number } | null>(null);
   const portraitInput = useRef<HTMLInputElement>(null);
   const photoInput = useRef<HTMLInputElement>(null);
+
+  function useVenueLocation() {
+    setLocationNotice('');
+    if (!navigator.geolocation) {
+      setLocationNotice('Location is not available in this browser.');
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      ({ coords }) => {
+        update((draft) => {
+          draft.discoverability = {
+            ...draft.discoverability,
+            area: draft.discoverability?.area ?? '',
+            latitude: Math.round(coords.latitude * 100) / 100,
+            longitude: Math.round(coords.longitude * 100) / 100,
+          };
+        });
+        setLocationNotice('Approximate venue location saved.');
+      },
+      () => setLocationNotice('Could not get your location. Allow access or try again at the venue.'),
+      { enableHighAccuracy: false, maximumAge: 60_000, timeout: 12_000 },
+    );
+  }
 
   function applySnapshot(snapshot: Invitation) {
     const next = structuredClone(snapshot);
@@ -352,9 +377,8 @@ export default function AppCardEditor({
       })() : canvasTool === 'look' ? <>
         <div className={styles.panelTitle}><strong>Design & colour</strong></div>
         <div className={styles.designChips} aria-label="Choose a design">
-          {DESIGNS.map((design, index) => {
-            const locked = !designAllowed(plan, index) && inv.designSlug !== design.slug;
-            return <button key={design.slug} type="button" disabled={locked} aria-pressed={inv.designSlug === design.slug} className={inv.designSlug === design.slug ? styles.designChipActive : ''} onClick={() => { if (!locked) applyDesign(design.slug); }}>{design.name}{locked ? ' ◆' : ''}</button>;
+          {DESIGNS.map((design) => {
+            return <button key={design.slug} type="button" aria-pressed={inv.designSlug === design.slug} className={inv.designSlug === design.slug ? styles.designChipActive : ''} onClick={() => applyDesign(design.slug)}>{design.name}</button>;
           })}
         </div>
         <div className={styles.textStyleRow}><label className={styles.inkPicker}>Paper <input aria-label="Card paper color" type="color" value={inv.card.background} onChange={(e) => update((draft) => { draft.card.background = e.target.value; })} /></label><label className={styles.inkPicker}>Ink <input aria-label="Card ink color" type="color" value={inv.card.ink} onChange={(e) => setInk(e.target.value)} /></label><label className={styles.inkPicker}>Accent <input aria-label="Card accent color" type="color" value={inv.card.accent} onChange={(e) => update((draft) => { draft.card.accent = e.target.value; draft.card.borderColor = e.target.value; })} /></label></div>
@@ -444,6 +468,9 @@ export default function AppCardEditor({
         <h1 className="m-title">Edit the card</h1>
         <p className={`m-sub ${styles.desktopSub}`}>Replace the sample words and event details before sharing. Changes save as you type.</p>
         <p className={`m-sub ${styles.mobileSub}`}>Changes save as you type. Preview the card any time.</p>
+        {!inv.ownerId ? (
+          <p className="m-draft-claim-note">This draft stays linked to this browser for up to a year. <ClaimDraftAction invitationId={inv.id} className="claim-draft-inline" /> to keep it in your account.</p>
+        ) : null}
       </header>
 
       <div className={styles.workspace}>
@@ -643,7 +670,7 @@ export default function AppCardEditor({
             <h2 tabIndex={-1} ref={(node) => { headings.current.design = node; }}>Design</h2>
             <p>
               {plan === 'note'
-                ? `The Note plan opens the first ${designsOnPlan(plan)} designs; the ◆ mark picks out the rest, which a larger plan opens.`
+                ? 'All invitation designs are available on every plan.'
                 : 'Restyle the card. Your words and event details are kept.'}
             </p>
             <label className={styles.designSearch}>
@@ -657,23 +684,16 @@ export default function AppCardEditor({
               />
             </label>
             <div className="design-grid">
-              {DESIGNS.map((design, index) => {
+              {DESIGNS.map((design) => {
                 if (designFilter.trim() && !design.name.toLowerCase().includes(designFilter.trim().toLowerCase())) return null;
-                // The design already on the card stays pickable, so a downgraded
-                // account is never locked out of its own invitation.
-                const locked = !designAllowed(plan, index) && inv.designSlug !== design.slug;
                 return (
                   <button
                     key={design.slug}
                     type="button"
-                    className={`design-chip ${inv.designSlug === design.slug ? 'is-active' : ''} ${locked ? 'is-locked' : ''}`}
-                    onClick={() => {
-                      if (!locked) applyDesign(design.slug);
-                    }}
-                    disabled={locked}
-                    aria-disabled={locked}
+                    className={`design-chip ${inv.designSlug === design.slug ? 'is-active' : ''}`}
+                    onClick={() => applyDesign(design.slug)}
                     aria-pressed={inv.designSlug === design.slug}
-                    title={locked ? `${design.name} — available on Letter` : design.blurb}
+                    title={design.blurb}
                   >
                     <span
                       className="design-swatch"
@@ -686,7 +706,6 @@ export default function AppCardEditor({
                       Aa
                     </span>
                     <span className="design-name">{design.name}</span>
-                    {locked ? <PlanBadge /> : null}
                   </button>
                 );
               })}
@@ -800,6 +819,26 @@ export default function AppCardEditor({
 
           <section className="m-panel">
             <h2 tabIndex={-1} ref={(node) => { headings.current.advanced = node; }}>Advanced options</h2>
+            <EventVisibilityToggle
+              value={inv.settings.visibility ?? 'link-only'}
+              idPrefix={`card-editor-visibility-${inv.id}`}
+              onChange={(visibility) => update((draft) => { draft.settings.visibility = visibility; })}
+            />
+            {inv.settings.visibility === 'private' ? (
+              <p className={styles.fieldHelp}>Add guests and share only their signed personal invitation links.</p>
+            ) : null}
+            {inv.settings.visibility === 'public' ? (
+              <div className="event-discovery-settings">
+                <p className={styles.fieldHelp}>Anyone can discover and open a public event. Search shows only its title, date, host and approximate area, but the invitation page shows the full Address field. Leave Address blank or use a venue you are comfortable sharing publicly.</p>
+                <label className="field">
+                  <span className="field-label">Public area</span>
+                  <input className="input" maxLength={100} placeholder="e.g. East Village, New York" value={inv.discoverability?.area ?? ''} onChange={(event) => update((draft) => { draft.discoverability = { ...draft.discoverability, area: event.target.value.slice(0, 100) }; })} />
+                </label>
+                <button type="button" className="btn btn-ghost btn-small" onClick={useVenueLocation}>Set approximate venue location</button>
+                {locationNotice ? <p className={styles.fieldHelp} role="status">{locationNotice}</p> : null}
+                {typeof inv.discoverability?.latitude !== 'number' || typeof inv.discoverability?.longitude !== 'number' ? <p className={styles.fieldHelp}>Use this at the venue. Gatherly rounds the location and does not show its coordinates.</p> : null}
+              </div>
+            ) : null}
             <p>Edit portraits, photos, envelope artwork and RSVP settings in the full editor.</p>
             <Link
               href={fullEditorHref}

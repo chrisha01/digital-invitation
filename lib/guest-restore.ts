@@ -45,6 +45,10 @@ export function guestFromCopy(input: Partial<Guest> | undefined): Guest | null {
   if (typeof input.accessibility === 'string') guest.accessibility = input.accessibility.slice(0, 2000);
   if (typeof input.phone === 'string') guest.phone = text(input.phone, 40);
   if (typeof input.smsConsent === 'boolean') guest.smsConsent = input.smsConsent;
+  if (input.approvalStatus === 'pending' || input.approvalStatus === 'approved' ||
+      input.approvalStatus === 'waitlisted' || input.approvalStatus === 'declined') {
+    guest.approvalStatus = input.approvalStatus;
+  }
   if (input.companionOf) guest.companionOf = String(input.companionOf).slice(0, 80);
   if (input.checkedInAt) guest.checkedInAt = String(input.checkedInAt);
   if (input.checkedInBy) guest.checkedInBy = String(input.checkedInBy).slice(0, 120);

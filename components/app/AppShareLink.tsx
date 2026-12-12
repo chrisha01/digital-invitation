@@ -1,12 +1,13 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import Link from 'next/link';
 import CopyFallback from '@/components/CopyFallback';
 import { useCopy } from '@/components/useCopy';
 
 /** The invitation's public link, ready to paste into a message. */
-export default function AppShareLink({ id, sectionId, guestListFull = false }: {
-  id: string; sectionId?: string; guestListFull?: boolean;
+export default function AppShareLink({ id, sectionId, guestListFull = false, privateEvent = false }: {
+  id: string; sectionId?: string; guestListFull?: boolean; privateEvent?: boolean;
 }) {
   const path = `/i/${id}`;
   // The absolute link only exists in the browser. Until hydration the field
@@ -25,6 +26,16 @@ export default function AppShareLink({ id, sectionId, guestListFull = false }: {
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1600);
     }
+  }
+
+  if (privateEvent) {
+    return (
+      <section id={sectionId} className="m-panel" aria-label="Share the invitation">
+        <h2>Send personal guest links</h2>
+        <p>This event is private. Guests can open it only through their signed personal invitation link.</p>
+        <Link className="btn btn-primary" href={`/app/i/${encodeURIComponent(id)}/guests`}>Manage guest links</Link>
+      </section>
+    );
   }
 
   return (

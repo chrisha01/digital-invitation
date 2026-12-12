@@ -1,7 +1,8 @@
 import { guestHeads } from './checkin';
 import { findSeat } from './seating';
 import { privateImageUrl } from './storage';
-import type { Guest, Invitation } from './types';
+import { isConfirmedAttendee } from './rsvp-status';
+import type { EventUpdate, Guest, Invitation } from './types';
 
 /**
  * Everything a guest page is allowed to know about an invitation.
@@ -28,6 +29,9 @@ export type GuestFacingInvitation = Pick<
 > & {
   /** Confirmed names, and only when the host chose to show the guest list. */
   guestNames: string[];
+  /** Host posts, plus anonymous reply timestamps; no guest identity or reply data. */
+  updates: EventUpdate[];
+  rsvpMomentum: boolean;
   /** Heads expected, for the "N guests in all" line. */
   headcount: number;
   /** This guest's plus-ones, as the reply form prefills them. */
@@ -67,11 +71,29 @@ function imageSource(
   updatedAt: string | undefined,
   value: string | null | undefined,
   slot: 'photo' | 'portrait' | 'backdrop',
+  privateEvent: boolean,
+  guestProof?: { guestId: string; token: string },
 ): string | null {
   if (!value) return null;
-  if (!value.startsWith('data:')) return privateImageUrl(value);
-  const version = encodeURIComponent(updatedAt ?? '');
-  return `/api/invitations/${encodeURIComponent(invitationId)}/photo/${slot}?v=${version}`;
+  let source: string;
+  if (!value.startsWith('data:')) {
+    source = privateImageUrl(value);
+    // A third-party URL cannot enforce Gatherly's guest-specific access check.
+    // Don't disclose it from a private invitation page.
+    if (privateEvent && !source.startsWith('/api/images/')) return null;
+  } else {
+    const version = encodeURIComponent(updatedAt ?? '');
+    source = `/api/invitations/${encodeURIComponent(invitationId)}/photo/${slot}?v=${version}`;
+  }
+  if (!privateEvent) return source;
+  const query = new URLSearchParams();
+  if (source.startsWith('/api/images/')) query.set('i', invitationId);
+  if (guestProof) {
+    query.set('g', guestProof.guestId);
+    query.set('t', guestProof.token);
+  }
+  const queryString = query.toString();
+  return queryString ? `${source}${source.includes('?') ? '&' : '?'}${queryString}` : source;
 }
 
 export type SavedReplyGuest = Guest & { replyCompanions?: string[] };
@@ -85,22 +107,30 @@ export function replyCompanions(guests: Guest[], guest: Guest): string[] {
 export function guestFacing(
   invitation: Invitation,
   guest: Guest | null,
+  guestProof?: { guestId: string; token: string },
 ): GuestFacingInvitation {
-  const confirmed = invitation.guests.filter((row) => row.status === 'yes');
+  const privateEvent = invitation.settings.visibility === 'private';
+  const confirmed = invitation.guests.filter(isConfirmedAttendee);
   const seat =
-    guest && invitation.seating?.finalized ? findSeat(invitation.seating, guest.id) : null;
-  const photo = imageSource(invitation.id, invitation.updatedAt, invitation.card.photo, 'photo');
+    guest && isConfirmedAttendee(guest) && invitation.seating?.finalized
+      ? findSeat(invitation.seating, guest.id)
+      : null;
+  const photo = imageSource(invitation.id, invitation.updatedAt, invitation.card.photo, 'photo', privateEvent, guestProof);
   const portrait = imageSource(
     invitation.id,
     invitation.updatedAt,
     invitation.card.portrait ?? null,
     'portrait',
+    privateEvent,
+    guestProof,
   );
   const backdropImage = imageSource(
     invitation.id,
     invitation.updatedAt,
     invitation.backdrop?.image ?? null,
     'backdrop',
+    privateEvent,
+    guestProof,
   );
 
   return {
@@ -115,6 +145,8 @@ export function guestFacing(
     page: invitation.page,
     blocks: invitation.blocks,
     guestNames: invitation.settings.showGuestList ? confirmed.map((row) => row.name) : [],
+    updates: (invitation.updates ?? []).slice(-10).reverse(),
+    rsvpMomentum: invitation.settings.showGuestList && confirmed.length > 0,
     headcount: confirmed.reduce((sum, row) => sum + guestHeads(row), 0),
     companions: guest ? replyCompanions(invitation.guests, guest) : [],
     seat: seat ? { tableName: seat.table.name, chair: seat.chair } : null,

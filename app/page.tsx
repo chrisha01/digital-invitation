@@ -7,7 +7,6 @@ import HomeNavigation from '@/components/home/HomeNavigation';
 import HeroMail from '@/components/home/HeroMail';
 import SignOutButton from '@/components/SignOutButton';
 import StartInvitation from '@/components/app/StartInvitation';
-import PlanUpgrade from '@/components/app/PlanUpgrade';
 import { currentUser } from '@/lib/auth';
 import { hasManageableInvitation } from '@/lib/store';
 import DesignFonts from '@/components/DesignFonts';
@@ -15,20 +14,12 @@ import EnvelopeCard from '@/components/EnvelopeCard';
 import GuideSteps from '@/components/home/GuideSteps';
 import HomeFaq, { HOME_FAQ } from '@/components/home/HomeFaq';
 import InvitationCard from '@/components/InvitationCard';
-import { checkoutConfigured } from '@/lib/billing';
 import { buildInvitation } from '@/lib/defaults';
 import { DESIGNS } from '@/lib/designs';
 import {
-  NOTE_DESIGN_LIMIT,
   NOTE_GUEST_LIMIT,
   PLAN_CAPS,
-  PLAN_CURRENCY,
-  designAllowed,
-  isPremiumFeature,
-  planKey,
-  planRank,
 } from '@/lib/plan-caps';
-import { PLANS } from '@/lib/plans';
 import { sampleInvitation, sampleViewer } from '@/lib/sample-invitation';
 
 export const dynamic = 'force-dynamic';
@@ -57,53 +48,35 @@ export async function generateMetadata(
   return { metadataBase: null, alternates: { canonical: canonical.href } };
 }
 
-/** The strip under the hero: what a host already has that the studio takes as-is. */
-const WORKS = [
-  'Your own photos',
-  'Your venue address',
-  'Your colours and fonts',
-  'Google Maps',
-  '.ics calendar',
-  'QR passes',
-  'Export guest list',
-  'Email updates',
-  'Text updates on Letter',
-];
-
-/** The six extras under the tour: what happens before, during and after the day. */
-const EXTRAS: { title: string; body: string }[] = [
+/** A few useful moments under the tour, paired with a preview of the app. */
+const EXTRAS: { title: string; body: string; visual: 'checkin' | 'seating' | 'reminders' | 'wrapup' }[] = [
   {
-    title: 'Guest check-in',
-    body: 'Scan a guest’s QR pass or type the code, undo a scan, and add a walk-in at the doorstep.',
+    title: 'Check in guests',
+    body: 'Scan a pass or search by name.',
+    visual: 'checkin',
   },
   {
-    title: 'Seating',
-    body: 'Round, long and square tables on a floor plan; place each party, then finalize so guests see their table.',
+    title: 'Plan seating',
+    body: 'Arrange tables and share seats with guests.',
+    visual: 'seating',
   },
   {
-    title: 'Reminders',
-    body: 'Schedule a nudge for pending, maybe or every guest. Nothing sends until you press the button.',
+    title: 'Send reminders',
+    body: 'Nudge guests when you’re ready.',
+    visual: 'reminders',
   },
   {
-    title: 'Link previews',
-    body: 'A pasted link unfurls with the title, host, date and place, plus a 1200×630 picture in the card’s palette.',
-  },
-  {
-    title: 'In your pocket',
-    body: 'Manage your invitations, guest list and replies from your phone’s browser.',
-  },
-  {
-    title: 'Export guest list',
-    body: 'Download the guest list as a spreadsheet-friendly CSV file, or print a check-in report.',
+    title: 'Wrap up',
+    body: 'Export your guest list and check-in report.',
+    visual: 'wrapup',
   },
 ];
 
 /**
  * The create button for a first draft in the hero.
  *
- * Signed in, the card is made on the spot and opens in the editor. Signed out
- * there is nobody to own it yet, so the create page starts it after sign-in,
- * as it always has.
+ * Signed in, the card is made on the spot and opens in the editor. Anyone can
+ * start a browser-linked draft from the public create page without signing in.
  */
 function CreateCta({
   signedIn,
@@ -142,18 +115,6 @@ export default async function HomePage({
   const heroCard = { ...hero, card: { ...hero.card, drift: null } };
   const alternate = buildInvitation('ivory-vow');
 
-  // Premium badges are for someone who could still buy them: a paid account has
-  // every feature already, so its price list reads clean.
-  const showPremiumBadges = !user || user.plan === 'note';
-
-  // The free band and the closing note print the same numbers the price list
-  // and the create route read, so no tier can advertise another's limits.
-  const checkoutReady = checkoutConfigured();
-  const displayedPlan = PLANS.find((plan) => plan.key === planKey(user?.plan)) ?? PLANS[0];
-  const upgradePlans = PLANS
-    .filter((plan) => planRank(plan.key) > planRank(user?.plan))
-    .map((plan) => plan.key);
-
   const categories = [...new Set(DESIGNS.map((design) => design.category))];
   const active = category && categories.includes(category) ? category : null;
 
@@ -175,7 +136,7 @@ export default async function HomePage({
   // Absolute URLs for structured data; matches the sitemap's fallback origin.
   const origin = process.env.APP_URL?.trim().replace(/\/+$/, '') || 'https://withgatherly.com';
   const siteDescription =
-    'Design a card, line the envelope, set the type, and collect RSVPs with a guest page of your own.';
+    'Create free online invitations, choose any design, and collect RSVPs in one place.';
   const structuredData = {
     '@context': 'https://schema.org',
     '@graph': [
@@ -243,7 +204,7 @@ export default async function HomePage({
         <div className="hero-copy">
           <div className="hero-intro">
             <h1>Create online invitations and track RSVPs</h1>
-            <p className="hero-eyebrow">Invitations that arrive like post.</p>
+            <p className="hero-eyebrow">Free invitations · no subscription</p>
             <p className="hero-sub">
               Send a personalized invitation by link and see who’s coming in one guest list.
             </p>
@@ -256,8 +217,8 @@ export default async function HomePage({
             </div>
           </div>
           <p className="hero-trust">
-            Free: {PLAN_CAPS.note} invitation, up to {NOTE_GUEST_LIMIT} guests, {NOTE_DESIGN_LIMIT}{' '}
-            designs. No credit card required.
+            Create {PLAN_CAPS.note === 1 ? 'one' : PLAN_CAPS.note} free invitation at a time, invite up to {NOTE_GUEST_LIMIT} guests,
+            and choose from all {DESIGNS.length} designs. No credit card required.
           </p>
         </div>
 
@@ -293,7 +254,7 @@ export default async function HomePage({
                 ? `${filteredDESIGNS.length} ${filteredDESIGNS.length === 1 ? 'design' : 'designs'} in ${active}`
                 : `${DESIGNS.length} designs in the gallery`}
             </span>{' · '}
-            {NOTE_DESIGN_LIMIT} designs are included on the free plan
+            All {DESIGNS.length} designs included, free
           </span>
         </div>
 
@@ -301,10 +262,7 @@ export default async function HomePage({
 
         <div className="gallery">
           {shown.map((design) => {
-            const designIndex = DESIGNS.indexOf(design);
-            const freeDesign = designAllowed(null, designIndex);
-            const canStart = designAllowed(user?.plan, designIndex);
-            const availability = freeDesign ? 'Included in free plan' : 'Paid plan';
+            const availability = 'Free';
             const preview = buildInvitation(design.slug);
             const card = (
               <>
@@ -314,26 +272,14 @@ export default async function HomePage({
                 <div className="gallery-meta">
                   <span className="gallery-tag">{design.category}</span>
                   <strong>{design.name}</strong>
-                  <span className="muted small">{canStart ? availability : 'See paid plans'} · {design.blurb}</span>
+                  <span className="muted small">{availability} · {design.blurb}</span>
                 </div>
               </>
             );
-            return canStart ? (
+            return (
               <Link key={design.slug} className="gallery-item" href={`/create?design=${design.slug}`} aria-label={`Start with ${design.name} (${availability})`}>
                 {card}
               </Link>
-            ) : (
-              <PlanUpgrade
-                key={design.slug}
-                plans={upgradePlans}
-                reason="designs"
-                className="gallery-item gallery-item-upgrade"
-                label={`${design.name} is on a paid plan. See upgrade options.`}
-                signedIn={Boolean(user)}
-                checkoutAvailable={checkoutReady}
-              >
-                {card}
-              </PlanUpgrade>
             );
           })}
         </div>
@@ -367,39 +313,14 @@ export default async function HomePage({
 
       <section className="section" id="together">
         <div className="section-head">
-          <h2>Hosting isn’t always one person.</h2>
-          <span className="muted small">Co-hosts, without handing over the keys</span>
+          <h2>Invite a co-host</h2>
+          <span className="muted small">Share the work. Keep control.</span>
         </div>
         <div className="together">
           <div>
-            <h3>Add a co-host by email.</h3>
             <p>
-              They open the same invitation from their own account: the guest list, the replies, the
-              seating plan and guest check-in. Ownership stays with you, and only the owner can
-              delete the event.
+              Share guest lists, RSVPs and check-in. You stay the owner.
             </p>
-            <ul className="guide-list">
-              {/* One span per line: a grid list item would otherwise put each
-                  text run either side of the <strong> in its own cell. */}
-              <li>
-                <span>
-                  <strong>The same guest list and replies.</strong> Either of you can add a guest,
-                  change a status and read a note.
-                </span>
-              </li>
-              <li>
-                <span>
-                  <strong>Shared guest check-in.</strong> Either host can scan passes at the venue.
-                  If your plan includes seating, both hosts can manage it.
-                </span>
-              </li>
-              <li>
-                <span>
-                  <strong>Your invitation, still yours.</strong> A co-host edits and manages; they
-                  cannot delete the event or take it over.
-                </span>
-              </li>
-            </ul>
           </div>
           <div className="cohost-panel">
             <p className="guide-panel-label">Hosts on “Amelia &amp; Jonah”</p>
@@ -422,34 +343,48 @@ export default async function HomePage({
         </div>
       </section>
 
-      <section className="section" id="works">
-        <div className="section-head">
-          <h2>Works with what you already have</h2>
-          <span className="muted small">Nothing to import, nothing to fit into</span>
-        </div>
-        <p className="works-lede">
-          Your photographs, your venue, your wording and your colours — the event you have is the
-          event the card describes.
-        </p>
-        <ul className="works-strip">
-          {WORKS.map((item) => (
-            <li className="works-chip" key={item}>
-              {item}
-            </li>
-          ))}
-        </ul>
-      </section>
-
       <section className="section" id="more">
         <div className="section-head">
-          <h2>And a few more things</h2>
-          <span className="muted small">The parts that show up on the day</span>
+          <h2>Helpful on the day</h2>
         </div>
         <div className="more-grid">
           {EXTRAS.map((extra) => (
-            <article className="more-card" key={extra.title}>
-              <h3>{extra.title}</h3>
-              <p>{extra.body}</p>
+            <article className={`more-card more-card-${extra.visual}`} key={extra.title}>
+              <div className={`more-visual more-visual-${extra.visual}`} aria-hidden="true">
+                {extra.visual === 'checkin' ? (
+                  <div className="checkin-preview-panel">
+                    <div className="preview-topline"><span>Guest check-in</span><span className="preview-live"><i /> LIVE</span></div>
+                    <div className="checkin-preview-row"><span className="preview-avatar">AM</span><span><b>Amelia Hart</b><small>2 guests · Table 4</small></span><strong className="preview-check">✓</strong></div>
+                    <div className="preview-scan-line" />
+                  </div>
+                ) : extra.visual === 'seating' ? (
+                  <div className="seating-preview-panel">
+                    <div className="preview-topline"><span>Seating plan</span><span>12 guests</span></div>
+                    <div className="seating-preview-room">
+                      <div className="preview-table"><b>Table 1</b><i /><i /><i /><i /></div>
+                      <div className="preview-table preview-table-two"><b>Table 2</b><i /><i /><i /><i /></div>
+                      <span className="preview-seat-tag">Amelia</span>
+                    </div>
+                  </div>
+                ) : extra.visual === 'reminders' ? (
+                  <div className="reminder-preview-panel">
+                    <div className="preview-topline"><span>Send a reminder</span><span className="preview-draft">DRAFT</span></div>
+                    <div className="preview-message">A little note before Saturday…</div>
+                    <div className="preview-send-row"><span>To 8 guests who haven’t replied</span><b>Send</b></div>
+                  </div>
+                ) : (
+                  <div className="report-preview-panel">
+                    <div className="preview-topline"><span>Event report</span><span className="preview-download">↓ CSV</span></div>
+                    <div className="report-preview-count"><b>24</b><span>guests checked in</span></div>
+                    <div className="report-preview-bars"><i /><i /><i /><i /><i /><i /><i /></div>
+                    <div className="report-preview-footer"><span>RSVPs</span><span>Check-ins</span><span>Guest list</span></div>
+                  </div>
+                )}
+              </div>
+              <div className="more-card-copy">
+                <h3>{extra.title}</h3>
+                <p>{extra.body}</p>
+              </div>
             </article>
           ))}
         </div>
@@ -458,7 +393,6 @@ export default async function HomePage({
       <section className="section moments-promo" id="moments" aria-labelledby="moments-title">
         <div className="moments-promo-copy">
           <p className="moments-promo-eyebrow">A companion app for the day</p>
-          <span className="moments-suite-badge"><span aria-hidden="true">✦</span> Included with Suite</span>
           <h2 id="moments-title">The moments between the moments.</h2>
           <p className="moments-promo-lede">
             Meet Gatherly Moments: a separate event camera and shared album that gives every guest a
@@ -474,18 +408,8 @@ export default async function HomePage({
             <a className="btn btn-primary" href="https://moments.withgatherly.com" target="_blank" rel="noreferrer">
               Explore Gatherly Moments <span aria-hidden="true">↗</span>
             </a>
-            <PlanUpgrade
-              plans={['suite']}
-              reason="moments"
-              className="moments-plan-link"
-              label="See the Suite plan"
-              signedIn={Boolean(user)}
-              checkoutAvailable={checkoutReady}
-              title="Gatherly Suite"
-              showPlanDetails
-            />
           </div>
-          <p className="moments-promo-footnote">A separate companion app, included with Gatherly Suite at no extra purchase.</p>
+          <p className="moments-promo-footnote">A separate companion app for the day itself.</p>
         </div>
         <div className="moments-promo-art" aria-hidden="true">
           <div className="moments-art-glow" />
@@ -498,69 +422,6 @@ export default async function HomePage({
           </div>
           <span className="moments-float-note">One shared story <span aria-hidden="true">✦</span></span>
         </div>
-      </section>
-
-      <section className="section pricing" id="pricing" tabIndex={-1} aria-labelledby="pricing-title">
-        <div className="section-head">
-          <h2 id="pricing-title">Plans</h2>
-          <span className="muted small">No subscription</span>
-        </div>
-
-        <p className="pricing-lede muted small">
-          <strong>Start free with Note.</strong> Create {PLAN_CAPS.note} invitation, invite up to {NOTE_GUEST_LIMIT}{' '}
-          guests and track replies. No credit card required.
-          {!checkoutReady && planKey(user?.plan) !== 'suite' ? ' Paid plans aren’t available to purchase right now.' : null}
-        </p>
-
-        <div className="pricing-grid pricing-grid-featured">
-          <article className={`price-card price-card-${displayedPlan.key}`} aria-labelledby="featured-plan-title">
-            <div className="price-head">
-              {displayedPlan.key === 'note' ? (
-                <span className="price-note-badge"><span aria-hidden="true">✦</span> Your first invitation · free</span>
-              ) : null}
-              <h3 id="featured-plan-title">{displayedPlan.name}</h3>
-              <p className="price-audience">{displayedPlan.audience}</p>
-            </div>
-            <p className="price-figure">
-              <span className="price-amount">{displayedPlan.amount}</span>
-              <span className="price-cadence">
-                {displayedPlan.key === 'note' ? displayedPlan.cadence : `${PLAN_CURRENCY.toUpperCase()} · One-time payment`}
-              </span>
-            </p>
-            <p className="price-blurb">{displayedPlan.blurb}</p>
-            <ul className="price-features">
-              {displayedPlan.features.map((feature) => (
-                <li key={feature}>
-                  {feature}
-                  {showPremiumBadges && isPremiumFeature(feature) ? (
-                    <span className="m-premium-badge">Premium</span>
-                  ) : null}
-                </li>
-              ))}
-            </ul>
-            <div className="pricing-actions">
-              {user ? (
-                <Link className="btn btn-primary btn-small" href="/app">Your invitations</Link>
-              ) : (
-                <Link className="btn btn-primary btn-small" href="/create">{displayedPlan.cta}</Link>
-              )}
-              {upgradePlans.length > 0 ? (
-                <PlanUpgrade
-                  plans={upgradePlans}
-                  className="btn btn-ghost btn-small"
-                  label="Compare plans"
-                  signedIn={Boolean(user)}
-                  checkoutAvailable={checkoutReady}
-                />
-              ) : user ? (
-                <span className="price-unavailable muted small">Current plan</span>
-              ) : null}
-            </div>
-          </article>
-        </div>
-        <p className="pricing-note muted small">
-          Paid upgrades are one-time payments, not subscriptions. Compare plans to see prices and what each one includes.
-        </p>
       </section>
 
       <HomeFaq />
@@ -581,7 +442,6 @@ export default async function HomePage({
           <a href="#how">How it works</a>
           <a href="#designs">Designs</a>
           <a href="#moments">Gatherly Moments</a>
-          <a href="#pricing">Plans</a>
           <a href="#faq">FAQ</a>
         </nav>
         <nav className="footer-col" aria-label="Get started">

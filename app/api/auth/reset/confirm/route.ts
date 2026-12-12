@@ -6,6 +6,7 @@ import {
   sessionCookieOptions,
   validatePassword,
 } from '@/lib/auth';
+import { applyDraftClaim } from '@/lib/draft-access';
 
 export const dynamic = 'force-dynamic';
 
@@ -31,6 +32,8 @@ export async function POST(request: Request) {
 
   // A successful reset signs them straight in, with older sessions retired.
   const response = NextResponse.json({ user });
+  const draftClaim = await applyDraftClaim(request, response, user);
+  response.headers.set('x-gatherly-draft-claim', draftClaim);
   response.cookies.set(
     SESSION_COOKIE,
     await issueSession(user.id, user.sessionVersion),

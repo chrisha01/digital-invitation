@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { issueSession, SESSION_COOKIE, sessionCookieOptions, verifyUser } from '@/lib/auth';
 import { rateGate, rateLimit, tooManyRequests } from '@/lib/rate-limit';
+import { applyDraftClaim } from '@/lib/draft-access';
 
 export const dynamic = 'force-dynamic';
 
@@ -59,6 +60,8 @@ export async function POST(request: Request) {
     }
 
     const response = NextResponse.json({ user });
+    const draftClaim = await applyDraftClaim(request, response, user);
+    response.headers.set('x-gatherly-draft-claim', draftClaim);
     response.cookies.set(
       SESSION_COOKIE,
       await issueSession(user.id, user.sessionVersion),

@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { currentUserFromRequest } from '@/lib/auth';
+import { draftProofFromRequest, hasDraftAccess } from '@/lib/draft-access';
 import { getPool } from '@/lib/db';
 import { rateGate } from '@/lib/rate-limit';
 import {
@@ -64,6 +65,15 @@ export async function POST(request: Request) {
 
   const user = await currentUserFromRequest(request);
   if (!user) {
+    // Anonymous card artwork is stored inline in the invitation document by
+    // the browser uploader. A verified draft cookie opts into that fallback;
+    // it does not grant access to the shared object bucket.
+    const proof = draftProofFromRequest(request);
+    if (proof && await hasDraftAccess(request, proof.invitationId)) {
+      return gate.applyCookie(
+        NextResponse.json({ error: 'Anonymous draft images are stored with the draft.' }, { status: 503 }),
+      );
+    }
     return gate.applyCookie(NextResponse.json({ error: 'Sign in first.' }, { status: 401 }));
   }
 

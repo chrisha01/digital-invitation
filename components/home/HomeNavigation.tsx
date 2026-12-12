@@ -9,7 +9,6 @@ const sections = [
   ['#how', 'How it works'],
   ['#designs', 'Designs'],
   ['#moments', 'Moments'],
-  ['#pricing', 'Plans'],
   ['#faq', 'FAQ'],
 ] as const;
 
@@ -47,6 +46,7 @@ export default function HomeNavigation({ signedIn }: { signedIn: boolean }) {
         <Link className="brand" href="/" aria-label="Gatherly home"><BrandMark /></Link>
         <nav className="home-jumps" aria-label="Sections">
           {sections.map(([href, label]) => <a key={href} href={href}>{label}</a>)}
+          <Link href="/discover">Explore events</Link>
         </nav>
         <nav className="home-links" aria-label="Account navigation">
           {accountLink}
@@ -71,6 +71,7 @@ export default function HomeNavigation({ signedIn }: { signedIn: boolean }) {
                 document.getElementById(href.slice(1))?.focus({ preventScroll: true });
               }}>{label}</a>
             ))}
+            <Link href="/discover" onClick={() => { if (menu.current) menu.current.open = false; }}>Explore events</Link>
             <div className="home-menu-account">{accountLink}{signedIn && <SignOutButton />}</div>
           </nav>
         </details>

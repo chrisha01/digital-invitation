@@ -8,17 +8,15 @@ import styles from './DesignGallery.module.css';
 
 type GalleryDesign = {
   name: string;
-  allowed: boolean;
   artwork: Pick<Invitation, 'designSlug' | 'card'>;
 };
 
 type Props = {
   groups: { category: string; designs: GalleryDesign[] }[];
   showCategory: boolean;
-  requiredPlan: string;
 };
 
-export default function DesignGallery({ groups, showCategory, requiredPlan }: Props) {
+export default function DesignGallery({ groups, showCategory }: Props) {
   const id = useId();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -49,7 +47,7 @@ export default function DesignGallery({ groups, showCategory, requiredPlan }: Pr
               {designs.map((design) => {
                 const statusId = `${id}-${design.artwork.designSlug}`;
                 return (
-                  <div className="m-design" key={design.artwork.designSlug} data-locked={!design.allowed || undefined}>
+                  <div className="m-design" key={design.artwork.designSlug}>
                     <div className="m-design-card" aria-hidden="true">
                       <InvitationCard inv={design.artwork} />
                     </div>
@@ -58,7 +56,7 @@ export default function DesignGallery({ groups, showCategory, requiredPlan }: Pr
                       className={`m-design-name ${styles.tileButton}`}
                       aria-label={`Preview ${design.name}`}
                       aria-haspopup="dialog"
-                      aria-describedby={design.allowed ? undefined : statusId}
+                      aria-describedby={statusId}
                       onClick={(event) => {
                         triggerRef.current = event.currentTarget;
                         setSelected(design);
@@ -66,9 +64,7 @@ export default function DesignGallery({ groups, showCategory, requiredPlan }: Pr
                     >
                       {design.name}
                     </button>
-                    <span id={statusId} className={`m-design-status ${styles.tileStatus}`}>
-                      {design.allowed ? 'Preview design' : `Preview · Locked · ${requiredPlan} plan`}
-                    </span>
+                    <span id={statusId} className={`m-design-status ${styles.tileStatus}`}>Choose this design</span>
                   </div>
                 );
               })}
@@ -97,17 +93,15 @@ export default function DesignGallery({ groups, showCategory, requiredPlan }: Pr
             </div>
             <footer className={styles.footer}>
               <p id={`${id}-description`}>
-                {selected.allowed ? 'Sample artwork. Use design creates a draft and opens the editor.' : `Sample artwork. To use this design, you need the ${requiredPlan} plan or higher.`}
+                Sample artwork. Use design creates a draft and opens the editor.
               </p>
-              {selected.allowed ? (
-                <StartInvitation
-                  design={selected.artwork.designSlug}
-                  className={`btn btn-primary ${styles.action}`}
-                  busyLabel="Starting draft…"
-                >
-                  Use design
-                </StartInvitation>
-              ) : null}
+              <StartInvitation
+                design={selected.artwork.designSlug}
+                className={`btn btn-primary ${styles.action}`}
+                busyLabel="Starting draft…"
+              >
+                Use design
+              </StartInvitation>
             </footer>
           </div>
         ) : null}

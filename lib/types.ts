@@ -100,6 +100,12 @@ export type Question = {
 
 export type EventSettings = {
   collectRsvp: boolean;
+  /** Missing is treated as link-only for invitations created before discovery. */
+  visibility?: 'link-only' | 'private' | 'public';
+  /** New yes replies need host approval; missing keeps legacy auto-approval. */
+  requireApproval?: boolean;
+  /** Guests may opt into a waitlist when capacity is full. */
+  waitlistEnabled?: boolean;
   showGuestList: boolean;
   allowPlusOnes: boolean;
   maxPlusOnes: number;
@@ -186,6 +192,7 @@ export type SeatingPlan = {
 };
 
 export type RsvpStatus = 'invited' | 'yes' | 'no' | 'maybe';
+export type RsvpApprovalStatus = 'pending' | 'approved' | 'waitlisted' | 'declined';
 
 /** Which consented guests a text blast goes to. */
 export type TextAudience = 'attending' | 'pending' | 'all';
@@ -238,6 +245,12 @@ export type EmailBlast = {
   detail?: string;
 };
 
+export type EventUpdate = {
+  id: string;
+  message: string;
+  createdAt: string;
+};
+
 export type Guest = {
   id: string;
   name: string;
@@ -254,6 +267,8 @@ export type Guest = {
   smsConsent?: boolean;
   tag: string;
   status: RsvpStatus;
+  /** Missing is treated as approved for existing yes replies. */
+  approvalStatus?: RsvpApprovalStatus;
   plusOnes: number;
   adults: number;
   children: number;
@@ -314,6 +329,12 @@ export type Invitation = {
   backdrop: Backdrop;
   event: EventDetails;
   settings: EventSettings;
+  /** Approximate area and venue point used only for explicit public discovery. */
+  discoverability?: {
+    area: string;
+    latitude?: number;
+    longitude?: number;
+  };
   page: PageStyle;
   blocks: Block[];
   guests: Guest[];
@@ -324,6 +345,8 @@ export type Invitation = {
   emails?: EmailBlast[];
   /** scheduled RSVP nudges */
   reminders?: Reminder[];
+  /** Short host announcements shown on the guest page; newest last. */
+  updates?: EventUpdate[];
 };
 
 export type InvitationSummary = {

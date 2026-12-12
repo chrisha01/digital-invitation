@@ -1,20 +1,24 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
+import { cookies } from 'next/headers';
 import DeleteInvitationButton from '@/components/DeleteInvitationButton';
 import DesignFonts from '@/components/DesignFonts';
 import GuestView from '@/components/GuestView';
 import InvitationCard from '@/components/InvitationCard';
+import AnonymousDraftOverview from '@/components/app/AnonymousDraftOverview';
 import MomentsButtonContent from '@/components/app/MomentsButtonContent';
 import PlanBadge from '@/components/PlanBadge';
 import PlanUpgrade from '@/components/app/PlanUpgrade';
 import AppShareLink from '@/components/app/AppShareLink';
 import ContextualGuide, { GuidePreference } from '@/components/app/ContextualGuide';
 import { canManage, isOwner } from '@/lib/access';
-import { requireUser } from '@/lib/auth';
+import { readSession, requireUser, SESSION_COOKIE } from '@/lib/auth';
+import { hasDraftAccess } from '@/lib/draft-access';
 import { guestHeads } from '@/lib/checkin';
 import { formatWhen } from '@/lib/dates';
 import { guestsOnPlan, momentsAllowed, paidPlansAbove, seatingAllowed } from '@/lib/plan-caps';
 import { guestFacing } from '@/lib/guest-view';
+import { isConfirmedAttendee, isAwaitingApproval, isWaitlisted } from '@/lib/rsvp-status';
 import { getInvitation, ownerPlan } from '@/lib/store';
 import styles from './overview.module.css';
 
@@ -42,11 +46,26 @@ export default async function AppInvitationPage({
   const previewHref = `${guideHref}&preview=guest`;
   const guestPreview = preview === 'guest';
   const next = guestPreview ? previewHref : guideOpen ? guideHref : invitationHref;
+  const jar = await cookies();
   const [user, inv] = await Promise.all([
-    requireUser(next),
+    readSession(jar.get(SESSION_COOKIE)?.value),
     getInvitation(id),
   ]);
-  if (!inv || !canManage(inv, user)) notFound();
+  const cookieHeader = jar.getAll().map(({ name, value }) => `${name}=${value}`).join('; ');
+  const draftAccess = !user && await hasDraftAccess(
+    new Request('http://localhost', { headers: { cookie: cookieHeader } }),
+    id,
+  );
+  if (!user && !draftAccess) await requireUser(next);
+  if (!inv || (!canManage(inv, user) && !draftAccess)) notFound();
+  if (!user && draftAccess) {
+    return (
+      <>
+        <DesignFonts />
+        <AnonymousDraftOverview invitation={inv} />
+      </>
+    );
+  }
   if (guestPreview) {
     return (
       <div className="m-guest">
@@ -69,9 +88,11 @@ export default async function AppInvitationPage({
 
   const guests = inv.guests ?? [];
   const guestListFull = guests.length >= guestsOnPlan(plan);
-  const attending = guests.filter((guest) => guest.status === 'yes');
+  const attending = guests.filter(isConfirmedAttendee);
   const heads = attending.reduce((sum, guest) => sum + guestHeads(guest), 0);
   const checkedIn = guests.filter((guest) => guest.checkedInAt).length;
+  const approvalRequests = guests.filter((guest) => !guest.companionOf && isAwaitingApproval(guest)).length;
+  const waitlisted = guests.filter((guest) => !guest.companionOf && isWaitlisted(guest)).length;
   // Anyone who has answered, whichever way they answered: the figure a host
   // actually watches is how much of the list is still silent.
   const replied = guests.filter((guest) => guest.status !== 'invited').length;
@@ -86,7 +107,7 @@ export default async function AppInvitationPage({
     const key = guest.household?.trim() || guest.tag?.trim() || 'Unassigned';
     const entry = households.get(key) ?? { invited: 0, attending: 0, checkedIn: 0, names: [] };
     entry.invited += 1;
-    if (guest.status === 'yes') entry.attending += 1;
+    if (isConfirmedAttendee(guest)) entry.attending += 1;
     if (guest.checkedInAt) entry.checkedIn += 1;
     entry.names.push(guest.name);
     households.set(key, entry);
@@ -148,11 +169,38 @@ export default async function AppInvitationPage({
         <GuidePreference />
       </details>
 
+      <section className="m-panel m-quick-actions" aria-label="Next actions">
+        <div>
+          <p className="m-eyebrow">Your next move</p>
+          <h2>{guests.length === 0 ? 'Build your guest list' : replied === guests.length ? 'Everyone has replied' : `${replied} of ${guests.length} guests replied`}</h2>
+          <p>{guests.length === 0
+            ? 'Add guests and send their personal links, or share the public invitation with your group.'
+            : replied === guests.length
+              ? 'Your RSVP list is up to date. Review responses or send an event update.'
+              : 'Keep the momentum going with a quick reminder to the guests who have not replied.'}</p>
+        </div>
+        <div className="m-quick-actions-buttons">
+          <Link className="btn btn-primary" href={guests.length === 0 ? `${invitationHref}/guests` : `${invitationHref}/manage`}>
+            {guests.length === 0 ? 'Add guests' : replied === guests.length ? 'Review guest list' : 'Nudge guests'}
+          </Link>
+          <Link className="btn btn-ghost" href={guests.length === 0 ? previewHref : `${invitationHref}/guests`}>
+            {guests.length === 0 ? 'Preview invitation' : 'View replies'}
+          </Link>
+          {guests.length ? <Link className="m-quick-share-link" href={`${invitationHref}/manage#event-updates`}>Post an event update</Link> : null}
+          {guests.length === 0 ? <a className="m-quick-share-link" href="#share-invitation">Share public link</a> : null}
+        </div>
+      </section>
+
       <div className="m-preview">
         <InvitationCard inv={inv} />
       </div>
 
-      <AppShareLink id={inv.id} sectionId="share-invitation" guestListFull={guestListFull} />
+      <AppShareLink
+        id={inv.id}
+        sectionId="share-invitation"
+        guestListFull={guestListFull}
+        privateEvent={inv.settings.visibility === 'private'}
+      />
 
       {guests.length === 0 ? (
         <p className="m-note">
@@ -175,6 +223,8 @@ export default async function AppInvitationPage({
           <p className="m-replies-detail">
             {attending.length} attending · {heads} {heads === 1 ? 'head' : 'heads'}
             {checkedIn ? ` · ${checkedIn} checked in` : null}
+            {approvalRequests ? ` · ${approvalRequests} awaiting approval` : null}
+            {waitlisted ? ` · ${waitlisted} waitlisted` : null}
           </p>
         </section>
       ) : null}
@@ -264,7 +314,13 @@ export default async function AppInvitationPage({
         ) : (
           <ul className="m-guests">
             {guests.map((guest) => {
-              const status = STATUS_LABEL[guest.status] ?? STATUS_LABEL.invited;
+                const status = isAwaitingApproval(guest)
+                  ? { label: 'Awaiting approval', tone: 'is-maybe' }
+                  : isWaitlisted(guest)
+                    ? { label: 'Waitlisted', tone: 'is-invited' }
+                    : guest.approvalStatus === 'declined'
+                      ? { label: 'Request declined', tone: 'is-no' }
+                      : STATUS_LABEL[guest.status] ?? STATUS_LABEL.invited;
               return (
                 <li key={guest.id}>
                   <span className="m-guest-name">

@@ -10,6 +10,7 @@ export function reminderRecipients(
 ): Guest[] {
   return guests.filter((guest) => {
     if (guest.companionOf) return false;
+    if (guest.approvalStatus === 'pending' || guest.approvalStatus === 'waitlisted' || guest.approvalStatus === 'declined') return false;
     if (guest.status === 'no') return false;
     if (audience === 'pending' && guest.status !== 'invited') return false;
     if (audience === 'maybe' && guest.status !== 'maybe') return false;

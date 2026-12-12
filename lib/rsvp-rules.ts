@@ -1,4 +1,5 @@
 import type { Guest, Invitation } from './types';
+import { isConfirmedAttendee } from './rsvp-status';
 
 /**
  * The reply rules, kept apart from the route that stores them.
@@ -17,7 +18,18 @@ export function clampCount(value: unknown, min: number, max: number): number {
 
 /** One head per attending guest: the people named, or the guest plus their plus-ones. */
 export const partySize = (guest: Guest): number =>
-  guest.status === 'yes' ? Math.max(1, guest.adults + guest.children, 1 + guest.plusOnes) : 0;
+  isConfirmedAttendee(guest) ? Math.max(1, guest.adults + guest.children, 1 + guest.plusOnes) : 0;
+
+/** Requested seats for a reply row, including separately named companions. */
+export function requestedPartySize(guests: Guest[], guest: Guest): number {
+  const primary = guest.status === 'yes'
+    ? Math.max(1, guest.adults + guest.children, 1 + guest.plusOnes)
+    : 0;
+  const companions = guests
+    .filter((candidate) => candidate.companionOf === guest.id)
+    .reduce((sum, candidate) => sum + Math.max(1, candidate.adults + candidate.children, 1 + candidate.plusOnes), 0);
+  return primary + companions;
+}
 
 /** A decline or a maybe keeps no party, so a later yes cannot inherit stale counts. */
 export function clearParty(guest: Guest): void {

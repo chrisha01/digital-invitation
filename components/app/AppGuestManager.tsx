@@ -8,6 +8,7 @@ import ContextualGuide from '@/components/app/ContextualGuide';
 import { useCopy } from '@/components/useCopy';
 import { guestsOnPlan, PLAN_LABELS, type PlanKey } from '@/lib/plan-caps';
 import type { Guest, Invitation, RsvpStatus } from '@/lib/types';
+import { isAwaitingApproval, isBlockedFromCheckIn, isConfirmedAttendee, isWaitlisted } from '@/lib/rsvp-status';
 import styles from './AppGuestManager.module.css';
 
 const guestRowId = (id: string) => `guest-row-${id}`;
@@ -18,6 +19,13 @@ const STATUS_LABEL: Record<RsvpStatus, string> = {
   maybe: 'Maybe',
   invited: 'Invited',
 };
+
+function guestStatusLabel(guest: Guest): string {
+  if (isAwaitingApproval(guest)) return 'Awaiting approval';
+  if (isWaitlisted(guest)) return 'Waitlisted';
+  if (guest.approvalStatus === 'declined') return 'Request declined';
+  return STATUS_LABEL[guest.status];
+}
 
 async function readGuestChange(response: Response): Promise<{ guests: Guest[]; removed?: Guest }> {
   const body = (await response.json().catch(() => null)) as
@@ -79,9 +87,11 @@ export default function AppGuestManager({
   const router = useRouter();
 
   const counts = useMemo(() => {
-    const attending = guests.filter((guest) => guest.status === 'yes').length;
+    const attending = guests.filter(isConfirmedAttendee).length;
+    const approval = guests.filter((guest) => !guest.companionOf && isAwaitingApproval(guest)).length;
+    const waitlisted = guests.filter((guest) => !guest.companionOf && isWaitlisted(guest)).length;
     const checked = guests.filter((guest) => guest.checkedInAt).length;
-    return { invited: guests.length, attending, checked };
+    return { invited: guests.length, attending, checked, approval, waitlisted };
   }, [guests]);
 
   // The same ceiling the guest routes enforce, read over what is on screen.
@@ -281,6 +291,13 @@ export default function AppGuestManager({
           <small>Checked in</small>
         </div>
       </div>
+      {counts.approval || counts.waitlisted ? (
+        <p className="m-meta m-approval-counts">
+          {counts.approval ? `${counts.approval} awaiting approval` : null}
+          {counts.approval && counts.waitlisted ? ' · ' : null}
+          {counts.waitlisted ? `${counts.waitlisted} waitlisted` : null}
+        </p>
+      ) : null}
 
       {/* Paper gets the names and replies; the screen keeps the controls. */}
       <section className="m-print-list">
@@ -302,7 +319,7 @@ export default function AppGuestManager({
               <tr key={guest.id}>
                 <td>{guest.name}</td>
                 <td>{guest.household || '—'}</td>
-                <td>{STATUS_LABEL[guest.status]}</td>
+                <td>{guestStatusLabel(guest)}</td>
                 <td>{guest.checkedInAt ? 'Checked in' : '—'}</td>
               </tr>
             ))}
@@ -429,9 +446,22 @@ export default function AppGuestManager({
                 <span className="m-guest-name">
                   {guest.name}
                   {guest.household ? <small>{guest.household}</small> : null}
+                  {isAwaitingApproval(guest) ? <small className="m-approval-state">Awaiting approval</small> : null}
+                  {isWaitlisted(guest) ? <small className="m-waitlist-state">Waitlisted</small> : null}
+                  {guest.approvalStatus === 'declined' ? <small className="m-approval-state">Request declined</small> : null}
                   {guest.id === addedGuest?.id ? <span className={styles.badge}>Just added</span> : null}
                 </span>
                 <span className="m-guest-controls">
+                  {!guest.companionOf && isAwaitingApproval(guest) ? (
+                    <>
+                      <button type="button" className="btn btn-primary btn-small" disabled={writing} onClick={() => void patchGuest(guest, { approvalStatus: 'approved' })}>Approve</button>
+                      {initial.settings.waitlistEnabled === true ? <button type="button" className="btn btn-ghost btn-small" disabled={writing} onClick={() => void patchGuest(guest, { approvalStatus: 'waitlisted' })}>Waitlist</button> : null}
+                      <button type="button" className="btn btn-ghost btn-small" disabled={writing} onClick={() => void patchGuest(guest, { approvalStatus: 'declined' })}>Decline</button>
+                    </>
+                  ) : null}
+                  {!guest.companionOf && isWaitlisted(guest) ? (
+                    <button type="button" className="btn btn-primary btn-small" disabled={writing} onClick={() => void patchGuest(guest, { approvalStatus: 'approved' })}>Approve place</button>
+                  ) : null}
                   <select
                     className="m-select"
                     value={guest.status}
@@ -448,7 +478,8 @@ export default function AppGuestManager({
                   <button
                     type="button"
                     className={`btn btn-small ${guest.checkedInAt ? 'btn-ghost' : 'btn-primary'}`}
-                    disabled={writing}
+                    disabled={writing || isBlockedFromCheckIn(guest)}
+                    title={isBlockedFromCheckIn(guest) ? 'Only approved guests can check in' : undefined}
                     onClick={() => void toggleCheckIn(guest)}
                   >
                     {guest.checkedInAt ? 'Checked in ✓' : 'Check in'}

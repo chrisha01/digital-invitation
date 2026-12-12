@@ -61,14 +61,16 @@ function guest(id: string, name: string, over: Partial<Guest> = {}): Guest {
 
 /** A stored invitation with two guests on the list and replies open. */
 async function seed(over: Partial<Invitation> = {}): Promise<Invitation> {
+  const base = buildInvitation();
   const invitation: Invitation = {
-    ...buildInvitation(),
+    ...base,
     event: {
-      ...buildInvitation().event,
+      ...base.event,
       title: 'A Late-Summer Supper',
       host: 'Amelia & Jonah',
       startsAt: '2027-09-11T19:00',
     },
+    settings: { ...base.settings, visibility: 'link-only' },
     guests: [guest('guest_ada', 'Ada Lovelace'), guest('guest_grace', 'Grace Hopper')],
     ...over,
   };
@@ -203,7 +205,7 @@ describe('guest page link access', () => {
 
   it('shows an anonymous visitor only the projected card', async () => {
     const invitation = await seed({
-      settings: { ...buildInvitation().settings, showGuestList: false },
+      settings: { ...buildInvitation().settings, visibility: 'link-only', showGuestList: false },
       guests: [
         guest('guest_ada', 'Ada Lovelace', {
           email: 'ada@example.com',
@@ -232,7 +234,7 @@ describe('guest page link access', () => {
 
   it('shows confirmed names when the host allows a guest list, and none for a maybe', async () => {
     const invitation = await seed({
-      settings: { ...buildInvitation().settings, showGuestList: true },
+      settings: { ...buildInvitation().settings, visibility: 'link-only', showGuestList: true },
       guests: [
         guest('guest_ada', 'Ada Lovelace', { status: 'yes' }),
         guest('guest_grace', 'Grace Hopper', { status: 'maybe' }),
@@ -252,7 +254,7 @@ describe('rsvp endpoint authorization', () => {
 
   it('refuses a reply after the deadline and leaves the row alone', async () => {
     const invitation = await seed({
-      settings: { ...buildInvitation().settings, deadline: '2020-01-01T00:00' },
+      settings: { ...buildInvitation().settings, visibility: 'link-only', deadline: '2020-01-01T00:00' },
     });
     const response = await post(invitation.id, {
       name: 'Ada Lovelace',
@@ -271,7 +273,7 @@ describe('rsvp endpoint authorization', () => {
 
   it('refuses a reply when the host turned replies off', async () => {
     const invitation = await seed({
-      settings: { ...buildInvitation().settings, collectRsvp: false },
+      settings: { ...buildInvitation().settings, visibility: 'link-only', collectRsvp: false },
     });
     const response = await post(invitation.id, { name: 'Ada', attending: 'yes' });
 
@@ -304,7 +306,7 @@ describe('rsvp endpoint authorization', () => {
 
   it('leaves the exact signed party alone when an RSVP resubmits without party edits', async () => {
     const invitation = await seed({
-      settings: { ...buildInvitation().settings, headcount: false, allowPlusOnes: true, maxPlusOnes: 0 },
+      settings: { ...buildInvitation().settings, visibility: 'link-only', headcount: false, allowPlusOnes: true, maxPlusOnes: 0 },
       guests: [
         guest('guest_ada', 'Ada', { status: 'yes', adults: 1 }),
         guest('guest_grace', 'Grace', { status: 'yes', adults: 1, companionOf: 'guest_ada', checkedInAt: '2026-01-01' }),

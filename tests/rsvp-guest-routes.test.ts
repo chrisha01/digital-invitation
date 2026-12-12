@@ -9,6 +9,7 @@ import type { Guest, Invitation } from '@/lib/types';
 const state = vi.hoisted(() => ({ invitation: undefined as Invitation | undefined, cookie: undefined as string | undefined, user: 'test-owner' }));
 vi.mock('@/lib/store', () => ({
   getInvitation: async () => structuredClone(state.invitation),
+  isExpiredInvitationDraft: async () => false,
   ownerPlan: async () => 'note',
   mutateInvitation: async (id: string, update: (invitation: Invitation) => void) => {
     const copy = structuredClone(state.invitation);
@@ -20,9 +21,14 @@ vi.mock('@/lib/store', () => ({
 }));
 vi.mock('@/lib/auth', () => ({
   currentUser: async () => ({ id: state.user, email: 'host@example.test' }),
+  currentUserFromRequest: async () => ({ id: state.user, email: 'host@example.test' }),
   sessionSecret: async () => 'test-only-secret-for-local-unit-tests',
 }));
-vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => ({ value: state.cookie }) }) }));
+vi.mock('@/lib/draft-access', () => ({ hasDraftAccess: async () => false }));
+vi.mock('next/headers', () => ({ cookies: async () => ({
+  get: () => ({ value: state.cookie }),
+  getAll: () => state.cookie ? [{ name: 'gatherly_reply', value: state.cookie }] : [],
+}) }));
 
 const primary: Guest = {
   id: 'guest_ada', name: 'Ada', email: '', tag: '', status: 'yes', plusOnes: 0,
@@ -37,7 +43,7 @@ beforeEach(() => {
   const invitation = buildInvitation();
   invitation.ownerId = 'test-owner';
   invitation.guests = structuredClone([primary, companion]);
-  invitation.settings = { ...invitation.settings, collectRsvp: true, headcount: false, allowPlusOnes: true, maxPlusOnes: 2 };
+  invitation.settings = { ...invitation.settings, visibility: 'link-only', collectRsvp: true, headcount: false, allowPlusOnes: true, maxPlusOnes: 2 };
   state.invitation = invitation;
   state.cookie = undefined;
   state.user = 'test-owner';

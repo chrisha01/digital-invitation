@@ -124,7 +124,9 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
       seating: current.seating ?? null,
     };
     current.guests = guests;
-    if (current.seating) current.seating = handOverSeat(current.seating, fromId, intoId);
+    if (current.seating) {
+      current.seating = dropUnknownChairs(handOverSeat(current.seating, fromId, intoId), current.guests);
+    }
     merged = true;
   });
 

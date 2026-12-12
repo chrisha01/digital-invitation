@@ -40,12 +40,11 @@ describe('public design gallery', () => {
     expect(html).toMatch(/aria-label="Design categories" aria-describedby="design-category-hint"/);
   });
 
-  it('takes a guest from a paid design to the eligible plans, not Note', async () => {
+  it('lets free guests start with designs that previously required a paid plan', async () => {
     const html = await gallery();
-    const paidLink = html.match(/<a[^>]*aria-label="Pressed Bloom[^>]*>/)?.[0] ?? '';
-    expect(paidLink).toContain('href="#paid-plans"');
-    expect(paidLink).toContain('See paid plans');
-    expect(html.includes('href="/create?design=gilded-arch"')).toBe(true);
+    expect(html).toContain('href="/create?design=pressed-bloom"');
+    expect(html).toContain('href="/create?design=gilded-arch"');
+    expect(html).not.toContain('See paid plans');
   });
 
   it('explains unavailable paid checkout before the price details and links back to free designs', async () => {

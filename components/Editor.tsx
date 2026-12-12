@@ -7,7 +7,6 @@ import saveStyles from './EditorSaveFeedback.module.css';
 import { useInvitationEditor } from './useInvitationEditor';
 import InvitationCard from './InvitationCard';
 import EnvelopeCard from './EnvelopeCard';
-import PlanBadge from './PlanBadge';
 import { DRIFTS } from './CardDrift';
 import { normalizeHex } from '@/lib/color';
 import { backdropStyle } from '@/lib/backdrop';
@@ -16,7 +15,7 @@ import { DESIGNS, defaultBackdrop, defaultCard, defaultEnvelope, getDesign, reso
 import { buildInvitation, newId } from '@/lib/defaults';
 import { ENVELOPE_ANIMATIONS, envelopeAnimation } from '@/lib/envelope-animations';
 import { FONTS } from '@/lib/fonts';
-import { designAllowed, designsOnPlan, type PlanKey } from '@/lib/plan-caps';
+import type { PlanKey } from '@/lib/plan-caps';
 import { MOTIFS } from '@/lib/motifs';
 import type {
   BackdropPattern,
@@ -30,6 +29,8 @@ import type {
   SealStyle,
   TextLayer,
 } from '@/lib/types';
+import ClaimDraftAction from '@/components/app/ClaimDraftAction';
+import EventVisibilityToggle from '@/components/app/EventVisibilityToggle';
 
 const SECTIONS = [
   ['design', 'Design'],
@@ -276,13 +277,15 @@ export default function Editor({
 }: {
   initial: Invitation;
   explicitFullEditor?: boolean;
-  /** The account's plan. Only the free Note tier limits which designs can be picked. */
+  /** The account's plan, used for invitation, guest and premium tool limits. */
   plan: PlanKey;
 }) {
   const { inv, update: set, status, retry, leaving, afterSave } = useInvitationEditor(initial, 650);
-  const invitationHref = `/app/i/${inv.id}`;
+  const invitationHref = inv.ownerId ? `/app/i/${inv.id}` : `/i/${inv.id}`;
   const guestsHref = `/host/${inv.id}`;
-  const previewHref = `${invitationHref}/guest?from=${explicitFullEditor ? 'full-editor' : 'editor'}`;
+  const previewHref = inv.ownerId
+    ? `${invitationHref}/guest?from=${explicitFullEditor ? 'full-editor' : 'editor'}`
+    : `/i/${inv.id}`;
   const leaveFor = (href: string) => void afterSave(href);
   const envelopeLook = resolveEnvelope(inv.envelope, inv.designSlug);
   const [section, setSection] = useState<Section>('design');
@@ -292,10 +295,34 @@ export default function Editor({
   const [view, setView] = useState<'card' | 'envelope'>('card');
   const [guides, setGuides] = useState(true);
   const [imageNotice, setImageNotice] = useState<string | null>(null);
+  const [locationNotice, setLocationNotice] = useState('');
   const portraitAnchor = useRef<HTMLDivElement>(null);
   const textAnchor = useRef<HTMLDivElement>(null);
   const photoAnchor = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLElement>(null);
+
+  function useVenueLocation() {
+    setLocationNotice('');
+    if (!navigator.geolocation) {
+      setLocationNotice('Location is not available in this browser.');
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      ({ coords }) => {
+        set((draft) => {
+          draft.discoverability = {
+            ...draft.discoverability,
+            area: draft.discoverability?.area ?? '',
+            latitude: Math.round(coords.latitude * 100) / 100,
+            longitude: Math.round(coords.longitude * 100) / 100,
+          };
+        });
+        setLocationNotice('Approximate venue location saved.');
+      },
+      () => setLocationNotice('Could not get your location. Allow access or try again at the venue.'),
+      { enableHighAccuracy: false, maximumAge: 60_000, timeout: 12_000 },
+    );
+  }
 
   // Keep the stage in step when a section is chosen programmatically (for
   // example selecting a text layer jumps to the Text panel).
@@ -490,13 +517,28 @@ export default function Editor({
         <div className={`topbar-right ${saveStyles.legacyActions}`}>
           <EditorSaveFeedback status={status} retry={retry} className="save-state" />
           <Link
-            className="btn btn-ghost"
-            href={guestsHref}
+            className="btn btn-ghost editor-mode-toggle"
+            href={`/app/i/${encodeURIComponent(inv.id)}/edit?mode=quick`}
             prefetch={false}
-            onNavigate={(event) => { event.preventDefault(); leaveFor(guestsHref); }}
+            onNavigate={(event) => {
+              event.preventDefault();
+              leaveFor(`/app/i/${encodeURIComponent(inv.id)}/edit?mode=quick`);
+            }}
           >
-            Guests
+            Quick setup
           </Link>
+          {inv.ownerId ? (
+            <Link
+              className="btn btn-ghost"
+              href={guestsHref}
+              prefetch={false}
+              onNavigate={(event) => { event.preventDefault(); leaveFor(guestsHref); }}
+            >
+              Guests
+            </Link>
+          ) : (
+            <ClaimDraftAction invitationId={inv.id} />
+          )}
           <button
             type="button"
             className={`btn btn-ghost ${saveStyles.preview}`}
@@ -540,19 +582,15 @@ export default function Editor({
               <h2 className="panel-title">Design</h2>
               <p className="panel-note">
                 {plan === 'note'
-                  ? `Pick a starting design. The Note plan opens the first ${designsOnPlan(plan)}; the ◆ mark picks out the rest, which a larger plan opens.`
+                  ? 'All invitation designs are available on every plan.'
                   : 'Pick a starting design. Words are kept; colours, artwork and type are restyled.'}
               </p>
               <div className="design-grid">
                 {DESIGNS.map((design, index) => {
-                  // The card already on this design stays pickable: a downgrade
-                  // must not lock the host out of their own invitation.
-                  const locked =
-                    !designAllowed(plan, index) && inv.designSlug !== design.slug;
                   return (
                   <div
                     key={design.slug}
-                    className={`design-chip ${inv.designSlug === design.slug ? 'is-active' : ''} ${locked ? 'is-locked' : ''}`}
+                    className={`design-chip ${inv.designSlug === design.slug ? 'is-active' : ''}`}
                   >
                     <span className="design-thumb" aria-hidden="true">
                       <InvitationCard inv={designPreviews[index]} />
@@ -560,16 +598,10 @@ export default function Editor({
                     <button
                       type="button"
                       className="design-pick"
-                      onClick={() => {
-                        if (locked) return;
-                        applyDesign(design.slug);
-                      }}
-                      disabled={locked}
-                      aria-disabled={locked}
-                      title={locked ? `${design.name} — available on Letter` : design.blurb}
+                      onClick={() => applyDesign(design.slug)}
+                      title={design.blurb}
                     >
                       <span className="design-name">{design.name}</span>
-                      {locked ? <PlanBadge /> : null}
                     </button>
                   </div>
                   );
@@ -1428,6 +1460,37 @@ export default function Editor({
           {section === 'settings' && (
             <div className="panel-body">
               <h2 className="panel-title">RSVPs &amp; guest list</h2>
+              <EventVisibilityToggle
+                value={inv.settings.visibility ?? 'link-only'}
+                idPrefix={`full-editor-visibility-${inv.id}`}
+                onChange={(visibility) => set((draft) => { draft.settings.visibility = visibility; })}
+              />
+              {inv.settings.visibility === 'private' ? (
+                <p className="panel-note">Add guests and share only their signed personal invitation links. The general invitation link will not show event details.</p>
+              ) : inv.settings.visibility === 'public' ? (
+                <div className="event-discovery-settings">
+                  <p className="panel-note">Anyone can discover and open a public event. Search shows only its title, date, host and approximate area, but the invitation page shows the full Address field. Leave Address blank or use a venue you are comfortable sharing publicly.</p>
+                  <Field label="Public area" hint="Use a neighborhood or city, not a street address.">
+                    <input
+                      className="input"
+                      maxLength={100}
+                      value={inv.discoverability?.area ?? ''}
+                      placeholder="e.g. East Village, New York"
+                      onChange={(event) => set((draft) => {
+                        draft.discoverability = {
+                          ...draft.discoverability,
+                          area: event.target.value.slice(0, 100),
+                        };
+                      })}
+                    />
+                  </Field>
+                  <button type="button" className="btn btn-ghost btn-small" onClick={useVenueLocation}>Set approximate venue location</button>
+                  {locationNotice ? <p className="panel-note" role="status">{locationNotice}</p> : null}
+                  {typeof inv.discoverability?.latitude !== 'number' || typeof inv.discoverability?.longitude !== 'number' ? (
+                    <p className="panel-note">To be discoverable, set this while you are at the venue. Gatherly rounds the location and never shows its coordinates.</p>
+                  ) : null}
+                </div>
+              ) : null}
               <Toggle
                 label="Collect RSVPs"
                 checked={inv.settings.collectRsvp}
@@ -1481,6 +1544,18 @@ export default function Editor({
                 }
               />
               <Toggle
+                label="Require host approval for yes replies"
+                checked={inv.settings.requireApproval === true}
+                onChange={(checked) =>
+                  set((draft) => {
+                    draft.settings.requireApproval = checked;
+                  })
+                }
+              />
+              <p className="panel-note">
+                Guests can request a place. Requests stay out of confirmed attendance, event capacity, seating and check-in until you approve them. Requests still count toward your plan’s guest limit.
+              </p>
+              <Toggle
                 label="Ask for a mobile number"
                 checked={inv.settings.textUpdates !== false}
                 onChange={(checked) =>
@@ -1508,6 +1583,18 @@ export default function Editor({
                   }
                 />
               </Field>
+              <Toggle
+                label="Offer a waitlist when full"
+                checked={inv.settings.waitlistEnabled === true}
+                onChange={(checked) =>
+                  set((draft) => {
+                    draft.settings.waitlistEnabled = checked;
+                  })
+                }
+              />
+              <p className="panel-note">
+                Guests choose whether to join when capacity is reached. Approving a waitlisted party checks capacity again.
+              </p>
               <Field label="RSVP deadline">
                 <input
                   className="input"

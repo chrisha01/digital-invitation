@@ -10,19 +10,19 @@ function EditorLoading() {
 }
 
 const FullEditor = dynamic(() => import('@/components/Editor'), { loading: EditorLoading });
-const SimpleEditor = dynamic(() => import('./AppCardEditor'), { loading: EditorLoading });
+const QuickSetup = dynamic(() => import('./QuickInvitationSetup'), { loading: EditorLoading });
 
 export default function ResponsiveInvitationEditor({ initial, plan }: { initial: Invitation; plan: PlanKey }) {
-  const [mode, setMode] = useState<'full' | 'simple' | null>(null);
+  const [mode, setMode] = useState<'full' | 'quick' | null>(null);
 
   useEffect(() => {
-    // Match the workspace breakpoint after hydration. Select once per visit so
-    // resizing never replaces a mounted autosaver or loses the editor's state.
-    const full = window.matchMedia('(min-width: 1024px)').matches;
-    setMode((selected) => selected ?? (full ? 'full' : 'simple'));
+    // Start with the essentials on every screen size. The full canvas editor
+    // remains one explicit switch away.
+    const requested = new URLSearchParams(window.location.search).get('mode');
+    setMode(requested === 'full' ? 'full' : 'quick');
   }, []);
 
   if (mode === null) return <EditorLoading />;
-  const Editor = mode === 'full' ? FullEditor : SimpleEditor;
-  return <Editor initial={initial} plan={plan} />;
+  if (mode === 'full') return <FullEditor initial={initial} plan={plan} />;
+  return <QuickSetup initial={initial} fullHref={`/app/i/${encodeURIComponent(initial.id)}/edit?mode=full`} />;
 }

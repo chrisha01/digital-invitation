@@ -1,4 +1,4 @@
-import { NOTE_DESIGN_LIMIT, NOTE_GUEST_LIMIT, PLAN_CAPS, PLAN_TEXT_ALLOWANCE } from '@/lib/plan-caps';
+import { NOTE_GUEST_LIMIT, PLAN_CAPS } from '@/lib/plan-caps';
 
 export type FaqItem = { q: string; a: string };
 
@@ -6,13 +6,13 @@ export type FaqItem = { q: string; a: string };
  * The landing page's questions, in one place so the visible list and the
  * FAQPage structured data cannot say different things.
  *
- * Answers name the real limits and the places the product stops (no provider,
- * no texting on Note) rather than promising more than the build enforces.
+ * Answers name the real limits and service requirements rather than promising
+ * more than the build enforces.
  */
 export const HOME_FAQ: FaqItem[] = [
   {
     q: 'Is Gatherly free?',
-    a: `Yes. The free Note plan includes ${PLAN_CAPS.note} invitation at a time, up to ${NOTE_GUEST_LIMIT} guests and a choice of ${NOTE_DESIGN_LIMIT} designs. You can send an invitation link and track RSVPs. No credit card required.`,
+    a: `Yes. Create ${PLAN_CAPS.note === 1 ? 'one' : PLAN_CAPS.note} free invitation at a time for up to ${NOTE_GUEST_LIMIT} guests, with every invitation design, shareable links and RSVP tracking. No credit card required.`,
   },
   {
     q: 'Do I need to download an app?',
@@ -36,7 +36,7 @@ export const HOME_FAQ: FaqItem[] = [
   },
   {
     q: 'Can Gatherly text my guests?',
-    a: `Letter includes up to ${PLAN_TEXT_ALLOWANCE.letter} guest texts a month; Suite includes up to ${PLAN_TEXT_ALLOWANCE.suite}. Guests must give you their number and agree to receive texts. Email and text updates need a connected sending service, but your invitation link works without one.`,
+    a: 'Guest text updates are separate from the free invitation and RSVP tools and require a connected sending service. Guests must give you their number and agree to receive texts. Your invitation link works without that service.',
   },
   {
     q: 'What happens after the event?',
@@ -49,7 +49,7 @@ export default function HomeFaq() {
     <section className="section" id="faq" tabIndex={-1}>
       <div className="section-head">
         <h2>Questions</h2>
-        <span className="muted small">Straight answers, including the limits</span>
+        <span className="muted small">Free invitations, clear answers</span>
       </div>
       <div className="faq">
         {HOME_FAQ.map((item) => (

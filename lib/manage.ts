@@ -1,4 +1,5 @@
 import type { EmailBlast, Guest, Reminder, ReminderAudience, TextAudience } from './types';
+import { isConfirmedAttendee } from './rsvp-status';
 
 /** Same shape check the send routes use, so the counts on screen match what goes out. */
 export function mailOk(value?: string) {
@@ -50,7 +51,7 @@ export function consentedGuests(guests: Guest[]) {
 export function textAudienceCounts(guests: Guest[]) {
   const consented = consentedGuests(guests);
   return {
-    attending: consented.filter((guest) => guest.status === 'yes').length,
+    attending: consented.filter(isConfirmedAttendee).length,
     pending: consented.filter((guest) => guest.status === 'invited').length,
     all: consented.length,
   };
@@ -59,7 +60,7 @@ export function textAudienceCounts(guests: Guest[]) {
 export function textTargetsFor(guests: Guest[], audience: TextAudience) {
   return consentedGuests(guests).filter((guest) =>
     audience === 'attending'
-      ? guest.status === 'yes'
+      ? isConfirmedAttendee(guest)
       : audience === 'pending'
         ? guest.status === 'invited'
         : true,
@@ -77,7 +78,7 @@ export function emailableGuests(guests: Guest[]) {
 export function emailAudienceCounts(guests: Guest[]) {
   const emailable = emailableGuests(guests);
   return {
-    attending: emailable.filter((guest) => guest.status === 'yes').length,
+    attending: emailable.filter(isConfirmedAttendee).length,
     pending: emailable.filter((guest) => guest.status === 'invited').length,
     all: emailable.length,
   };
@@ -86,7 +87,7 @@ export function emailAudienceCounts(guests: Guest[]) {
 export function emailTargetsFor(guests: Guest[], audience: TextAudience) {
   return emailableGuests(guests).filter((guest) =>
     audience === 'attending'
-      ? guest.status === 'yes'
+      ? isConfirmedAttendee(guest)
       : audience === 'pending'
         ? guest.status === 'invited'
         : true,

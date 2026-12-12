@@ -16,5 +16,7 @@
   "0014_camera_schedule.sql",
   "0015_camera_blurred_teasers.sql",
   "0016_manual_album_visibility.sql",
-  "0017_short_shared_links.sql"
+  "0017_short_shared_links.sql",
+  "0018_anonymous_draft_claims.sql",
+  "0019_nearby_event_discovery.sql"
 ]

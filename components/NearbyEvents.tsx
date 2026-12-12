@@ -1,0 +1,298 @@
+'use client';
+
+import { useEffect, useState, type CSSProperties, type FormEvent } from 'react';
+import { getDesign } from '@/lib/designs';
+import styles from './NearbyEvents.module.css';
+
+type PublicEvent = {
+  id: string;
+  title: string;
+  host: string;
+  startsAt: string;
+  area: string;
+  designSlug: string;
+  distanceKm?: number;
+};
+
+type SearchMode = 'all' | 'city' | 'nearby';
+type PublicEventPage = { events: PublicEvent[]; hasMore: boolean };
+
+function formatDate(value: string): string {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime())
+    ? 'Date to be announced'
+    : date.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+}
+
+async function requestPublicEvents(city?: string, offset = 0): Promise<PublicEventPage> {
+  const params = new URLSearchParams();
+  if (city) params.set('city', city);
+  if (offset) params.set('offset', String(offset));
+  const serialized = params.toString();
+  const query = serialized ? `?${serialized}` : '';
+  const response = await fetch(`/api/discover/events${query}`, { cache: 'no-store' });
+  const body = (await response.json().catch(() => null)) as
+    | { events?: PublicEvent[]; hasMore?: boolean; error?: string }
+    | null;
+  if (!response.ok) throw new Error(body?.error ?? 'Could not load public events.');
+  return { events: body?.events ?? [], hasMore: body?.hasMore ?? false };
+}
+
+export default function NearbyEvents() {
+  const [events, setEvents] = useState<PublicEvent[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [mode, setMode] = useState<SearchMode>('all');
+  const [error, setError] = useState('');
+  const [city, setCity] = useState('');
+  const [activeCity, setActiveCity] = useState('');
+  const [radiusKm, setRadiusKm] = useState(30);
+  const [offset, setOffset] = useState(0);
+  const [hasMore, setHasMore] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    requestPublicEvents()
+      .then((page) => {
+        if (!active) return;
+        setEvents(page.events);
+        setHasMore(page.hasMore);
+        setOffset(page.events.length);
+        setMode('all');
+      })
+      .catch((problem: unknown) => {
+        if (active) setError(problem instanceof Error ? problem.message : 'Could not load public events.');
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => { active = false; };
+  }, []);
+
+  async function showAll() {
+    setLoading(true);
+    setError('');
+    try {
+      const page = await requestPublicEvents();
+      setEvents(page.events);
+      setHasMore(page.hasMore);
+      setOffset(page.events.length);
+      setMode('all');
+      setActiveCity('');
+      setCity('');
+    } catch (problem) {
+      setError(problem instanceof Error ? problem.message : 'Could not load public events.');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function searchCity(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const value = city.trim();
+    if (!value) {
+      setError('Enter a city or area to search.');
+      return;
+    }
+    setLoading(true);
+    setError('');
+    try {
+      const page = await requestPublicEvents(value);
+      setEvents(page.events);
+      setHasMore(page.hasMore);
+      setOffset(page.events.length);
+      setMode('city');
+      setActiveCity(value);
+    } catch (problem) {
+      setError(problem instanceof Error ? problem.message : 'Could not search this city.');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function findNearby() {
+    if (!navigator.geolocation) {
+      setError('Location search is not available in this browser.');
+      return;
+    }
+
+    setLoading(true);
+    setError('');
+    try {
+      const position = await new Promise<GeolocationPosition>((resolve, reject) => {
+        navigator.geolocation.getCurrentPosition(resolve, reject, {
+          enableHighAccuracy: false,
+          maximumAge: 60_000,
+          timeout: 12_000,
+        });
+      });
+      const response = await fetch('/api/discover/nearby', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          latitude: position.coords.latitude,
+          longitude: position.coords.longitude,
+          radiusKm,
+        }),
+      });
+      const body = (await response.json().catch(() => null)) as
+        | { events?: PublicEvent[]; error?: string }
+        | null;
+      if (!response.ok) throw new Error(body?.error ?? 'Could not find nearby events.');
+      setEvents(body?.events ?? []);
+      setHasMore(false);
+      setOffset(0);
+      setMode('nearby');
+      setActiveCity('');
+    } catch (problem) {
+      const locationError = problem as GeolocationPositionError | null;
+      setError(locationError && typeof locationError.code === 'number'
+        ? locationError.code === 1
+          ? 'Allow location access in your browser to find events nearby.'
+          : 'We could not determine your location. You can try again.'
+        : problem instanceof Error ? problem.message : 'Could not find nearby events.');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function loadMore() {
+    if (loading || loadingMore || !hasMore || mode === 'nearby') return;
+    setLoadingMore(true);
+    setError('');
+    try {
+      const page = await requestPublicEvents(mode === 'city' ? activeCity : undefined, offset);
+      setEvents((current) => [...current, ...page.events]);
+      setOffset((current) => current + page.events.length);
+      setHasMore(page.hasMore);
+    } catch (problem) {
+      setError(problem instanceof Error ? problem.message : 'Could not load more public events.');
+    } finally {
+      setLoadingMore(false);
+    }
+  }
+
+  const heading = mode === 'nearby'
+    ? 'Events near you'
+    : mode === 'city'
+      ? `Events in ${activeCity}`
+      : 'All public events';
+
+  return (
+    <section className="nearby-events" aria-labelledby="nearby-events-title" aria-busy={loading}>
+      <div className="nearby-events-heading">
+        <div>
+          <p className="m-eyebrow">Gather publicly</p>
+          <h2 id="nearby-events-title">{heading}</h2>
+          <p>Only events their hosts choose to make public appear here.</p>
+        </div>
+        <div className="nearby-events-controls">
+          {mode !== 'all' ? (
+            <button className="btn btn-ghost" type="button" onClick={() => void showAll()} disabled={loading}>
+              All public events
+            </button>
+          ) : null}
+          <form className="discover-city-filter" onSubmit={(event) => void searchCity(event)}>
+            <label className="sr-only" htmlFor="discover-city">Filter by city or area</label>
+            <input
+              id="discover-city"
+              className="input"
+              type="search"
+              maxLength={100}
+              placeholder="Search a city or area"
+              value={city}
+              onChange={(event) => setCity(event.target.value)}
+            />
+            <button className="btn btn-ghost" type="submit" disabled={loading}>
+              Search city
+            </button>
+          </form>
+          <label className="nearby-events-radius">
+            Within
+            <select className="input" value={radiusKm} onChange={(event) => setRadiusKm(Number(event.target.value))}>
+              <option value={5}>5 km</option>
+              <option value={10}>10 km</option>
+              <option value={30}>30 km</option>
+            </select>
+          </label>
+          <button className="btn btn-primary" type="button" onClick={() => void findNearby()} disabled={loading}>
+            {loading ? 'Loading events…' : 'Use my location'}
+          </button>
+        </div>
+      </div>
+      <p className="nearby-events-privacy">Your location is used only when you choose Nearby and is not saved to your account.</p>
+      {error ? <p className="nearby-events-message" role="alert">{error}</p> : null}
+      {loading ? (
+        <>
+          <p className={`nearby-events-message ${styles.loadingStatus}`} role="status">Loading public events…</p>
+          <div className={`nearby-events-grid ${styles.skeletonGrid}`} aria-hidden="true">
+            {Array.from({ length: 6 }, (_, index) => (
+              <div className={styles.skeletonCard} key={index}>
+                <span className={styles.skeletonKicker} />
+                <span className={styles.skeletonTitle} />
+                <span className={styles.skeletonMeta} />
+                <span className={styles.skeletonArea} />
+              </div>
+            ))}
+          </div>
+        </>
+      ) : null}
+      {!loading && !error && !events.length ? (
+        <p className="nearby-events-message" role="status">
+          {mode === 'nearby'
+            ? `No public events found within ${radiusKm} km yet. Check back soon.`
+            : mode === 'city'
+              ? `No public events found in ${activeCity} yet. Try another city or view all events.`
+              : 'No public events yet. Check back soon.'}
+        </p>
+      ) : null}
+      {!loading && events.length ? (
+        <>
+          <p className="nearby-events-message" role="status">{events.length} public {events.length === 1 ? 'event' : 'events'}</p>
+          <div className="nearby-events-grid">
+            {events.map((event, index) => {
+              const design = getDesign(event.designSlug || 'gilded-arch');
+              const eventStyle = {
+                '--result-index': index % 8,
+                '--event-design-bg': design.card.background,
+                '--event-design-ink': design.card.ink,
+                '--event-design-accent': design.card.accent,
+                '--event-design-border': design.card.borderColor,
+                '--event-design-heading': design.heading,
+              } as CSSProperties;
+              return (
+                <a
+                  className={`nearby-event-card ${styles.resultCard}`}
+                  href={`/i/${encodeURIComponent(event.id)}?view=details`}
+                  key={event.id}
+                  style={eventStyle}
+                >
+                  <div className={styles.eventArtwork} data-motif={design.card.motif}>
+                    <h3 className={styles.artTitle}>{event.title}</h3>
+                    <span className={styles.artRule} />
+                  </div>
+                  <div className={styles.eventDetails}>
+                    <p>{formatDate(event.startsAt)}{event.host ? ` · Hosted by ${event.host}` : ''}</p>
+                    <div className={styles.eventFooter}>
+                      {event.area ? <span className={styles.eventArea}>{event.area}</span> : <span />}
+                      {typeof event.distanceKm === 'number' ? (
+                        <span className="nearby-event-distance">{Math.round(event.distanceKm)} km away</span>
+                      ) : null}
+                    </div>
+                  </div>
+                </a>
+              );
+            })}
+          </div>
+          {hasMore ? (
+            <div className="nearby-events-more">
+              <button className="btn btn-ghost" type="button" onClick={() => void loadMore()} disabled={loadingMore}>
+                {loadingMore ? 'Loading more…' : 'Show more events'}
+              </button>
+            </div>
+          ) : null}
+        </>
+      ) : null}
+    </section>
+  );
+}

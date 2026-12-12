@@ -24,7 +24,8 @@ import {
   usableSeats,
 } from '@/lib/seating';
 import type { SeatMode } from '@/lib/seating';
-import type { Invitation, SeatShape, SeatingPlan, VenueItem, VenueShape } from '@/lib/types';
+import type { Invitation, SeatShape, SeatingPlan, VenueItem, VenueShape } from '@/lib/types';
+import { isAwaitingApproval, isConfirmedAttendee, isWaitlisted } from '@/lib/rsvp-status';
 
 type Status = 'saved' | 'saving' | 'retrying' | 'failed';
 
@@ -116,14 +117,16 @@ export default function AppSeatingPlan({ initial }: { initial: Invitation }) {
 
   const items = useMemo(() => plan.items ?? [], [plan.items]);
   const attending = useMemo(
-    () => initial.guests.filter((guest) => guest.status === 'yes'),
+    () => initial.guests.filter(isConfirmedAttendee),
     [initial.guests],
   );
   const seated = useMemo(() => seatedGuestIds(plan), [plan]);
   const unseated = attending.filter((guest) => !seated.has(guest.id));
   const totalSeats = plan.tables.reduce((sum, table) => sum + table.seats, 0);
   const totalHeads = attending.reduce((sum, guest) => sum + partySize(guest), 0);
-  const awaiting = initial.guests.filter((guest) => guest.status === 'invited').length;
+  const awaiting = initial.guests.filter((guest) => guest.status === 'invited').length;
+  const approvalRequests = initial.guests.filter((guest) => !guest.companionOf && isAwaitingApproval(guest)).length;
+  const waitlisted = initial.guests.filter((guest) => !guest.companionOf && isWaitlisted(guest)).length;
   const selectedTable =
     selected?.kind === 'table' ? plan.tables.find((table) => table.id === selected.id) ?? null : null;
   const selectedItem =
@@ -134,7 +137,10 @@ export default function AppSeatingPlan({ initial }: { initial: Invitation }) {
 
   const guidance = useMemo(() => {
     if (!attending.length) {
-      return 'No one has accepted yet. Parties appear here as replies come in.';
+      if (approvalRequests || waitlisted) {
+        return `${approvalRequests ? `${approvalRequests} request${approvalRequests === 1 ? '' : 's'} await approval` : ''}${approvalRequests && waitlisted ? ' · ' : ''}${waitlisted ? `${waitlisted} guest${waitlisted === 1 ? '' : 's'} waitlisted` : ''}. Approved guests appear here for seating.`;
+      }
+      return 'No one has accepted yet. Parties appear here as replies come in.';
     }
     if (!plan.tables.length) {
       return 'Add a table, then send each party to it. The plan saves as you go.';
@@ -146,7 +152,10 @@ export default function AppSeatingPlan({ initial }: { initial: Invitation }) {
     if (drift.length) {
       return 'Everyone is seated, but some parties changed size after you placed them. Reseat them, then mark the plan final.';
     }
-    if (awaiting) {
+    if (approvalRequests || waitlisted) {
+      return `${approvalRequests ? `${approvalRequests} request${approvalRequests === 1 ? '' : 's'} await approval` : ''}${approvalRequests && waitlisted ? ' · ' : ''}${waitlisted ? `${waitlisted} guest${waitlisted === 1 ? '' : 's'} waitlisted` : ''}. They are not seated until approved.`;
+    }
+    if (awaiting) {
       return plan.finalized
         ? `Seated guests can see their table. ${awaiting} ${awaiting === 1 ? 'guest has' : 'guests have'} not replied yet — seat them when they do.`
         : `${awaiting} ${awaiting === 1 ? 'guest has' : 'guests have'} not replied yet. Mark the plan final when the last replies arrive.`;
@@ -154,7 +163,7 @@ export default function AppSeatingPlan({ initial }: { initial: Invitation }) {
     return plan.finalized
       ? 'The plan is final. Each guest sees their table on the invitation.'
       : 'Everyone who replied has a chair. Mark the plan final when you are happy.';
-  }, [attending.length, plan.tables.length, plan.finalized, unseated.length, awaiting, drift.length]);
+  }, [attending.length, plan.tables.length, plan.finalized, unseated.length, awaiting, drift.length, approvalRequests, waitlisted]);
 
     useEffect(() => {
     const body = payload(plan);

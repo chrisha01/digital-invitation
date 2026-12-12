@@ -1,8 +1,9 @@
 import type { Guest, Invitation } from './types';
+import { isConfirmedAttendee } from './rsvp-status';
 
 /** One head per attending party, counting adults, children and unnamed plus-ones. */
 export const guestHeads = (guest: Guest) =>
-  guest.status === 'yes' ? Math.max(1, guest.adults + guest.children, 1 + guest.plusOnes) : 0;
+  isConfirmedAttendee(guest) ? Math.max(1, guest.adults + guest.children, 1 + guest.plusOnes) : 0;
 
 export function checkInCounts(invitation: Invitation) {
   const expected = invitation.guests.reduce((sum, guest) => sum + guestHeads(guest), 0);

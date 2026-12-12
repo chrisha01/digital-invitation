@@ -169,6 +169,16 @@ export function objectKey(url: string): string | null {
   }
 }
 
+/** True when a stored image URL points at the legacy public bucket/CDN origin. */
+export function isLegacyPublicImageUrl(url: string): boolean {
+  const current = settings();
+  return Boolean(
+    current?.legacyPublicBase &&
+    url.startsWith(`${current.legacyPublicBase}/`) &&
+    objectKey(url),
+  );
+}
+
 /** Rewrites legacy public storage links to this app's private-bucket route. */
 export function privateImageUrl(url: string): string {
   const key = objectKey(url);

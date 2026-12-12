@@ -5,6 +5,11 @@ import { passCode } from '@/lib/checkin';
 import { guestFacing } from '@/lib/guest-view';
 import { guestToken, readReplyCookie, REPLY_COOKIE, verifyGuestToken } from '@/lib/guest-token';
 import { guestCameraUrl } from '@/lib/camera-integration';
+import { isConfirmedAttendee } from '@/lib/rsvp-status';
+import { notFound } from 'next/navigation';
+import { canManage } from '@/lib/access';
+import { currentUserFromRequest } from '@/lib/auth';
+import { hasDraftAccess } from '@/lib/draft-access';
 import type { Invitation } from '@/lib/types';
 
 /**
@@ -19,26 +24,37 @@ export async function GuestCard({
   id,
   g,
   t,
+  startAtDetails = false,
 }: {
   invitation: Invitation;
   id: string;
   g?: string;
   t?: string;
+  startAtDetails?: boolean;
 }) {
+  const cookieJar = await cookies();
+  const cookieHeader = cookieJar.getAll().map(({ name, value }) => `${name}=${value}`).join('; ');
+  const request = new Request('http://localhost', { headers: { cookie: cookieHeader } });
   // Explicit personal links take precedence, including invalid ones. Only a
   // generic URL may use the personal proof retained in this browser.
   const resume = g === undefined && t === undefined
-    ? readReplyCookie((await cookies()).get(REPLY_COOKIE)?.value)
+    ? readReplyCookie(cookieJar.get(REPLY_COOKIE)?.value)
     : null;
   const linkedId = resume?.id ?? g;
   const proof = resume?.token ?? t;
   const linked = linkedId ? invitation.guests.find((candidate) => candidate.id === linkedId) ?? null : null;
   const guest = linked && (await verifyGuestToken(id, linked.id, proof)) ? linked : null;
+  if (invitation.settings.visibility === 'private' && !guest) {
+    const user = await currentUserFromRequest(request);
+    const draftOwner = await hasDraftAccess(request, id);
+    if (!canManage(invitation, user) && !draftOwner) notFound();
+  }
+  const proofToken = guest ? await guestToken(id, guest.id) : null;
   const cameraUrl = await guestCameraUrl(id);
 
   // The door team scans this pass; the code also works typed in by hand.
   let passSvg: string | null = null;
-  if (guest) {
+  if (guest && isConfirmedAttendee(guest)) {
     try {
       passSvg = await QRCode.toString(passCode(invitation.id, guest.id), {
         type: 'svg',
@@ -54,14 +70,23 @@ export async function GuestCard({
 
   return (
     <GuestView
-      inv={guestFacing(invitation, guest)}
-      cameraUrl={cameraUrl}
+      inv={guestFacing(
+        invitation,
+        guest,
+        invitation.settings.visibility === 'private' && guest && proofToken
+          ? { guestId: guest.id, token: proofToken }
+          : undefined,
+      )}
+      // Moments links are independent bearer links. Don't publish one from an
+      // invite-only event until camera access can use the same guest proof.
+      cameraUrl={invitation.settings.visibility === 'private' ? null : cameraUrl}
+      startAtDetails={startAtDetails}
       viewer={{
         guest,
         // A name taken from an unproved id is not printed anywhere: the page
         // says the link is out of date instead.
         name: guest?.name ?? null,
-        token: guest ? await guestToken(id, guest.id) : null,
+        token: proofToken,
         passSvg,
         // A personal link that names a guest but cannot prove it: a signature
         // from before a secret change, or a name since removed from the list.

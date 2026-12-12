@@ -6,7 +6,7 @@ import { replyCompanions } from '@/lib/guest-view';
 import { guestsOnPlan } from '@/lib/plan-caps';
 import { rateGate } from '@/lib/rate-limit';
 import { clampCount, fitsCapacity, guestForReply, rsvpClosedReason } from '@/lib/rsvp-rules';
-import { getInvitation, mutateInvitation, ownerPlan } from '@/lib/store';
+import { getInvitation, isExpiredInvitationDraft, mutateInvitation, ownerPlan } from '@/lib/store';
 import type { RsvpStatus } from '@/lib/types';
 
 export const dynamic = 'force-dynamic';
@@ -22,9 +22,11 @@ const WINDOW_MS = 10 * 60 * 1000;
 
 class RsvpError extends Error {
   status: number;
-  constructor(message: string, status: number) {
+  waitlistAvailable: boolean;
+  constructor(message: string, status: number, waitlistAvailable = false) {
     super(message);
     this.status = status;
+    this.waitlistAvailable = waitlistAvailable;
   }
 }
 
@@ -46,6 +48,7 @@ type Body = {
   /** Signature from this guest's personal link; an id without one proves nothing. */
   guestToken?: string;
   companions?: string[];
+  joinWaitlist?: boolean;
 };
 
 export async function POST(request: Request, ctx: { params: Promise<{ id: string }> }) {
@@ -85,6 +88,21 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
   // the row. Read before the write; enforced inside the transaction below, so a
   // reply cannot add the row that takes a free invitation past its limit.
   const stored = await getInvitation(id);
+  if (await isExpiredInvitationDraft(id)) {
+    return gate.applyCookie(NextResponse.json(
+      { error: 'This invitation has expired.' },
+      { status: 404, headers: { 'cache-control': 'private, no-store' } },
+    ));
+  }
+  if (
+    stored?.settings.visibility === 'private' &&
+    (!signedGuestId || !stored.guests.some((guest) => guest.id === signedGuestId))
+  ) {
+    return gate.applyCookie(NextResponse.json(
+      { error: 'This event is private. Use your personal invitation link to reply.' },
+      { status: 404, headers: { 'cache-control': 'private, no-store' } },
+    ));
+  }
   const room = guestsOnPlan(await ownerPlan(stored?.ownerId));
 
   let savedGuestId: string | null = null;
@@ -140,14 +158,19 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
       guest.smsConsent = phone ? Boolean(body?.smsConsent) : false;
 
       const status = attending as RsvpStatus;
-      const alreadyAttending = signedGuestId === guest.id && guest.status === 'yes' && status === 'yes';
-      const preserveParty = alreadyAttending && body?.plusOnes === undefined && body?.adults === undefined && body?.children === undefined &&
+      const previousStatus = guest.status;
+      const previousApproval = guest.approvalStatus;
+      const wasYes = previousStatus === 'yes';
+      const alreadyAttending = signedGuestId === guest.id && wasYes && status === 'yes';
+      const preserveParty = alreadyAttending && previousApproval !== 'declined' && !body?.joinWaitlist &&
+        body?.plusOnes === undefined && body?.adults === undefined && body?.children === undefined &&
         body?.companions === undefined;
       guest.status = status;
       guest.answers = answers;
       guest.message = (body?.message ?? '').slice(0, 2000);
       guest.respondedAt = new Date().toISOString();
       savedGuestId = guest.id;
+      if (status !== 'yes') delete guest.approvalStatus;
       if (preserveParty) return;
 
       const headcount = invitation.settings.headcount;
@@ -165,20 +188,67 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
       // Each named companion becomes their own guest row, so a plus-one can be
       // renamed and seated in a chair of their own.
       const size = status === 'yes' ? (headcount ? Math.max(1, adults + children) : 1 + plusOnes) : 0;
-
-      if (status === 'yes' && !fitsCapacity(invitation, guest.id, size)) {
-        throw new RsvpError(
-          'Sorry — this event is full. Please reply no or contact the host directly.',
-          409,
-        );
+      const wantedCompanions =
+        status === 'yes' && !headcount && invitation.settings.allowPlusOnes ? plusOnes : 0;
+      const addedRows = Math.max(0, wantedCompanions - companions.length);
+      const planHasRoom = invitation.guests.length + addedRows <= room;
+      if (status === 'yes' && body?.joinWaitlist && !planHasRoom) {
+        throw new RsvpError('This invitation has reached its guest-list limit, so there is no room to add a waitlist entry.', 409);
       }
+
+      let approvalStatus = status === 'yes' ? previousApproval : undefined;
+      if (status === 'yes') {
+        const fits = fitsCapacity(invitation, guest.id, size);
+        const wasConfirmed = wasYes && (previousApproval === undefined || previousApproval === 'approved');
+        if (wasConfirmed && !fits) {
+          if (invitation.settings.waitlistEnabled !== true) {
+            throw new RsvpError(
+              'Your updated party size does not fit. Your current confirmed party size was kept; contact the host if it needs to change.',
+              409,
+            );
+          }
+          if (!body?.joinWaitlist) {
+            throw new RsvpError(
+              'Your updated party size does not fit. Keep your current reply, or join the waitlist for this new party size.',
+              409,
+              planHasRoom,
+            );
+          }
+          if (invitation.settings.waitlistEnabled !== true) {
+            throw new RsvpError('The waitlist is closed. Your current reply was kept.', 409);
+          }
+          approvalStatus = 'waitlisted';
+        } else if (previousApproval === 'waitlisted') {
+          approvalStatus = 'waitlisted';
+        } else if (previousApproval === 'pending') {
+          approvalStatus = 'pending';
+        } else if (!wasConfirmed) {
+          if (!fits) {
+            if (invitation.settings.waitlistEnabled !== true) {
+              throw new RsvpError('Sorry — this event is full. Please contact the host.', 409);
+            }
+            if (!body?.joinWaitlist) {
+              throw new RsvpError(
+                'This event is full. You can join the waitlist instead.',
+                409,
+                planHasRoom,
+              );
+            }
+            if (invitation.settings.waitlistEnabled !== true) {
+              throw new RsvpError('The waitlist is closed. Please contact the host.', 409);
+            }
+            approvalStatus = 'waitlisted';
+          } else {
+            approvalStatus = invitation.settings.requireApproval ? 'pending' : undefined;
+          }
+        }
+      }
+      if (approvalStatus) guest.approvalStatus = approvalStatus;
+      else delete guest.approvalStatus;
 
       // A reply may add this guest's row and the plus-one rows they name. The
       // owner's plan caps every row on the invitation, so a free invitation
       // cannot be grown past it by replying instead of by the guest screen.
-      const wantedCompanions =
-        status === 'yes' && !headcount && invitation.settings.allowPlusOnes ? plusOnes : 0;
-      const addedRows = Math.max(0, wantedCompanions - companions.length);
       if (invitation.guests.length + addedRows > room) {
         throw new RsvpError(
           'Sorry — this invitation has reached its guest limit. Please contact the host directly.',
@@ -207,6 +277,8 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
           // Keep the same row, including its own answers, contact and check-in.
           if (row.status !== 'yes') row.respondedAt = guest!.respondedAt;
           row.status = 'yes';
+          if (approvalStatus) row.approvalStatus = approvalStatus;
+          else delete row.approvalStatus;
           row.adults = 1;
           row.children = 0;
           row.plusOnes = 0;
@@ -219,6 +291,7 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
             email: '',
             tag: `Plus one of ${guest!.name}`,
             status: 'yes',
+            ...(approvalStatus ? { approvalStatus } : {}),
             plusOnes: 0,
             adults: 1,
             children: 0,
@@ -260,7 +333,10 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
   } catch (error) {
     if (error instanceof RsvpError) {
       return gate.applyCookie(
-        NextResponse.json({ error: error.message }, { status: error.status }),
+        NextResponse.json({
+          error: error.message,
+          ...(error.waitlistAvailable ? { waitlistAvailable: true } : {}),
+        }, { status: error.status }),
       );
     }
     return gate.applyCookie(

@@ -1,7 +1,7 @@
 import { Suspense } from 'react';
 import Link from 'next/link';
 import BrandMark from '@/components/BrandMark';
-import Loading from '@/components/Loading';
+import InvitationListSkeleton from '@/components/app/InvitationListSkeleton';
 import DeleteInvitationButton from '@/components/DeleteInvitationButton';
 import RefreshDraftList from '@/components/app/RefreshDraftList';
 import { requireUser } from '@/lib/auth';
@@ -27,7 +27,7 @@ export default async function AppHomePage() {
         <Link className="btn btn-primary" href="/app/create">New invitation</Link>
       </div>
 
-      <Suspense fallback={<Loading />}>
+      <Suspense fallback={<InvitationListSkeleton />}>
         <InvitationList userId={user.id} />
       </Suspense>
     </main>

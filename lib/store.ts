@@ -110,6 +110,13 @@ function toSummary(row: SummaryRow): InvitationSummary {
 function columns(inv: Invitation) {
   const starts = inv.event?.startsAt ? new Date(inv.event.startsAt) : null;
   const now = new Date().toISOString();
+  const rawVisibility = inv.settings?.visibility;
+  const visibility = rawVisibility === 'private' || rawVisibility === 'public' ? rawVisibility : 'link-only';
+  const location = inv.discoverability;
+  const latitude = location?.latitude;
+  const longitude = location?.longitude;
+  const validCoordinates = typeof latitude === 'number' && Number.isFinite(latitude) && latitude >= -90 && latitude <= 90 &&
+    typeof longitude === 'number' && Number.isFinite(longitude) && longitude >= -180 && longitude <= 180;
   return {
     id: inv.id,
     ownerId: inv.ownerId ?? null,
@@ -118,6 +125,10 @@ function columns(inv: Invitation) {
     startsAt: starts && !Number.isNaN(starts.getTime()) ? starts.toISOString() : null,
     createdAt: inv.createdAt || now,
     updatedAt: inv.updatedAt || now,
+    visibility,
+    discoverableArea: typeof location?.area === 'string' ? location.area.trim().slice(0, 100) || null : null,
+    discoveryLatitude: validCoordinates ? Math.round(latitude! * 100) / 100 : null,
+    discoveryLongitude: validCoordinates ? Math.round(longitude! * 100) / 100 : null,
     document: Object.fromEntries(Object.entries(inv).filter(([key]) =>
       !['collaborators', 'pendingCollaborators', 'collaboratorAccountIds'].includes(key))),
   };
@@ -125,8 +136,9 @@ function columns(inv: Invitation) {
 
 const UPSERT = `
   insert into invitations
-    (id, owner_id, title, design_slug, starts_at, created_at, updated_at, document)
-  values ($1, $2, $3, $4, $5, $6, $7, $8)
+    (id, owner_id, title, design_slug, starts_at, created_at, updated_at, event_visibility,
+     discovery_area, discovery_latitude, discovery_longitude, document)
+  values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
   on conflict (id) do update set
     owner_id = excluded.owner_id,
     title = excluded.title,
@@ -134,6 +146,10 @@ const UPSERT = `
     starts_at = excluded.starts_at,
     created_at = excluded.created_at,
     updated_at = excluded.updated_at,
+    event_visibility = excluded.event_visibility,
+    discovery_area = excluded.discovery_area,
+    discovery_latitude = excluded.discovery_latitude,
+    discovery_longitude = excluded.discovery_longitude,
     document = excluded.document
 `;
 
@@ -147,8 +163,134 @@ function upsertValues(inv: Invitation) {
     c.startsAt,
     c.createdAt,
     c.updatedAt,
+    c.visibility,
+    c.discoverableArea,
+    c.discoveryLatitude,
+    c.discoveryLongitude,
     c.document,
   ];
+}
+
+export type NearbyPublicEvent = {
+  id: string;
+  title: string;
+  host: string;
+  startsAt: string;
+  area: string;
+  designSlug: string;
+  distanceKm?: number;
+};
+
+export type PublicEventPage = {
+  events: NearbyPublicEvent[];
+  hasMore: boolean;
+};
+
+/** Browse upcoming, explicitly public events without revealing invitation documents. */
+export async function listPublicEvents(city?: string, offset = 0): Promise<PublicEventPage> {
+  const pageSize = 60;
+  const query = `
+    select id,
+           coalesce(nullif(document->'event'->>'title', ''), nullif(title, ''), 'Gathering') as event_title,
+           coalesce(document->'event'->>'host', '') as host,
+           starts_at,
+           coalesce(discovery_area, '') as area,
+           coalesce(nullif(design_slug, ''), 'gilded-arch') as design_slug
+      from invitations
+     where event_visibility = 'public'
+       and starts_at > now()
+       and ($1::text is null or strpos(lower(coalesce(discovery_area, '')), lower($1)) > 0)
+       and not exists (
+         select 1 from invitation_draft_claims expired_draft
+          where expired_draft.invitation_id = invitations.id
+            and expired_draft.expires_at <= now()
+            and invitations.owner_id is null
+       )
+     order by starts_at asc, id asc
+     limit ${pageSize + 1} offset $2`;
+  const { rows } = await getPool().query<{
+    id: string;
+    event_title: string;
+    host: string;
+    starts_at: Date | string;
+    area: string;
+    design_slug: string;
+  }>(query, [city?.trim() || null, offset]);
+  const hasMore = rows.length > pageSize;
+  const events = rows.slice(0, pageSize).map((row) => ({
+    id: row.id,
+    title: row.event_title,
+    host: row.host,
+    startsAt: row.starts_at instanceof Date ? row.starts_at.toISOString() : new Date(row.starts_at).toISOString(),
+    area: row.area,
+    designSlug: row.design_slug || 'gilded-arch',
+  }));
+  return { events, hasMore };
+}
+
+/** Search only explicitly public future events and never select their documents. */
+export async function listNearbyPublicEvents(
+  latitude: number,
+  longitude: number,
+  radiusKm: number,
+): Promise<NearbyPublicEvent[]> {
+  const latDelta = radiusKm / 110.574;
+  const lonDelta = Math.min(180, radiusKm / (111.32 * Math.max(0.01, Math.cos(latitude * Math.PI / 180))));
+  const latMin = Math.max(-90, latitude - latDelta);
+  const latMax = Math.min(90, latitude + latDelta);
+  const lonMin = longitude - lonDelta;
+  const lonMax = longitude + lonDelta;
+  const query = `
+    with candidates as (
+    select id,
+           coalesce(nullif(document->'event'->>'title', ''), nullif(title, ''), 'Gathering') as event_title,
+           coalesce(document->'event'->>'host', '') as host,
+           starts_at,
+           discovery_area as area,
+           coalesce(nullif(design_slug, ''), 'gilded-arch') as design_slug,
+           6371 * 2 * asin(sqrt(least(1,
+             power(sin(radians(discovery_latitude - $1) / 2), 2) +
+             cos(radians($1)) * cos(radians(discovery_latitude)) *
+             power(sin(radians(discovery_longitude - $2) / 2), 2)
+           ))) as distance_km
+      from invitations
+     where event_visibility = 'public'
+       and starts_at > now()
+       and not exists (
+         select 1 from invitation_draft_claims expired_draft
+          where expired_draft.invitation_id = invitations.id
+            and expired_draft.expires_at <= now()
+            and invitations.owner_id is null
+       )
+       and discovery_area is not null
+       and discovery_latitude is not null
+       and discovery_longitude is not null
+       and discovery_latitude between $3 and $4
+       and (($5 < -180 or $6 > 180) or discovery_longitude between $5 and $6)
+    )
+    select id, event_title, host, starts_at, area, design_slug, distance_km
+      from candidates
+     where distance_km <= $7
+     order by distance_km asc, starts_at asc
+     limit 30`;
+  const { rows } = await getPool().query<{
+    id: string;
+    event_title: string;
+    host: string;
+    starts_at: Date | string;
+    area: string;
+    design_slug: string;
+    distance_km: number | string;
+  }>(query, [latitude, longitude, latMin, latMax, lonMin, lonMax, radiusKm]);
+  return rows.map((row) => ({
+    id: row.id,
+    title: row.event_title,
+    host: row.host,
+    startsAt: row.starts_at instanceof Date ? row.starts_at.toISOString() : new Date(row.starts_at).toISOString(),
+    area: row.area,
+    designSlug: row.design_slug || 'gilded-arch',
+    distanceKm: Number(row.distance_km),
+  }));
 }
 
 /** Read just enough to choose the homepage's primary action. */
@@ -180,6 +322,139 @@ export async function getInvitation(id: string): Promise<Invitation | null> {
 export async function putInvitation(invitation: Invitation): Promise<Invitation> {
   await getPool().query(UPSERT, upsertValues(invitation));
   return invitation;
+}
+
+/** Store an anonymous invitation and its credential verifier atomically. */
+export async function createInvitationDraft(
+  invitation: Invitation,
+  secretHash: string,
+  expiresAt: Date,
+): Promise<string[]> {
+  const client = await getPool().connect();
+  try {
+    await client.query('begin');
+    // Expired ownerless drafts no longer have a valid recovery credential or
+    // host. Remove them before adding another anonymous document.
+    const expired = await client.query<{ document: Invitation }>(`
+      with removed as (
+        delete from invitations i
+         using invitation_draft_claims c
+         where c.invitation_id = i.id
+           and i.owner_id is null
+           and c.expires_at <= now()
+         returning i.document
+      )
+      select document from removed`);
+    await client.query(UPSERT, upsertValues({ ...invitation, ownerId: undefined }));
+    await client.query(
+      `insert into invitation_draft_claims (invitation_id, secret_hash, expires_at)
+       values ($1, $2, $3)`,
+      [invitation.id, secretHash, expiresAt.toISOString()],
+    );
+    await client.query('commit');
+    return expired.rows.flatMap(({ document }) => [
+      document.card?.photo,
+      document.card?.portrait,
+      document.backdrop?.image,
+    ].filter((url): url is string => typeof url === 'string' && url.length > 0));
+  } catch (error) {
+    await client.query('rollback').catch(() => undefined);
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+/** Verify a browser's bearer proof for one particular anonymous draft. */
+export async function verifyInvitationDraft(invitationId: string, secretHash: string): Promise<boolean> {
+  const { rows } = await getPool().query<{ valid: boolean }>(
+    `select exists (
+       select 1
+         from invitation_draft_claims c
+         join invitations i on i.id = c.invitation_id
+        where c.invitation_id = $1 and c.secret_hash = $2
+          and c.expires_at > now() and i.owner_id is null
+     ) as valid`,
+    [invitationId, secretHash],
+  );
+  return rows[0]?.valid === true;
+}
+
+/** Whether an unclaimed draft has passed its recovery/public lifetime. */
+export async function isExpiredInvitationDraft(invitationId: string): Promise<boolean> {
+  const { rows } = await getPool().query<{ expired: boolean }>(
+    `select exists (
+       select 1
+         from invitation_draft_claims c
+         join invitations i on i.id = c.invitation_id
+        where c.invitation_id = $1
+          and c.expires_at <= now()
+          and i.owner_id is null
+     ) as expired`,
+    [invitationId],
+  );
+  return rows[0]?.expired === true;
+}
+
+/**
+ * Claim exactly one draft under the account row lock used by plan-cap checks.
+ * When the cap is full, no ownership or credential row is changed so the user
+ * can return after freeing space or changing plans.
+ */
+export async function claimInvitationDraft(
+  invitationId: string,
+  secretHash: string,
+  ownerId: string,
+  cap: number,
+): Promise<'claimed' | 'limit' | 'invalid'> {
+  const client = await getPool().connect();
+  try {
+    await client.query('begin');
+    const { rows: [account] } = await client.query<{ id: string }>(
+      'select id from users where id = $1 for update', [ownerId],
+    );
+    const { rows: [draft] } = await client.query<{ owner_id: string | null; secret_hash: string; expires_at: Date | string }>(
+      `select i.owner_id, c.secret_hash, c.expires_at
+         from invitations i
+         join invitation_draft_claims c on c.invitation_id = i.id
+        where i.id = $1 for update of i, c`,
+      [invitationId],
+    );
+    if (!draft || draft.owner_id !== null || draft.secret_hash !== secretHash ||
+        new Date(draft.expires_at).getTime() <= Date.now()) {
+      await client.query('rollback');
+      return 'invalid';
+    }
+    if (!account) {
+      await client.query('rollback');
+      return 'invalid';
+    }
+
+    const { rows: [count] } = await client.query<{ total: number }>(
+      'select count(*)::int as total from invitations where owner_id = $1',
+      [ownerId],
+    );
+    if (count.total >= cap) {
+      await client.query('rollback');
+      return 'limit';
+    }
+
+    await client.query(
+      `update invitations
+          set owner_id = $2,
+              document = jsonb_set(document, '{ownerId}', to_jsonb($2::text), true)
+        where id = $1 and owner_id is null`,
+      [invitationId, ownerId],
+    );
+    await client.query('delete from invitation_draft_claims where invitation_id = $1', [invitationId]);
+    await client.query('commit');
+    return 'claimed';
+  } catch (error) {
+    await client.query('rollback').catch(() => undefined);
+    throw error;
+  } finally {
+    client.release();
+  }
 }
 
 /**
@@ -350,19 +625,6 @@ export async function settleTextSlot(id: string, slot: number, result: SmsResult
     [id, slot, result.outcome, result.provider, result.outcome === 'accepted' ? result.providerId : null],
   );
   if (rowCount !== 1) throw new Error('SMS reservation could not be settled.');
-}
-
-/** Adopts invitations created before accounts existed; first account only. */
-export async function claimOrphanInvitations(ownerId: string): Promise<number> {
-  const { rows } = await getPool().query<{ id: string }>(
-    `update invitations
-        set owner_id = $1,
-            document = jsonb_set(document, '{ownerId}', to_jsonb($1::text))
-      where owner_id is null
-      returning id`,
-    [ownerId],
-  );
-  return rows.length;
 }
 
 /**

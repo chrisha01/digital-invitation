@@ -1,6 +1,6 @@
-import { DESIGNS } from './designs';
 import {
   LETTER_GUEST_LIMIT,
+  NOTE_GUEST_LIMIT,
   PLAN_CAPS,
   PLAN_LABELS,
   PLAN_PRICES,
@@ -38,10 +38,8 @@ export const PLANS: Plan[] = [
     blurb: 'One invitation, from design to replies.',
     features: [
       '1 invitation at a time',
-      // Spelled out so the only "N designs" a reader meets is the full count
-      // below: this tier is a choice of NOTE_DESIGN_LIMIT, not the catalogue.
-      'Five designs to choose from',
-      'Up to 5 guests',
+      'All invitation designs',
+      `Up to ${NOTE_GUEST_LIMIT} guests`,
       'Envelope, liner and stamp',
       'Shared RSVP link',
       'Guest list, reply table and CSV export',
@@ -59,7 +57,6 @@ export const PLANS: Plan[] = [
     features: [
       '3 invitations at a time',
       `Up to ${LETTER_GUEST_LIMIT} guests`,
-      `All ${DESIGNS.length} designs, every font`,
       'Everything in Note, plus the seating plan',
       `Text updates to guests — ${PLAN_TEXT_ALLOWANCE.letter} texts a month (currently unavailable)`,
       'Room for the next event before the last is over',
@@ -77,7 +74,6 @@ export const PLANS: Plan[] = [
     features: [
       '10 invitations at a time',
       'No guest limit',
-      `All ${DESIGNS.length} designs, every font`,
       `Text updates to guests — ${PLAN_TEXT_ALLOWANCE.suite} texts a month (currently unavailable)`,
       'Everything in Letter',
       'Gatherly Moments shared guest camera and private album',

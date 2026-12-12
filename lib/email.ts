@@ -1,4 +1,5 @@
 import type { Guest, TextAudience } from './types';
+import { isConfirmedAttendee } from './rsvp-status';
 
 export type EmailProvider = 'resend' | 'webhook' | null;
 
@@ -55,7 +56,7 @@ export function looksLikeEmail(value: string | undefined): value is string {
 export function emailRecipients(guests: Guest[], audience: TextAudience): Guest[] {
   return guests.filter((guest) => {
     if (!looksLikeEmail(guest.email)) return false;
-    if (audience === 'attending') return guest.status === 'yes';
+    if (audience === 'attending') return isConfirmedAttendee(guest);
     if (audience === 'pending') return guest.status === 'invited';
     return true;
   });

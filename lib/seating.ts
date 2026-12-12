@@ -1,9 +1,10 @@
 import { newId } from './defaults';
 import type { Guest, SeatShape, SeatTable, SeatingPlan, VenueItem, VenueShape } from './types';
+import { isConfirmedAttendee } from './rsvp-status';
 
 /** How many chairs a party occupies: the largest of its counts. */
 export function partySize(guest: Guest): number {
-  return Math.max(1, guest.adults + guest.children, 1 + guest.plusOnes);
+  return isConfirmedAttendee(guest) ? Math.max(1, guest.adults + guest.children, 1 + guest.plusOnes) : 0;
 }
 
 /** Where each chair sits, as a percentage of the table's own box. */
@@ -234,8 +235,8 @@ export function cleanSeating(input: unknown): SeatingPlan | null {
  * were seated would otherwise leave the seat taken by an id nobody owns, so
  * their chair is handed back and their remembered size dropped.
  */
-export function dropUnknownChairs(plan: SeatingPlan, guests: { id: string }[]): SeatingPlan {
-  const known = new Set(guests.map((guest) => guest.id));
+export function dropUnknownChairs(plan: SeatingPlan, guests: Guest[]): SeatingPlan {
+  const known = new Set(guests.filter(isConfirmedAttendee).map((guest) => guest.id));
 
   const tables = plan.tables.map((table) => {
     const chairs = table.chairs.map((id) => (id && !known.has(id) ? null : id));

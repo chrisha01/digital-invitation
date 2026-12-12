@@ -1,16 +1,16 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { currentUserFromRequest, readSession, SESSION_COOKIE } from '@/lib/auth';
 import { buildInvitation } from '@/lib/defaults';
-import { DESIGNS } from '@/lib/designs';
 import {
-  designAllowed,
-  designsOnPlan,
   PLAN_LABELS,
   planCap,
   planKey,
 } from '@/lib/plan-caps';
 import { myInvitations } from '@/lib/my-invitations';
 import { putInvitationWithinCap } from '@/lib/store';
+import { createDraftCredential, setDraftCookie } from '@/lib/draft-access';
+import { rateGate } from '@/lib/rate-limit';
+import { randomBytes } from 'node:crypto';
 
 export const dynamic = 'force-dynamic';
 
@@ -23,31 +23,149 @@ export async function GET(request: Request) {
 
 export async function POST(request: NextRequest) {
   const user = await readSession(request.cookies.get(SESSION_COOKIE)?.value);
-  if (!user) return NextResponse.json({ error: 'Sign in first.' }, { status: 401 });
+
+  const body = (await request.json().catch(() => null)) as {
+    quickSetup?: boolean;
+    design?: string;
+    title?: string;
+    occasion?: string;
+    startsAt?: string;
+    timeZone?: string;
+    location?: string;
+    discoverabilityArea?: string;
+    host?: string;
+    visibility?: string;
+  } | null;
+  const visibility = body?.visibility;
+  if (visibility !== undefined && !['link-only', 'public', 'private'].includes(visibility)) {
+    return NextResponse.json({ error: 'Choose a valid invitation visibility.' }, { status: 400 });
+  }
+  const invitation = buildInvitation(body?.design);
+  if (visibility) invitation.settings.visibility = visibility as NonNullable<typeof invitation.settings.visibility>;
+  if (body?.quickSetup) {
+    invitation.title = 'Untitled invitation';
+    invitation.event = {
+      ...invitation.event,
+      title: 'Your event',
+      host: '',
+      startsAt: '',
+      endsAt: '',
+      location: '',
+      address: '',
+      description: '',
+      dressCode: '',
+    };
+    for (const layer of invitation.card.layers) {
+      if (['Hosts', 'Occasion', 'Date', 'Time', 'Venue', 'Address'].includes(layer.name)) {
+        layer.text = '';
+        layer.visible = false;
+      }
+    }
+  }
+  const title = body?.title?.trim().slice(0, 100);
+  const location = body?.location?.trim().slice(0, 160);
+  const host = body?.host?.trim().slice(0, 100);
+  if (title) {
+    invitation.title = title;
+    invitation.event.title = title;
+    if (body?.quickSetup) {
+      const titleLayer = invitation.card.layers.find((layer) => layer.name === 'Hosts');
+      if (titleLayer) {
+        titleLayer.text = title;
+        titleLayer.visible = true;
+      }
+    }
+  }
+  const occasion = body?.occasion?.trim().slice(0, 100);
+  const occasionLayer = invitation.card.layers.find((layer) => layer.name === 'Occasion');
+  if (occasionLayer && body?.quickSetup) {
+    occasionLayer.text = occasion ?? '';
+    occasionLayer.visible = Boolean(occasion);
+  }
+  if (host) {
+    invitation.event.host = host;
+    const hostsLayer = body?.quickSetup ? null : invitation.card.layers.find((layer) => layer.name === 'Hosts');
+    if (hostsLayer) {
+      hostsLayer.text = host;
+      hostsLayer.visible = true;
+    }
+  }
+  if (location) {
+    invitation.event.location = location;
+    const venueLayer = invitation.card.layers.find((layer) => layer.name === 'Venue');
+    if (venueLayer) {
+      venueLayer.text = location;
+      venueLayer.visible = true;
+    }
+  }
+  const discoverabilityArea = body?.discoverabilityArea?.trim().slice(0, 100);
+  // The event venue may be a private or exact address. Discovery uses a
+  // separate, host-entered city/neighborhood label instead of exposing it.
+  if (invitation.settings.visibility === 'public' && discoverabilityArea) {
+    invitation.discoverability = { area: discoverabilityArea };
+  }
+  if (body?.startsAt) {
+    // datetime-local values are wall time with no timezone. Creation clients
+    // convert them to an ISO instant and send their IANA timezone separately,
+    // so the database and every server can persist the same event instant.
+    const startsValue = typeof body.startsAt === 'string' ? body.startsAt : '';
+    const hasExplicitOffset = /(?:Z|[+-]\d{2}:\d{2})$/i.test(startsValue);
+    const startsAt = hasExplicitOffset ? new Date(startsValue) : null;
+    const timeZone = typeof body.timeZone === 'string' ? body.timeZone.trim() || 'UTC' : 'UTC';
+    let formatter: Intl.DateTimeFormat | null = null;
+    try {
+      formatter = new Intl.DateTimeFormat('en-US', { timeZone });
+      formatter.format(new Date(0));
+    } catch {
+      formatter = null;
+    }
+    if (!startsAt || Number.isNaN(startsAt.getTime()) || !formatter) {
+      return NextResponse.json({ error: 'Choose a valid event date, time, and timezone.' }, { status: 400 });
+    }
+    if (startsAt && formatter) {
+      invitation.event.startsAt = startsAt.toISOString();
+      invitation.event.endsAt = new Date(startsAt.getTime() + 4 * 60 * 60 * 1000).toISOString();
+      invitation.settings.deadline = null;
+      const dateLayer = invitation.card.layers.find((layer) => layer.name === 'Date');
+      const timeLayer = invitation.card.layers.find((layer) => layer.name === 'Time');
+      const localMinute = new Intl.DateTimeFormat('en-US', {
+        timeZone, minute: 'numeric',
+      }).format(startsAt);
+      if (dateLayer) dateLayer.text = startsAt.toLocaleDateString('en-US', {
+        weekday: 'long', month: 'long', day: 'numeric', timeZone,
+      });
+      if (timeLayer) timeLayer.text = startsAt.toLocaleTimeString('en-US', {
+        hour: 'numeric', minute: localMinute === '0' ? undefined : '2-digit', timeZone,
+      });
+      if (dateLayer) dateLayer.visible = true;
+      if (timeLayer) timeLayer.visible = true;
+    }
+  }
+  if (!user) {
+    const gate = await rateGate(request, 'anonymous-invitation-create', 8, 60 * 60 * 1000);
+    if (!gate.ok) return gate.response;
+    try {
+      // Legacy invitation IDs have only 32 bits of entropy. Anonymous links
+      // are public bearer links until claimed, so mint a much stronger ID.
+      invitation.id = `inv_${randomBytes(16).toString('hex')}`;
+      const { secret } = await createDraftCredential(invitation);
+      const response = NextResponse.json({ invitation }, { status: 201 });
+      setDraftCookie(response, invitation.id, secret);
+      return gate.applyCookie(response);
+    } catch (error) {
+      console.error('Error creating anonymous invitation:', error instanceof Error ? error.message : error);
+      return gate.applyCookie(NextResponse.json(
+        { error: 'Failed to start an invitation. Please try again.' },
+        { status: 500 },
+      ));
+    }
+  }
 
   const plan = planKey(user.plan);
-
-  const body = (await request.json().catch(() => null)) as { design?: string } | null;
-  const invitation = buildInvitation(body?.design);
   invitation.ownerId = user.id;
 
-  // The design limit is a position in the catalogue, read through the same rule
-  // the editor and the design gallery use. Counting designs already started
-  // would be a second idea of the limit: it never matched the grid's lock, and
-  // with one invitation per free account it could never be reached.
-  const designIndex = DESIGNS.findIndex((design) => design.slug === invitation.designSlug);
-  if (!designAllowed(plan, designIndex)) {
-    return NextResponse.json(
-      {
-        error: `The ${PLAN_LABELS[plan]} plan opens ${designsOnPlan(plan)} designs. ` +
-          'Choose one of those, or ask for a larger plan.',
-        plan,
-        reason: 'designs',
-        cap: designsOnPlan(plan),
-      },
-      { status: 403 },
-    );
-  }
+  // Designs are open on every plan; invitation and guest caps remain enforced
+  // by the account's plan below.
 
   const cap = planCap(plan);
   try {

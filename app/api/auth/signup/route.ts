@@ -1,7 +1,6 @@
 import { NextResponse } from 'next/server';
 import {
   createUser,
-  isOnlyUser,
   issueSession,
   SESSION_COOKIE,
   sessionCookieOptions,
@@ -11,7 +10,7 @@ import { appOrigin } from '@/lib/app-origin';
 import { DEFAULT_AUTH_DESTINATION, safeAuthDestination } from '@/lib/auth-destination';
 import { emailSetup } from '@/lib/email';
 import { rateGate } from '@/lib/rate-limit';
-import { claimOrphanInvitations } from '@/lib/store';
+import { applyDraftClaim } from '@/lib/draft-access';
 import { sendVerification } from '@/lib/verify-email';
 
 export const dynamic = 'force-dynamic';
@@ -52,10 +51,6 @@ export async function POST(request: Request) {
       );
     }
 
-    // Invitations made before accounts existed belong to the person who sets up
-    // the first account on this machine.
-    if (await isOnlyUser(user.id)) await claimOrphanInvitations(user.id);
-
     let verification: 'sent' | 'failed' | 'skipped' = 'skipped';
     if (setup.provider && origin) {
       try {
@@ -72,6 +67,8 @@ export async function POST(request: Request) {
     // Nothing signs in until the address is confirmed; a delivery that failed
     // can be retried from the sign-in page without losing the account.
     if (user.emailVerified) {
+      const draftClaim = await applyDraftClaim(request, response, user);
+      response.headers.set('x-gatherly-draft-claim', draftClaim);
       response.cookies.set(
         SESSION_COOKIE,
         await issueSession(user.id, user.sessionVersion),
