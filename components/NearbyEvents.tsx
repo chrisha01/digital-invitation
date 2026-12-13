@@ -46,6 +46,7 @@ export default function NearbyEvents() {
   const [city, setCity] = useState('');
   const [activeCity, setActiveCity] = useState('');
   const [radiusKm, setRadiusKm] = useState(30);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [nearbyOptionsOpen, setNearbyOptionsOpen] = useState(false);
   const [nearbyStage, setNearbyStage] = useState<'location' | 'events' | null>(null);
   const [offset, setOffset] = useState(0);
@@ -83,6 +84,7 @@ export default function NearbyEvents() {
       setActiveCity('');
       setCity('');
       setNearbyOptionsOpen(false);
+      setFiltersOpen(false);
     } catch (problem) {
       setError(problem instanceof Error ? problem.message : 'Could not load public events.');
     } finally {
@@ -107,6 +109,7 @@ export default function NearbyEvents() {
       setMode('city');
       setActiveCity(value);
       setNearbyOptionsOpen(false);
+      setFiltersOpen(false);
     } catch (problem) {
       setError(problem instanceof Error ? problem.message : 'Could not search this city.');
     } finally {
@@ -150,6 +153,8 @@ export default function NearbyEvents() {
       setOffset(0);
       setMode('nearby');
       setActiveCity('');
+      setFiltersOpen(false);
+      setNearbyOptionsOpen(false);
     } catch (problem) {
       const locationError = problem as GeolocationPositionError | null;
       setError(locationError && typeof locationError.code === 'number'
@@ -193,51 +198,67 @@ export default function NearbyEvents() {
           <h2 id="nearby-events-title">{heading}</h2>
           <p>Only events their hosts choose to make public appear here.</p>
         </div>
-        <div className="nearby-events-controls">
+        <div className={`nearby-events-controls ${styles.controls}`}>
           {mode !== 'all' ? (
             <button className="btn btn-ghost" type="button" onClick={() => void showAll()} disabled={loading}>
               All public events
             </button>
           ) : null}
-          <form className="discover-city-filter" onSubmit={(event) => void searchCity(event)}>
-            <label className="sr-only" htmlFor="discover-city">Filter by city or area</label>
-            <input
-              id="discover-city"
-              className="input"
-              type="search"
-              maxLength={100}
-              placeholder="Search a city or area"
-              value={city}
-              onChange={(event) => setCity(event.target.value)}
-            />
-            <button className="btn btn-ghost" type="submit" disabled={loading}>
-              Search city
-            </button>
-          </form>
           <button
-            className="btn btn-ghost nearby-events-nearby-toggle"
+            className={`btn btn-ghost ${styles.mobileFilterToggle}`}
             type="button"
-            aria-expanded={nearbyOptionsOpen}
-            aria-controls="discover-nearby-options"
-            onClick={() => setNearbyOptionsOpen((open) => !open)}
+            aria-expanded={filtersOpen}
+            aria-controls="discover-location-filters"
+            onClick={() => setFiltersOpen((open) => !open)}
           >
-            {nearbyOptionsOpen ? 'Close nearby search' : 'Find nearby events'}
+            {filtersOpen ? 'Hide location filters' : 'Filter by city or nearby'}
           </button>
-          {nearbyOptionsOpen ? (
-            <div className="nearby-events-options" id="discover-nearby-options">
-              <label className="nearby-events-radius">
-                Within
-                <select className="input" value={radiusKm} onChange={(event) => setRadiusKm(Number(event.target.value))}>
-                  <option value={5}>5 km</option>
-                  <option value={10}>10 km</option>
-                  <option value={30}>30 km</option>
-                </select>
-              </label>
-              <button className="btn btn-primary" type="button" onClick={() => void findNearby()} disabled={loading}>
-                {nearbyStage === 'location' ? 'Getting your location…' : nearbyStage === 'events' ? 'Finding events…' : 'Use my location'}
+          <div
+            className={`${styles.locationFilters}${filtersOpen ? ` ${styles.locationFiltersOpen}` : ''}`}
+            id="discover-location-filters"
+          >
+            <form className="discover-city-filter" onSubmit={(event) => void searchCity(event)}>
+              <label className="sr-only" htmlFor="discover-city">Filter by city or area</label>
+              <input
+                id="discover-city"
+                className="input"
+                type="search"
+                maxLength={100}
+                placeholder="Search a city or area"
+                value={city}
+                onChange={(event) => setCity(event.target.value)}
+              />
+              <button className="btn btn-ghost" type="submit" disabled={loading}>
+                Search city
               </button>
+            </form>
+            <div className={styles.nearbyFilter}>
+              <button
+                className="btn btn-ghost nearby-events-nearby-toggle"
+                type="button"
+                aria-expanded={nearbyOptionsOpen}
+                aria-controls="discover-nearby-options"
+                onClick={() => setNearbyOptionsOpen((open) => !open)}
+              >
+                {nearbyOptionsOpen ? 'Close nearby search' : 'Find nearby events'}
+              </button>
+              {nearbyOptionsOpen ? (
+                <div className="nearby-events-options" id="discover-nearby-options">
+                  <label className="nearby-events-radius">
+                    Within
+                    <select className="input" value={radiusKm} onChange={(event) => setRadiusKm(Number(event.target.value))}>
+                      <option value={5}>5 km</option>
+                      <option value={10}>10 km</option>
+                      <option value={30}>30 km</option>
+                    </select>
+                  </label>
+                  <button className="btn btn-primary" type="button" onClick={() => void findNearby()} disabled={loading}>
+                    {nearbyStage === 'location' ? 'Getting your location…' : nearbyStage === 'events' ? 'Finding events…' : 'Use my location'}
+                  </button>
+                </div>
+              ) : null}
             </div>
-          ) : null}
+          </div>
         </div>
       </div>
       <p className="nearby-events-privacy">Your location is used only when you choose Nearby and is not saved to your account.</p>
@@ -258,17 +279,26 @@ export default function NearbyEvents() {
         </>
       ) : null}
       {!loading && !error && !events.length ? (
-        <p className="nearby-events-message" role="status">
-          {mode === 'nearby'
-            ? `No public events found within ${radiusKm} km yet. Check back soon.`
+        <div className={`nearby-events-message ${styles.emptyState}`} role="status">
+          <p>{mode === 'nearby'
+            ? `No public events found within ${radiusKm} km yet.`
             : mode === 'city'
-              ? `No public events found in ${activeCity} yet. Try another city or view all events.`
-              : 'No public events yet. Check back soon.'}
-        </p>
+              ? `No public events found in ${activeCity} yet.`
+              : 'No public events yet.'}</p>
+          {mode === 'all' ? (
+            <a className="btn btn-primary" href="/create">Create a public event</a>
+          ) : (
+            <button className="btn btn-ghost" type="button" onClick={() => void showAll()} disabled={loading}>
+              View all public events
+            </button>
+          )}
+        </div>
       ) : null}
-      {!loading && events.length ? (
+      {!loading && !error && events.length ? (
         <>
-          <p className="nearby-events-message" role="status">{events.length} public {events.length === 1 ? 'event' : 'events'}</p>
+          <p className="nearby-events-message" role="status">
+            {hasMore ? 'Showing ' : ''}{events.length} public {events.length === 1 ? 'event' : 'events'}
+          </p>
           <div className="nearby-events-grid">
             {events.map((event, index) => {
               const design = getDesign(event.designSlug || 'gilded-arch');

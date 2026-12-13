@@ -132,16 +132,16 @@ export default function RsvpForm({
 
       <div className="field">
         <span className="field-label">Reply</span>
-        <div className="seg seg-wrap" role="group" aria-label="Reply">
+        <div className="rsvp-choices" role="group" aria-label="Reply">
           {(['yes', 'no', 'maybe'] as const).map((option) => (
             <button
               type="button"
               key={option}
               aria-pressed={attending === option}
-              className={attending === option ? 'is-on' : ''}
+              className={`rsvp-choice${attending === option ? ' is-on' : ''}`}
               onClick={() => setAttending(option)}
             >
-              {option === 'yes' ? 'Joyfully accept' : option === 'no' ? 'Regretfully decline' : 'Maybe'}
+              {option === 'yes' ? "Yes, I’ll be there" : option === 'no' ? "No, I can’t make it" : 'Maybe'}
             </button>
           ))}
         </div>

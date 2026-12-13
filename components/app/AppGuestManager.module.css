@@ -92,3 +92,34 @@
   margin: 0;
   overflow-wrap: anywhere;
 }
+
+.moreActions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.moreSummary {
+  min-height: 40px;
+  list-style: none;
+  cursor: pointer;
+}
+
+.moreSummary::-webkit-details-marker {
+  display: none;
+}
+
+.moreActionsPanel {
+  display: flex;
+  width: 100%;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-top: 8px;
+}
+
+@media (max-width: 1023px) {
+  .moreActions { flex-basis: 100%; }
+  .moreSummary { min-height: 44px; }
+  .moreActionsPanel { justify-content: flex-start; }
+}

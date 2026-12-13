@@ -44,6 +44,9 @@ async function signIn(user: SessionUser) {
 }
 const route = (id: string) => `https://gatherly.example/api/invitations/${id}`;
 const context = (id: string) => ({ params: Promise.resolve({ id }) });
+const invitationsRequest = () => new Request('https://gatherly.example/api/invitations', {
+  headers: { cookie: `${SESSION_COOKIE}=${browser.cookies.get(SESSION_COOKIE)}` },
+});
 
 it('keeps a legacy email-only grant out of both listing and management', async () => {
   const owner = await account('owner');
@@ -55,7 +58,7 @@ it('keeps a legacy email-only grant out of both listing and management', async (
       'collaboratorAccountIds', jsonb_build_array($3::text)) where id = $1`,
   [invitation.id, helper.email, helper.id]);
   await signIn(helper);
-  expect(await (await list()).json()).toEqual({ invitations: [] });
+  expect(await (await list(invitationsRequest())).json()).toEqual({ invitations: [] });
   expect((await view(new Request(route(invitation.id)), context(invitation.id))).status).toBe(404);
 });
 
@@ -80,7 +83,7 @@ it('sends proof only to the invited mailbox and grants no access before acceptan
   expect(message.text).not.toContain('request.example');
   expect(JSON.stringify(result)).not.toContain('token=');
   await signIn(helper);
-  expect(await (await list()).json()).toEqual({ invitations: [] });
+  expect(await (await list(invitationsRequest())).json()).toEqual({ invitations: [] });
   expect((await view(new Request(route(id)), context(id))).status).toBe(404);
 });
 
@@ -112,7 +115,7 @@ it('accepts once for the signed-in invited account and revokes its route and lis
   expect(responses.map(({ status }) => status).sort()).toEqual([200, 400]);
   await mutateInvitation(id, (stored) => { stored.title = 'Edited title'; });
   expect((await view(new Request(route(id)), context(id))).status).toBe(200);
-  expect(await (await list()).json()).toMatchObject({ invitations: [{ id, role: 'co-host' }] });
+  expect(await (await list(invitationsRequest())).json()).toMatchObject({ invitations: [{ id, role: 'co-host' }] });
 
   const removal = new Request(`${route(id)}/collaborators?${new URLSearchParams({ email: helper.email })}`, { method: 'DELETE' });
   expect((await revoke(removal, context(id))).status).toBe(403);
@@ -121,7 +124,7 @@ it('accepts once for the signed-in invited account and revokes its route and lis
   await signIn(helper);
   expect((await request()).status).toBe(400);
   expect((await view(new Request(route(id)), context(id))).status).toBe(404);
-  expect(await (await list()).json()).toEqual({ invitations: [] });
+  expect(await (await list(invitationsRequest())).json()).toEqual({ invitations: [] });
 });
 
 it('does not transfer an accepted grant when an address is used by a replacement account', async () => {
@@ -136,7 +139,7 @@ it('does not transfer an accepted grant when an address is used by a replacement
   expect(replacement.id).not.toBe(helper.id);
   await signIn(replacement);
   expect((await view(new Request(route(id)), context(id))).status).toBe(404);
-  expect(await (await list()).json()).toEqual({ invitations: [] });
+  expect(await (await list(invitationsRequest())).json()).toEqual({ invitations: [] });
 });
 
 it('invalidates a removed pending link even if the owner re-invites the same address', async () => {
@@ -166,5 +169,5 @@ it('does not record the acceptance credential when the mail provider returns an 
   expect(result.pendingCollaborators).toEqual([helper.email]);
   expect(JSON.stringify(result)).not.toContain('token=');
   await signIn(helper);
-  expect(await (await list()).json()).toEqual({ invitations: [] });
+  expect(await (await list(invitationsRequest())).json()).toEqual({ invitations: [] });
 });

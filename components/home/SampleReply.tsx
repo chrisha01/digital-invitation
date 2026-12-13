@@ -4,8 +4,8 @@ import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { focusSampleTarget } from './sample-focus';
 
 const replies = [
-  ['yes', 'Joyfully accept'],
-  ['no', 'Regretfully decline'],
+  ['yes', "Yes, I’ll be there"],
+  ['no', "No, I can’t make it"],
   ['maybe', 'Maybe'],
 ] as const;
 
@@ -55,12 +55,12 @@ export default function SampleReply({
     <section className="rsvp-card" aria-labelledby="sample-rsvp-title">
       <h3 id="sample-rsvp-title">Will you join us?</h3>
       <p>Try a sample RSVP without entering any personal information.</p>
-      <div className="seg seg-wrap" role="group" aria-label="Sample reply options">
+      <div className="rsvp-choices" role="group" aria-label="Sample reply options">
         {replies.map(([value, label]) => (
           <button
             type="button"
             key={value}
-            className={choice === value ? 'is-on' : ''}
+            className={`rsvp-choice${choice === value ? ' is-on' : ''}`}
             aria-pressed={choice === value}
             ref={choice === value ? (node) => { target.current = node; } : undefined}
             onClick={() => setChoice(value)}

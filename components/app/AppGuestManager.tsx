@@ -451,12 +451,10 @@ export default function AppGuestManager({
                   {guest.approvalStatus === 'declined' ? <small className="m-approval-state">Request declined</small> : null}
                   {guest.id === addedGuest?.id ? <span className={styles.badge}>Just added</span> : null}
                 </span>
-                <span className="m-guest-controls">
+                <div className="m-guest-controls">
                   {!guest.companionOf && isAwaitingApproval(guest) ? (
                     <>
                       <button type="button" className="btn btn-primary btn-small" disabled={writing} onClick={() => void patchGuest(guest, { approvalStatus: 'approved' })}>Approve</button>
-                      {initial.settings.waitlistEnabled === true ? <button type="button" className="btn btn-ghost btn-small" disabled={writing} onClick={() => void patchGuest(guest, { approvalStatus: 'waitlisted' })}>Waitlist</button> : null}
-                      <button type="button" className="btn btn-ghost btn-small" disabled={writing} onClick={() => void patchGuest(guest, { approvalStatus: 'declined' })}>Decline</button>
                     </>
                   ) : null}
                   {!guest.companionOf && isWaitlisted(guest) ? (
@@ -484,35 +482,48 @@ export default function AppGuestManager({
                   >
                     {guest.checkedInAt ? 'Checked in ✓' : 'Check in'}
                   </button>
-                  <button
-                    type="button"
-                    className="btn btn-ghost btn-small"
-                    disabled={!guestLinks[guest.id]}
-                    aria-label={`${nativeShareAvailable ? 'Share' : 'Copy'} ${guest.name}'s personal link`}
-                    onClick={() => void shareGuestLink(guest)}
-                  >
-                    {shared === guest.id ? 'Shared' : copied === guest.id ? 'Copied' : nativeShareAvailable ? 'Share' : 'Copy link'}
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-ghost btn-small"
-                    disabled={writing}
-                    aria-label={`Edit ${guest.name}`}
-                    aria-expanded={editing === guest.id}
-                    onClick={() => { setError(null); setEditing(editing === guest.id ? null : guest.id); }}
-                  >
-                    Edit
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-ghost btn-small"
-                    disabled={writing}
-                    aria-label={`Remove ${guest.name}`}
-                    onClick={() => void removeGuest(guest)}
-                  >
-                    Remove
-                  </button>
-                </span>
+                  <details className={styles.moreActions}>
+                    <summary className={`btn btn-ghost btn-small ${styles.moreSummary}`} aria-label={`More actions for ${guest.name}`}>
+                      More
+                    </summary>
+                    <div className={styles.moreActionsPanel}>
+                      {!guest.companionOf && isAwaitingApproval(guest) ? (
+                        <>
+                          {initial.settings.waitlistEnabled === true ? <button type="button" className="btn btn-ghost btn-small" disabled={writing} onClick={() => void patchGuest(guest, { approvalStatus: 'waitlisted' })}>Waitlist</button> : null}
+                          <button type="button" className="btn btn-ghost btn-small" disabled={writing} onClick={() => void patchGuest(guest, { approvalStatus: 'declined' })}>Decline</button>
+                        </>
+                      ) : null}
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-small"
+                        disabled={!guestLinks[guest.id]}
+                        aria-label={`${nativeShareAvailable ? 'Share' : 'Copy'} ${guest.name}'s personal link`}
+                        onClick={() => void shareGuestLink(guest)}
+                      >
+                        {shared === guest.id ? 'Shared' : copied === guest.id ? 'Copied' : nativeShareAvailable ? 'Share' : 'Copy link'}
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-small"
+                        disabled={writing}
+                        aria-label={`Edit ${guest.name}`}
+                        aria-expanded={editing === guest.id}
+                        onClick={() => { setError(null); setEditing(editing === guest.id ? null : guest.id); }}
+                      >
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-small"
+                        disabled={writing}
+                        aria-label={`Remove ${guest.name}`}
+                        onClick={() => void removeGuest(guest)}
+                      >
+                        Remove
+                      </button>
+                    </div>
+                  </details>
+                </div>
                 {editing === guest.id ? (
                   <form className={`m-form ${styles.editForm}`} aria-label={`Edit ${guest.name}`} onSubmit={(e) => void saveGuest(e, guest)}>
                     <label className="field">

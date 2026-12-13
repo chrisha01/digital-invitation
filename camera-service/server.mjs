@@ -1,6 +1,6 @@
 import { createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { createReadStream } from 'node:fs';
-import { readFile } from 'node:fs/promises';
+import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises';
 import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -94,8 +94,19 @@ const pool = dbIsNeon
     });
 
 let storage = null;
+function localCameraStorageRoot() {
+  if (process.env.NODE_ENV === 'production') return null;
+  const configured = process.env.CAMERA_LOCAL_STORAGE_DIR?.trim();
+  return configured ? path.resolve(HERE, '..', configured) : null;
+}
+
 function getStorage() {
   if (storage) return storage;
+  const localRoot = localCameraStorageRoot();
+  if (localRoot) {
+    storage = { bucket: 'local-camera', localRoot };
+    return storage;
+  }
   const bucket = requiredEnv('CAMERA_S3_BUCKET');
   const accessKeyId = requiredEnv('CAMERA_S3_ACCESS_KEY_ID');
   const secretAccessKey = requiredEnv('CAMERA_S3_SECRET_ACCESS_KEY');
@@ -111,6 +122,54 @@ function getStorage() {
     }),
   };
   return storage;
+}
+
+function localCameraObjectPath(root, key) {
+  const segments = key.replaceAll('\\', '/').split('/');
+  if (!segments.length || segments.some((part) => !part || part === '.' || part === '..')) {
+    throw new Error('Invalid local camera object key.');
+  }
+  const resolvedRoot = path.resolve(root);
+  const resolved = path.resolve(resolvedRoot, ...segments);
+  if (!resolved.startsWith(`${resolvedRoot}${path.sep}`)) throw new Error('Invalid local camera object key.');
+  return resolved;
+}
+
+async function putObject(bucket, key, body, contentType, cacheControl) {
+  if (bucket.localRoot) {
+    const file = localCameraObjectPath(bucket.localRoot, key);
+    await mkdir(path.dirname(file), { recursive: true });
+    await writeFile(file, body);
+    return;
+  }
+  await bucket.client.send(new PutObjectCommand({
+    Bucket: bucket.bucket, Key: key, Body: body, ContentType: contentType, CacheControl: cacheControl,
+  }));
+}
+
+async function getObjectBytes(bucket, key) {
+  if (bucket.localRoot) {
+    try {
+      return await readFile(localCameraObjectPath(bucket.localRoot, key));
+    } catch (error) {
+      if (error?.code === 'ENOENT') return null;
+      throw error;
+    }
+  }
+  const object = await bucket.client.send(new GetObjectCommand({ Bucket: bucket.bucket, Key: key }));
+  return object.Body ? Buffer.from(await object.Body.transformToByteArray()) : null;
+}
+
+async function deleteObject(bucket, key) {
+  if (bucket.localRoot) {
+    try {
+      await unlink(localCameraObjectPath(bucket.localRoot, key));
+    } catch (error) {
+      if (error?.code !== 'ENOENT') throw error;
+    }
+    return;
+  }
+  await bucket.client.send(new DeleteObjectCommand({ Bucket: bucket.bucket, Key: key }));
 }
 
 function signed(payload, secret) {
@@ -665,13 +724,7 @@ async function uploadPhoto(request, response, event) {
     shotsUsed = rows[0].shots_used + 1;
 
     const bucket = getStorage();
-    await bucket.client.send(new PutObjectCommand({
-      Bucket: bucket.bucket,
-      Key: objectKey,
-      Body: bytes,
-      ContentType: contentType,
-      CacheControl: 'private, no-store',
-    }));
+    await putObject(bucket, objectKey, bytes, contentType, 'private, no-store');
     uploaded = true;
     await client.query(
       `insert into camera_photos (id, event_id, guest_id, object_key, content_type, byte_size, captured_at)
@@ -688,7 +741,7 @@ async function uploadPhoto(request, response, event) {
     if (uploaded) {
       try {
         const bucket = getStorage();
-        await bucket.client.send(new DeleteObjectCommand({ Bucket: bucket.bucket, Key: objectKey }));
+        await deleteObject(bucket, objectKey);
       } catch (cleanupError) {
         console.error('camera upload cleanup failed:', cleanupError);
       }
@@ -727,13 +780,7 @@ async function uploadPhotoTeaser(request, response, event, photoId) {
   if (!rows[0]) throw new HttpError(404, 'Photo not found.');
   const objectKey = `camera/${event.id}/teasers/${photoId}.jpg`;
   const bucket = getStorage();
-  await bucket.client.send(new PutObjectCommand({
-    Bucket: bucket.bucket,
-    Key: objectKey,
-    Body: bytes,
-    ContentType: 'image/jpeg',
-    CacheControl: 'private, no-store',
-  }));
+  await putObject(bucket, objectKey, bytes, 'image/jpeg', 'private, no-store');
   await pool.query('update camera_photos set teaser_object_key = $1 where id = $2', [objectKey, photoId]);
   json(response, 201, { saved: true });
 }
@@ -752,9 +799,8 @@ async function servePhotoTeaser(request, response, photoId) {
   await requireSuitePlan({ id: photo.event_id, invitation_id: photo.invitation_id });
   await requireGuest(request, { id: photo.event_id });
   const bucket = getStorage();
-  const object = await bucket.client.send(new GetObjectCommand({ Bucket: bucket.bucket, Key: photo.teaser_object_key }));
-  if (!object.Body) throw new HttpError(404, 'Photo not found.');
-  const bytes = await object.Body.transformToByteArray();
+  const bytes = await getObjectBytes(bucket, photo.teaser_object_key);
+  if (!bytes) throw new HttpError(404, 'Photo not found.');
   response.writeHead(200, {
     ...commonHeaders(),
     'content-type': 'image/jpeg',
@@ -903,7 +949,7 @@ async function removePhoto(request, response, photoId) {
     try {
       const bucket = getStorage();
       for (const objectKey of objectKeys) {
-        await bucket.client.send(new DeleteObjectCommand({ Bucket: bucket.bucket, Key: objectKey }));
+        await deleteObject(bucket, objectKey);
       }
     } catch (error) {
       console.error('camera photo storage cleanup failed:', error);
@@ -938,11 +984,8 @@ async function servePhoto(request, response, photoId, download = false) {
   if (!authorizedHost && photo.status !== 'revealed') throw new HttpError(404, 'Photo not found.');
 
   const bucket = getStorage();
-  const object = await bucket.client.send(
-    new GetObjectCommand({ Bucket: bucket.bucket, Key: photo.object_key }),
-  );
-  if (!object.Body) throw new HttpError(404, 'Photo not found.');
-  const bytes = await object.Body.transformToByteArray();
+  const bytes = await getObjectBytes(bucket, photo.object_key);
+  if (!bytes) throw new HttpError(404, 'Photo not found.');
   response.writeHead(200, {
     ...commonHeaders(),
     'content-type': photo.content_type,

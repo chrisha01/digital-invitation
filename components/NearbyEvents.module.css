@@ -6,6 +6,42 @@
   min-height: 24px;
 }
 
+.controls {
+  min-width: 0;
+}
+
+.mobileFilterToggle {
+  display: none;
+}
+
+.locationFilters {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  align-items: flex-end;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.nearbyFilter {
+  display: flex;
+  min-width: 0;
+  align-items: flex-end;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.emptyState {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 16px 4px;
+}
+
 .skeletonCard {
   position: relative;
   display: flex;
@@ -182,6 +218,30 @@
 @media (max-width: 720px) {
   .eventArtwork { min-height: 132px; }
   .artTitle { font-size: 25px !important; }
+  .controls { align-items: stretch; }
+  .mobileFilterToggle {
+    display: inline-flex;
+    width: 100%;
+    min-height: 44px;
+    justify-content: space-between;
+  }
+  .locationFilters { display: none; }
+  .locationFiltersOpen {
+    display: grid;
+    width: 100%;
+    justify-content: stretch;
+    gap: 12px;
+  }
+  .nearbyFilter {
+    display: grid;
+    width: 100%;
+    justify-content: stretch;
+  }
+  .emptyState {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+  .emptyState > :global(.btn) { min-height: 44px; }
 }
 
 @media (prefers-reduced-motion: no-preference) {

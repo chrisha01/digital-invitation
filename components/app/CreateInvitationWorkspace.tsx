@@ -9,6 +9,7 @@ import EventVisibilityToggle from '@/components/app/EventVisibilityToggle';
 import type { Invitation } from '@/lib/types';
 
 type Visibility = NonNullable<Invitation['settings']['visibility']>;
+type DesignChoice = { slug: string; name: string; category: string; isNew?: boolean };
 
 export default function CreateInvitationWorkspace({
   design,
@@ -17,7 +18,7 @@ export default function CreateInvitationWorkspace({
 }: {
   design?: string;
   signedIn: boolean;
-  designs: { slug: string; name: string; category: string }[];
+  designs: DesignChoice[];
 }) {
   const initialDesign = designs.some((item) => item.slug === design) ? design! : designs[0]?.slug ?? 'gilded-arch';
   const [selectedDesign, setSelectedDesign] = useState(initialDesign);
@@ -25,9 +26,22 @@ export default function CreateInvitationWorkspace({
     () => designs.map((item) => ({ ...item, artwork: buildInvitation(item.slug) })),
     [designs],
   );
+  const categories = useMemo(
+    () => [...new Set(designs.map((item) => item.category))].sort((a, b) => a.localeCompare(b)),
+    [designs],
+  );
+  const [designSearch, setDesignSearch] = useState('');
+  const [designCategory, setDesignCategory] = useState('all');
+  const visibleDesigns = useMemo(() => {
+    const search = designSearch.trim().toLocaleLowerCase();
+    return designArtworks.filter((item) =>
+      (designCategory === 'all' || item.category === designCategory)
+      && (!search || `${item.name} ${item.category}`.toLocaleLowerCase().includes(search)),
+    );
+  }, [designArtworks, designCategory, designSearch]);
   const initial = useMemo(() => buildInvitation(selectedDesign), [selectedDesign]);
-  const [title, setTitle] = useState('');
-  const [host, setHost] = useState('');
+  const [eventTitle, setEventTitle] = useState('');
+  const [occasion, setOccasion] = useState('');
   const [startsAt, setStartsAt] = useState('');
   const [location, setLocation] = useState('');
   const [discoverabilityArea, setDiscoverabilityArea] = useState('');
@@ -38,25 +52,17 @@ export default function CreateInvitationWorkspace({
 
   const preview = useMemo(() => {
     const invitation = structuredClone(initial);
-    if (title.trim()) {
-      const occasion = invitation.card.layers.find((layer) => layer.name === 'Occasion');
-      if (occasion) {
-        occasion.text = title.trim();
-        occasion.visible = true;
-      }
-    } else {
-      const occasion = invitation.card.layers.find((layer) => layer.name === 'Occasion');
-      if (occasion) {
-        occasion.text = '';
-        occasion.visible = false;
-      }
+    invitation.title = eventTitle.trim() || 'Untitled invitation';
+    invitation.event.title = eventTitle.trim() || 'Your event';
+    const heading = invitation.card.layers.find((layer) => layer.name === 'Hosts');
+    if (heading) {
+      heading.text = eventTitle.trim();
+      heading.visible = Boolean(eventTitle.trim());
     }
-    if (host.trim()) {
-      invitation.title = host.trim();
-      invitation.event.title = host.trim();
-      invitation.event.host = host.trim();
-      const hosts = invitation.card.layers.find((layer) => layer.name === 'Hosts');
-      if (hosts) hosts.text = host.trim();
+    const occasionLayer = invitation.card.layers.find((layer) => layer.name === 'Occasion');
+    if (occasionLayer) {
+      occasionLayer.text = occasion.trim();
+      occasionLayer.visible = Boolean(occasion.trim());
     }
     if (startsAt) {
       invitation.event.startsAt = startsAt;
@@ -73,7 +79,7 @@ export default function CreateInvitationWorkspace({
       if (venue) venue.text = location.trim();
     }
     return invitation;
-  }, [initial, title, host, startsAt, location]);
+  }, [initial, eventTitle, occasion, startsAt, location]);
 
   async function start(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -91,9 +97,8 @@ export default function CreateInvitationWorkspace({
         body: JSON.stringify({
           design: selectedDesign,
           quickSetup: true,
-          title: host.trim(),
-          occasion: title,
-          host,
+          title: eventTitle.trim(),
+          occasion,
           startsAt: startsAtInstant,
           timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
           location,
@@ -124,10 +129,10 @@ export default function CreateInvitationWorkspace({
           <p className="create-setup-intro">Add a few details and watch them appear on your invitation. Everything can be changed later.</p>
         </div>
         <label>Event title <span>Optional · main heading</span>
-          <input value={host} onChange={(event) => setHost(event.target.value)} maxLength={100} placeholder="e.g. The Mayor" />
+          <input value={eventTitle} onChange={(event) => setEventTitle(event.target.value)} maxLength={100} placeholder="e.g. Tom & Jerry’s Birthday" />
         </label>
         <label>Occasion <span>Optional · shown below the title</span>
-          <input value={title} onChange={(event) => setTitle(event.target.value)} maxLength={100} placeholder="e.g. Mayor’s 100th birthday" />
+          <input value={occasion} onChange={(event) => setOccasion(event.target.value)} maxLength={100} placeholder="e.g. A celebration with friends" />
         </label>
         <label>Date and time <span>Optional</span>
           <input type="datetime-local" value={startsAt} onChange={(event) => setStartsAt(event.target.value)} />
@@ -135,14 +140,19 @@ export default function CreateInvitationWorkspace({
         <label>Location <span>Optional</span>
           <input value={location} onChange={(event) => setLocation(event.target.value)} maxLength={160} placeholder="Venue or neighborhood" />
         </label>
-        <EventVisibilityToggle value={visibility} onChange={setVisibility} idPrefix="create-event-visibility" />
+        <EventVisibilityToggle
+          value={visibility}
+          onChange={setVisibility}
+          publicListingPending={!signedIn}
+          idPrefix="create-event-visibility"
+        />
         {visibility === 'public' ? (
           <label>Public area <span>Optional · shown in Discover</span>
             <input value={discoverabilityArea} onChange={(event) => setDiscoverabilityArea(event.target.value)} maxLength={100} placeholder="City or neighborhood" />
           </label>
         ) : null}
         <button type="submit" className="btn btn-primary create-start" disabled={busy}>
-          {busy ? 'Starting…' : 'Create draft & design card'}
+          {busy ? 'Creating draft…' : 'Create draft'}
         </button>
         {error ? <p className="m-error" role="alert">{error}</p> : null}
         <p className="create-recovery-note">
@@ -158,27 +168,50 @@ export default function CreateInvitationWorkspace({
             <p className="create-eyebrow">CHOOSE A LOOK</p>
             <h2 id="create-design-title">Card designs</h2>
           </div>
-          <span>{designs.length} designs</span>
+          <span>{visibleDesigns.length === designs.length ? `${designs.length} designs` : `${visibleDesigns.length} of ${designs.length} designs`}</span>
+        </div>
+        <div className="create-design-filters">
+          <label className="sr-only" htmlFor="create-design-search">Search card designs</label>
+          <input
+            id="create-design-search"
+            className="input"
+            type="search"
+            value={designSearch}
+            onChange={(event) => setDesignSearch(event.target.value)}
+            placeholder="Search designs"
+          />
+          <label className="sr-only" htmlFor="create-design-category">Filter designs by style</label>
+          <select
+            id="create-design-category"
+            className="input"
+            value={designCategory}
+            onChange={(event) => setDesignCategory(event.target.value)}
+          >
+            <option value="all">All styles</option>
+            {categories.map((category) => <option key={category} value={category}>{category}</option>)}
+          </select>
         </div>
         <div className="create-design-list" role="group" aria-label="Choose a card design">
-          {designArtworks.map((item) => {
+          {visibleDesigns.map((item) => {
             const selected = selectedDesign === item.slug;
             return (
               <button
                 key={item.slug}
                 type="button"
                 className={`create-design-option${selected ? ' is-selected' : ''}`}
-                aria-label={`Choose ${item.name}, ${item.category} design`}
+                aria-label={`Choose ${item.name}, ${item.category} design${item.isNew ? ', new' : ''}`}
                 aria-pressed={selected}
                 onClick={() => setSelectedDesign(item.slug)}
               >
                 <span className="create-design-art"><InvitationCard inv={item.artwork} /></span>
                 <span className="create-design-name">{item.name}</span>
                 <span className="create-design-category">{item.category}</span>
+                {item.isNew ? <span className="create-design-new-badge">New</span> : null}
               </button>
             );
           })}
         </div>
+        {visibleDesigns.length === 0 ? <p className="create-design-empty">No designs match that search. Try another name or style.</p> : null}
       </section>
 
       <section className="create-preview" aria-label="Live invitation preview">
@@ -193,7 +226,7 @@ export default function CreateInvitationWorkspace({
           {view === 'card' ? (
             <div className="stage-solo"><InvitationCard inv={preview} /></div>
           ) : (
-            <EnvelopeCard envelope={preview.envelope} designSlug={preview.designSlug} guestName="Guest name" monogram={preview.event.host} />
+            <EnvelopeCard envelope={preview.envelope} designSlug={preview.designSlug} guestName="Guest name" monogram={preview.event.host || preview.event.title} />
           )}
         </div>
         <p className="create-preview-caption">{view === 'card' ? 'Your invitation card' : 'The envelope guests will open'}</p>

@@ -8,17 +8,19 @@
     <title>Gatherly Moments</title>
     <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
     <link id="poster-theme-stylesheet" rel="stylesheet">
-    <link rel="stylesheet" href="/assets/camera.css?v=30">
-    <script src="/assets/camera.js?v=30" defer></script>
+    <link rel="stylesheet" href="/assets/camera.css?v=34">
+    <script src="/assets/camera.js?v=34" defer></script>
   </head>
   <body>
-    <header class="topbar">
-      <a class="wordmark" href="/" aria-label="Gatherly Moments home">
-        <span class="mark" aria-hidden="true">g</span>
-        Gatherly <span>Moments</span>
-      </a>
-      <span class="top-note" id="top-note">A little more of the day</span>
-    </header>
+    <div class="topbar-shell" id="topbar-shell" data-scrolled="false">
+      <header class="topbar">
+        <a class="wordmark" href="/" aria-label="Gatherly Moments home">
+          <span class="mark" aria-hidden="true">g</span>
+          Gatherly <span>Moments</span>
+        </a>
+        <span class="top-note" id="top-note">A little more of the day</span>
+      </header>
+    </div>
     <main id="app" class="app-shell" aria-live="polite">
       <div class="loading">Opening the album…</div>
     </main>

@@ -81,6 +81,7 @@ export default function DesignGallery({ groups, showCategory }: Props) {
                           envelope={design.artwork.envelope}
                           designSlug={design.artwork.designSlug}
                           guestName="You are invited"
+                          showRecipientLabel={false}
                         />
                       </div>
                     </div>

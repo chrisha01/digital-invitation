@@ -293,6 +293,8 @@ export default function Editor({
     initial.card.layers.find((l) => l.name === 'Hosts')?.id ?? initial.card.layers[0]?.id ?? null,
   );
   const [view, setView] = useState<'card' | 'envelope'>('card');
+  const [designSearch, setDesignSearch] = useState('');
+  const [designCategory, setDesignCategory] = useState('all');
   const [guides, setGuides] = useState(true);
   const [imageNotice, setImageNotice] = useState<string | null>(null);
   const [locationNotice, setLocationNotice] = useState('');
@@ -488,6 +490,19 @@ export default function Editor({
       }),
     [],
   );
+  const designCategories = useMemo(
+    () => [...new Set(DESIGNS.map((design) => design.category))].sort((a, b) => a.localeCompare(b)),
+    [],
+  );
+  const visibleDesigns = useMemo(() => {
+    const query = designSearch.trim().toLocaleLowerCase();
+    return DESIGNS.filter((design) => {
+      const matchesQuery = !query || [design.name, design.category, design.blurb]
+        .some((value) => value.toLocaleLowerCase().includes(query));
+      const matchesCategory = designCategory === 'all' || design.category === designCategory;
+      return matchesQuery && matchesCategory;
+    });
+  }, [designSearch, designCategory]);
 
   return (
     <div className="editor-shell">
@@ -584,28 +599,62 @@ export default function Editor({
                   ? 'All invitation designs are available on every plan.'
                   : 'Pick a starting design. Words are kept; colours, artwork and type are restyled.'}
               </p>
+              <div className="create-design-filters">
+                <Field label="Find a design">
+                  <input
+                    className="input"
+                    type="search"
+                    value={designSearch}
+                    onChange={(event) => setDesignSearch(event.target.value)}
+                    placeholder="Search names or styles"
+                    autoComplete="off"
+                  />
+                </Field>
+                <Field label="Category">
+                  <select
+                    className="input"
+                    value={designCategory}
+                    onChange={(event) => setDesignCategory(event.target.value)}
+                  >
+                    <option value="all">All categories</option>
+                    {designCategories.map((category) => <option key={category} value={category}>{category}</option>)}
+                  </select>
+                </Field>
+              </div>
               <div className="design-grid">
-                {DESIGNS.map((design, index) => {
+                {visibleDesigns.map((design) => {
+                  const preview = designPreviews.find((item) => item.designSlug === design.slug);
+                  if (!preview) return null;
                   return (
                   <div
                     key={design.slug}
                     className={`design-chip ${inv.designSlug === design.slug ? 'is-active' : ''}`}
                   >
                     <span className="design-thumb" aria-hidden="true">
-                      <InvitationCard inv={designPreviews[index]} />
+                      <InvitationCard inv={preview} />
                     </span>
                     <button
                       type="button"
                       className="design-pick"
                       onClick={() => applyDesign(design.slug)}
                       title={design.blurb}
+                      aria-label={`Choose ${design.name}${design.newTemplate ? ', new design' : ''}`}
                     >
                       <span className="design-name">{design.name}</span>
+                      {design.newTemplate ? <span className="gallery-new-badge">New</span> : null}
                     </button>
                   </div>
                   );
                 })}
               </div>
+              {visibleDesigns.length === 0 ? (
+                <p className="create-design-empty" role="status">
+                  No designs match those filters.{' '}
+                  <button type="button" className="btn btn-ghost btn-small" onClick={() => { setDesignSearch(''); setDesignCategory('all'); }}>
+                    Clear filters
+                  </button>
+                </p>
+              ) : null}
 
               <Field label="Decorative artwork">
                 <select

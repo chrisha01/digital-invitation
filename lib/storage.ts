@@ -6,6 +6,8 @@ import {
   S3Client,
 } from '@aws-sdk/client-s3';
 import { randomBytes } from 'node:crypto';
+import path from 'node:path';
+import { deleteLocalObject, getLocalObject, listLocalObjects, localObjectRoot, putLocalObject } from './local-object-store';
 
 /** Matches the limit the editor enforces before it even sends the file. */
 export const MAX_IMAGE_BYTES = 3_500_000;
@@ -95,7 +97,7 @@ function privateSettings(): PrivateSettings | null {
 }
 
 export function storageConfigured(): boolean {
-  return settings() !== null;
+  return settings() !== null || localObjectRoot('LOCAL_STORAGE_DIR') !== null;
 }
 
 let cached: { client: S3Client; settings: Settings } | null = null;
@@ -144,7 +146,7 @@ function privateStorage() {
 /** Key behind a URL this app stored; null for data URLs and foreign links. */
 export function objectKey(url: string): string | null {
   const current = settings();
-  if (!current) return null;
+  if (!current && !localObjectRoot('LOCAL_STORAGE_DIR')) return null;
   const privatePrefix = '/api/images/';
   if (url.startsWith(privatePrefix)) {
     try {
@@ -157,7 +159,7 @@ export function objectKey(url: string): string | null {
       return null;
     }
   }
-  if (!current.legacyPublicBase || !url.startsWith(`${current.legacyPublicBase}/`)) return null;
+  if (!current?.legacyPublicBase || !url.startsWith(`${current.legacyPublicBase}/`)) return null;
   const legacyPath = url.slice(current.legacyPublicBase.length + 1).split('?')[0];
   try {
     const key = legacyPath ? decodeURIComponent(legacyPath) : '';
@@ -194,8 +196,14 @@ export async function putImage(
   const extension = EXTENSIONS[contentType];
   if (!extension) throw new Error(`Unsupported image type ${contentType}.`);
 
-  const { client, settings: current } = storage();
   const key = `invitations/${ownerId}/${Date.now().toString(36)}-${randomBytes(6).toString('hex')}.${extension}`;
+  const localRoot = localObjectRoot('LOCAL_STORAGE_DIR');
+  if (localRoot) {
+    await putLocalObject(localRoot, key, bytes);
+    return `/api/images/${key.split('/').map(encodeURIComponent).join('/')}`;
+  }
+
+  const { client, settings: current } = storage();
 
   await client.send(
     new PutObjectCommand({
@@ -213,6 +221,16 @@ export async function putImage(
 /** Reads a public invitation image from the private bucket for the image route. */
 export async function getStoredImage(key: string): Promise<{ bytes: Uint8Array; contentType: string } | null> {
   if (!key.startsWith('invitations/')) return null;
+  const localRoot = localObjectRoot('LOCAL_STORAGE_DIR');
+  if (localRoot) {
+    const bytes = await getLocalObject(localRoot, key);
+    if (!bytes) return null;
+    const extension = path.extname(key).toLowerCase();
+    const contentType = Object.entries(EXTENSIONS).find(([, suffix]) => `.${suffix}` === extension)?.[0]
+      ?? 'application/octet-stream';
+    return { bytes, contentType };
+  }
+
   const { client, settings: current } = storage();
   try {
     const object = await client.send(new GetObjectCommand({ Bucket: current.bucket, Key: key }));
@@ -233,8 +251,17 @@ export async function getStoredImage(key: string): Promise<{ bytes: Uint8Array; 
 export async function imageStorageUsage(
   ownerId: string,
 ): Promise<{ bytes: number; objects: number }> {
-  const { client, settings: current } = storage();
   const prefix = `invitations/${ownerId}/`;
+  const localRoot = localObjectRoot('LOCAL_STORAGE_DIR');
+  if (localRoot) {
+    const objects = await listLocalObjects(localRoot, prefix);
+    return {
+      bytes: objects.reduce((sum, object) => sum + object.size, 0),
+      objects: objects.length,
+    };
+  }
+
+  const { client, settings: current } = storage();
   let bytes = 0;
   let objects = 0;
   let token: string | undefined;
@@ -272,8 +299,18 @@ export async function deleteStoredKey(key: string): Promise<void> {
   if (key.startsWith('camera:')) {
     const cameraKey = key.slice('camera:'.length);
     if (!cameraKey.startsWith('camera/')) throw new Error('Invalid private camera object key.');
+    const localRoot = localObjectRoot('CAMERA_LOCAL_STORAGE_DIR');
+    if (localRoot) {
+      await deleteLocalObject(localRoot, cameraKey);
+      return;
+    }
     const { client, settings: current } = privateStorage();
     await client.send(new DeleteObjectCommand({ Bucket: current.bucket, Key: cameraKey }));
+    return;
+  }
+  const localRoot = localObjectRoot('LOCAL_STORAGE_DIR');
+  if (localRoot) {
+    await deleteLocalObject(localRoot, key);
     return;
   }
   const { client, settings: current } = storage();
@@ -282,12 +319,20 @@ export async function deleteStoredKey(key: string): Promise<void> {
 
 /** Invitation artwork in the public bucket, for the orphan sweep. */
 export async function listStoredImages(): Promise<{ key: string; lastModified: Date }[]> {
+  const localRoot = localObjectRoot('LOCAL_STORAGE_DIR');
+  if (localRoot) {
+    return (await listLocalObjects(localRoot, 'invitations/')).map(({ key, lastModified }) => ({ key, lastModified }));
+  }
   const { client, settings: current } = storage();
   return listPrefix(client, current.bucket, 'invitations/', '');
 }
 
 /** Photos in the private camera bucket, namespaced for the shared sweep. */
 export async function listStoredCameraImages(): Promise<{ key: string; lastModified: Date }[]> {
+  const localRoot = localObjectRoot('CAMERA_LOCAL_STORAGE_DIR');
+  if (localRoot) {
+    return (await listLocalObjects(localRoot, 'camera/')).map(({ key, lastModified }) => ({ key: `camera:${key}`, lastModified }));
+  }
   const current = privateSettings();
   if (!current) return [];
   const { client } = privateStorage();

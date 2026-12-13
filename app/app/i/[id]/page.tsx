@@ -10,7 +10,7 @@ import MomentsButtonContent from '@/components/app/MomentsButtonContent';
 import PlanBadge from '@/components/PlanBadge';
 import PlanUpgrade from '@/components/app/PlanUpgrade';
 import AppShareLink from '@/components/app/AppShareLink';
-import ContextualGuide, { GuidePreference } from '@/components/app/ContextualGuide';
+import ContextualGuide from '@/components/app/ContextualGuide';
 import { canManage, isOwner } from '@/lib/access';
 import { readSession, requireUser, SESSION_COOKIE } from '@/lib/auth';
 import { hasDraftAccess } from '@/lib/draft-access';
@@ -20,7 +20,6 @@ import { guestsOnPlan, momentsAllowed, paidPlansAbove, seatingAllowed } from '@/
 import { guestFacing } from '@/lib/guest-view';
 import { isConfirmedAttendee, isAwaitingApproval, isWaitlisted } from '@/lib/rsvp-status';
 import { getInvitation, ownerPlan } from '@/lib/store';
-import styles from './overview.module.css';
 
 export const dynamic = 'force-dynamic';
 
@@ -40,12 +39,11 @@ export default async function AppInvitationPage({
 }) {
   const [{ id }, { guide, preview }] = await Promise.all([params, searchParams]);
   const invitationHref = `/app/i/${id}`;
-  const guideOpen = guide === 'open';
+  const guideHref = invitationHref;
   const guideTrigger = guide === 'after-edit' ? guide : null;
-  const guideHref = `${invitationHref}?guide=open`;
-  const previewHref = `${guideHref}&preview=guest`;
+  const previewHref = `${invitationHref}?preview=guest`;
   const guestPreview = preview === 'guest';
-  const next = guestPreview ? previewHref : guideOpen ? guideHref : invitationHref;
+  const next = guestPreview ? previewHref : guide === 'after-edit' ? `${invitationHref}?guide=after-edit` : invitationHref;
   const jar = await cookies();
   const [user, inv] = await Promise.all([
     readSession(jar.get(SESSION_COOKIE)?.value),
@@ -97,6 +95,10 @@ export default async function AppInvitationPage({
   // actually watches is how much of the list is still silent.
   const replied = guests.filter((guest) => guest.status !== 'invited').length;
   const replyPct = guests.length ? Math.round((replied / guests.length) * 100) : 0;
+  const recentReplies = guests
+    .filter((guest) => guest.status !== 'invited')
+    .sort((a, b) => (Date.parse(b.respondedAt ?? '') || 0) - (Date.parse(a.respondedAt ?? '') || 0))
+    .slice(0, 3);
   // Who belongs together, counted the way the host board counts them: a guest
   // without a household falls back to their group, then to Unassigned.
   const households = new Map<
@@ -143,32 +145,6 @@ export default async function AppInvitationPage({
         action="Preview as a guest"
       />
 
-      <details className={`m-panel ${styles.guide}`} open={guideOpen}>
-        <summary className={styles.summary}>What’s next?</summary>
-        <ol className={styles.steps}>
-          <li>
-            <strong>Check what guests will see</strong>
-            <p>Open the envelope and review the card without sending a reply.</p>
-            <Link className="btn btn-primary" href={previewHref}>Preview as a guest</Link>
-          </li>
-          <li>
-            <strong>Share the invitation</strong>
-            {guestListFull ? (
-              <p><Link href={`${invitationHref}/guests`}>Send personal links</Link> to guests on your list. The guest list is full, so new replies through the public link can’t be added.</p>
-            ) : guests.length ? (
-              <p><Link href={`${invitationHref}/guests`}>Send personal links</Link> to guests already on your list. Use the <a href="#share-invitation">public link</a> for people you haven’t added.</p>
-            ) : (
-              <p><a href="#share-invitation">Copy the public link</a> for an open guest list, or <Link href={`${invitationHref}/guests`}>add guests</Link> and share their personal links instead.</p>
-            )}
-          </li>
-          <li>
-            <strong>Track replies</strong>
-            <p>Come back here to <a href="#guest-replies">see who’s replied</a>.</p>
-          </li>
-        </ol>
-        <GuidePreference />
-      </details>
-
       <section className="m-panel m-quick-actions" aria-label="Next actions">
         <div>
           <p className="m-eyebrow">Your next move</p>
@@ -201,13 +177,6 @@ export default async function AppInvitationPage({
         guestListFull={guestListFull}
         privateEvent={inv.settings.visibility === 'private'}
       />
-
-      {guests.length === 0 ? (
-        <p className="m-note">
-          No guests yet. Share the public link above or add guests for personal links. Replies
-          collect here as they arrive.
-        </p>
-      ) : null}
 
       {/* One figure with its supporting detail, and only once there is a list to
           report on; three boxes of zero said nothing. */}
@@ -301,26 +270,21 @@ export default async function AppInvitationPage({
         ) : null}
       </section>
 
-      <section id="guest-replies" className="m-group">
-        <h2 className="m-group-title">Guest list · {guests.length}</h2>
-        {guests.length === 0 ? (
-          <div className="m-empty">
-            <h2>No guests yet</h2>
-            <p>
-              Add people from <Link href={`/app/i/${inv.id}/guests`}>Guests &amp; check-in</Link> and
-              their replies land here.
-            </p>
+      {recentReplies.length ? (
+        <section id="guest-replies" className="m-group">
+          <div className="m-panel-head">
+            <h2 className="m-group-title">Recent replies</h2>
+            <Link className="m-meta" href={`/app/i/${inv.id}/guests`}>View all guests</Link>
           </div>
-        ) : (
           <ul className="m-guests">
-            {guests.map((guest) => {
-                const status = isAwaitingApproval(guest)
-                  ? { label: 'Awaiting approval', tone: 'is-maybe' }
-                  : isWaitlisted(guest)
-                    ? { label: 'Waitlisted', tone: 'is-invited' }
-                    : guest.approvalStatus === 'declined'
-                      ? { label: 'Request declined', tone: 'is-no' }
-                      : STATUS_LABEL[guest.status] ?? STATUS_LABEL.invited;
+            {recentReplies.map((guest) => {
+              const status = isAwaitingApproval(guest)
+                ? { label: 'Awaiting approval', tone: 'is-maybe' }
+                : isWaitlisted(guest)
+                  ? { label: 'Waitlisted', tone: 'is-invited' }
+                  : guest.approvalStatus === 'declined'
+                    ? { label: 'Request declined', tone: 'is-no' }
+                    : STATUS_LABEL[guest.status] ?? STATUS_LABEL.invited;
               return (
                 <li key={guest.id}>
                   <span className="m-guest-name">
@@ -332,8 +296,8 @@ export default async function AppInvitationPage({
               );
             })}
           </ul>
-        )}
-      </section>
+        </section>
+      ) : null}
 
       {households.size ? (
         <section className="m-panel">

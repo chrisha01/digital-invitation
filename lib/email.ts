@@ -1,7 +1,8 @@
 import type { Guest, TextAudience } from './types';
 import { isConfirmedAttendee } from './rsvp-status';
+import { localOutboxConfigured, writeLocalOutboxMessage } from './dev-outbox';
 
-export type EmailProvider = 'resend' | 'webhook' | null;
+export type EmailProvider = 'resend' | 'webhook' | 'local' | null;
 
 export type EmailSetup = {
   provider: EmailProvider;
@@ -34,6 +35,9 @@ const WEBHOOK_KEYS = ['EMAIL_API_URL', 'EMAIL_API_KEY', 'EMAIL_FROM'];
  * SPF, DKIM or port 25.
  */
 export function emailSetup(): EmailSetup {
+  if (process.env.NODE_ENV !== 'production' && localOutboxConfigured('email')) {
+    return { provider: 'local', from: process.env.EMAIL_FROM?.trim() || 'Gatherly Local <hello@gatherly.test>' };
+  }
   const resendMissing = RESEND_KEYS.filter((key) => !process.env[key]);
   if (!resendMissing.length) {
     return { provider: 'resend', from: process.env.EMAIL_FROM as string };
@@ -85,6 +89,16 @@ export async function sendEmail(
   options?: { timeoutMs: number },
 ): Promise<void> {
   if (!setup.provider) throw new Error('No email provider configured.');
+
+  if (setup.provider === 'local') {
+    await writeLocalOutboxMessage('email', {
+      to: email.to,
+      from: setup.from,
+      subject: email.subject,
+      text: email.text,
+    });
+    return;
+  }
 
   const resend = setup.provider === 'resend';
   const endpoint = resend ? 'https://api.resend.com/emails' : process.env.EMAIL_API_URL as string;

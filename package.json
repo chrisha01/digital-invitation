@@ -5,6 +5,7 @@
   "scripts": {
     "predev": "node scripts/db-local-up.mjs",
     "dev": "next dev -p 3210",
+    "dev:camera": "node --env-file=.env --env-file=.env.local camera-service/app.js",
     "lint": "eslint .",
     "test": "vitest run",
     "test:db": "vitest run --config vitest.db.config.ts",

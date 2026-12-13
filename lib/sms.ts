@@ -1,7 +1,8 @@
 import type { Guest, TextAudience } from './types';
 import { isConfirmedAttendee } from './rsvp-status';
+import { localOutboxConfigured, writeLocalOutboxMessage } from './dev-outbox';
 
-export type SmsProvider = 'twilio' | 'webhook' | null;
+export type SmsProvider = 'twilio' | 'webhook' | 'local' | null;
 
 export type SmsSetup = {
   provider: SmsProvider;
@@ -17,6 +18,9 @@ const WEBHOOK_KEYS = ['SMS_API_URL', 'SMS_API_KEY', 'SMS_FROM'];
  */
 export function smsSetup(): SmsSetup {
   if (process.env.SMS_ENABLED !== 'true') return { provider: null, from: '' };
+  if (process.env.NODE_ENV !== 'production' && localOutboxConfigured('sms')) {
+    return { provider: 'local', from: process.env.SMS_FROM?.trim() || 'Gatherly Local' };
+  }
   const twilioMissing = TWILIO_KEYS.filter((key) => !process.env[key]);
   if (!twilioMissing.length) {
     return { provider: 'twilio', from: process.env.TWILIO_FROM_NUMBER as string };
@@ -46,7 +50,7 @@ export function smsSegments(body: string): number {
 }
 
 export type SmsResult = {
-  provider: NonNullable<SmsProvider>;
+  provider: Exclude<NonNullable<SmsProvider>, 'local'>;
 } & (
   | { outcome: 'accepted'; providerId: string | null }
   | { outcome: 'rejected' | 'unknown'; reason: string }
@@ -55,6 +59,13 @@ export type SmsResult = {
 export async function sendText(setup: SmsSetup, to: string, body: string): Promise<SmsResult> {
   const { provider, from } = setup;
   if (process.env.SMS_ENABLED !== 'true' || !provider) throw new Error('SMS is disabled.');
+
+  if (provider === 'local') {
+    await writeLocalOutboxMessage('sms', { to, from, text: body });
+    // Local deliveries use the webhook ledger label, the closest supported
+    // accounting provider value, while never contacting an external service.
+    return { outcome: 'accepted', provider: 'webhook', providerId: null };
+  }
 
   const twilio = provider === 'twilio';
   const sid = process.env.TWILIO_ACCOUNT_SID;

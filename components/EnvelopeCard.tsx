@@ -180,6 +180,7 @@ type Props = {
   /** Which design the envelope belongs to, so older envelopes inherit new details. */
   designSlug?: string;
   guestName?: string | null;
+  showRecipientLabel?: boolean;
   /** Printed into the wax seal — normally the host's name. */
   monogram?: string;
   open?: boolean;
@@ -195,6 +196,7 @@ export default function EnvelopeCard({
   envelope,
   designSlug,
   guestName,
+  showRecipientLabel = true,
   monogram,
   open = false,
   peek,
@@ -318,7 +320,7 @@ export default function EnvelopeCard({
         ) : null}
 
         <div className="env-address" style={{ color: nameColor }}>
-          <span className="env-for">For</span>
+          {showRecipientLabel ? <span className="env-for">For</span> : null}
           <span className="env-name" style={{ fontFamily: env.font }}>
             {name}
           </span>

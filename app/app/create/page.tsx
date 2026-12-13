@@ -19,7 +19,7 @@ export default async function AppCreatePage() {
         <section className="m-panel m-quick-start-panel">
           <h2>Your event basics</h2>
           <StartInvitation quickSetup>
-            Create draft &amp; design card
+            Create draft
           </StartInvitation>
         </section>
       </div>

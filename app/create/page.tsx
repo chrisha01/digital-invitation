@@ -68,7 +68,12 @@ export default async function CreatePage({
       <CreateInvitationWorkspace
         design={design}
         signedIn={Boolean(user)}
-        designs={DESIGNS.map(({ slug, name, category }) => ({ slug, name, category }))}
+        designs={DESIGNS.map(({ slug, name, category, newTemplate }) => ({
+          slug,
+          name,
+          category,
+          isNew: newTemplate,
+        }))}
       />
     </main>
   );

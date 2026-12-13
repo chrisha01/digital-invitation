@@ -22,8 +22,8 @@ export default function StartInvitation({
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [title, setTitle] = useState('');
-  const [host, setHost] = useState('');
+  const [eventTitle, setEventTitle] = useState('');
+  const [occasion, setOccasion] = useState('');
   const [startsAt, setStartsAt] = useState('');
   const [location, setLocation] = useState('');
   const [discoverabilityArea, setDiscoverabilityArea] = useState('');
@@ -43,9 +43,8 @@ export default function StartInvitation({
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ design, ...(quickSetup ? {
           quickSetup: true,
-          title: host.trim(),
-          occasion: title,
-          host,
+          title: eventTitle.trim(),
+          occasion,
           startsAt: startsAtInstant,
           timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
           location,
@@ -80,11 +79,11 @@ export default function StartInvitation({
         <p className="m-quick-setup-intro">Add the essentials now. You can fill in every detail and style the card later.</p>
         <label>
           Event title <span>Optional · main heading</span>
-          <input value={host} onChange={(event) => setHost(event.target.value)} maxLength={100} placeholder="e.g. The Mayor" />
+          <input value={eventTitle} onChange={(event) => setEventTitle(event.target.value)} maxLength={100} placeholder="e.g. Tom & Jerry’s Birthday" />
         </label>
         <label>
           Occasion <span>Optional · shown below the title</span>
-          <input value={title} onChange={(event) => setTitle(event.target.value)} maxLength={100} placeholder="e.g. Mayor’s 100th birthday" />
+          <input value={occasion} onChange={(event) => setOccasion(event.target.value)} maxLength={100} placeholder="e.g. A celebration with friends" />
         </label>
         <label>
           Date and time <span>Optional</span>

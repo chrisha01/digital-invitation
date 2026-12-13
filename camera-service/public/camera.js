@@ -1,10 +1,15 @@
 const app = document.querySelector('#app');
 const topNote = document.querySelector('#top-note');
+const topbarShell = document.querySelector('#topbar-shell');
+const updateTopbarScrollState = () => topbarShell?.setAttribute('data-scrolled', String(window.scrollY > 12));
 const eventMatch = location.pathname.match(/^\/(?:event|e)\/([A-Za-z0-9_-]{12,32})$/);
 const hostMatch = location.pathname.match(/^\/host\/([A-Za-z0-9_-]{20,32})$/);
 const UPLOAD_DB = 'gatherly-moments-uploads';
 const UPLOAD_STORE = 'photos';
 let guestQueue = null;
+let stagedPhoto = null;
+updateTopbarScrollState();
+window.addEventListener('scroll', updateTopbarScrollState, { passive: true });
 const escape = (value) => String(value ?? '').replace(/[&<>"']/g, (character) => ({
   '&': '&amp;',
   '<': '&lt;',
@@ -215,14 +220,14 @@ function updateGuestQueueUi(context) {
   const statsLabel = document.querySelector('.camera-stats > span');
   if (statsLabel) statsLabel.textContent = queued ? 'shots used or queued on this device' : 'shots used on this device';
   const count = document.querySelector('#capture-count');
-  if (count) count.textContent = `${available} ${available === 1 ? 'shot' : 'shots'} available. ${queued ? `${queued} ${queued === 1 ? 'photo is' : 'photos are'} queued on this device.` : 'Photos are saved on this device first, then sent to the host’s private album.'}`;
+  if (count) count.textContent = `${available} ${available === 1 ? 'shot' : 'shots'} available.${queued ? ` ${queued} ${queued === 1 ? 'photo is' : 'photos are'} saved on this device; pending uploads resume when this page is online.` : ''}`;
   const card = document.querySelector('.capture-card');
   if (available === 0 && card) {
     card.remove();
     const notice = document.createElement('p');
     notice.className = 'notice';
     notice.textContent = queued
-      ? 'All your shots are saved on this device or already uploaded. Moments will send the queued photos when it can.'
+      ? 'All your shots are saved on this device or already uploaded. Pending photos resume when you reopen this link.'
       : 'You have used all your shots. Thanks for being part of the day.';
     document.querySelector('.event-intro')?.after(notice);
   } else if (available > 0 && card && queued) {
@@ -231,6 +236,48 @@ function updateGuestQueueUi(context) {
       label.innerHTML = 'Take another photo <span aria-hidden="true">↗</span>';
     }
   }
+}
+
+function stagePhoto(input, queueContext) {
+  const file = input.files?.[0];
+  if (!file || !queueContext) return;
+  const review = document.querySelector('#photo-review');
+  const image = document.querySelector('#photo-review-image');
+  const picker = document.querySelector('#capture-picker');
+  if (!review || !image || !picker) return;
+  if (stagedPhoto?.previewUrl) URL.revokeObjectURL(stagedPhoto.previewUrl);
+  stagedPhoto = { file, input, queueContext, previewUrl: URL.createObjectURL(file) };
+  image.src = stagedPhoto.previewUrl;
+  picker.hidden = true;
+  input.disabled = true;
+  review.hidden = false;
+  const shotsRemaining = Math.max(0, queueContext.shotLimit - queueContext.serverUsed - queueContext.pending.length);
+  document.querySelector('#photo-review-note').textContent = `${shotsRemaining} ${shotsRemaining === 1 ? 'shot' : 'shots'} remain. This shot is used only after you choose “Use this photo.”`;
+  document.querySelector('#use-photo')?.focus({ preventScroll: true });
+}
+
+function clearStagedPhoto(restoreFocus = true) {
+  const { input } = stagedPhoto ?? {};
+  if (stagedPhoto?.previewUrl) URL.revokeObjectURL(stagedPhoto.previewUrl);
+  stagedPhoto = null;
+  const review = document.querySelector('#photo-review');
+  const image = document.querySelector('#photo-review-image');
+  const picker = document.querySelector('#capture-picker');
+  if (image) image.removeAttribute('src');
+  if (review) review.hidden = true;
+  if (picker) picker.hidden = false;
+  if (input) {
+    input.value = '';
+    input.disabled = false;
+    if (restoreFocus) input.focus({ preventScroll: true });
+  }
+}
+
+async function refreshHostAtPosition(slug, focusId) {
+  const scrollTop = window.scrollY;
+  await hostPage(slug);
+  window.scrollTo(0, scrollTop);
+  if (focusId) document.getElementById(focusId)?.focus({ preventScroll: true });
 }
 
 async function uploadQueuedPhotos(context) {
@@ -292,14 +339,14 @@ function landing() {
         <p class="eyebrow">Gatherly, from another angle</p>
         <h1>The day, as <em>everyone</em> saw it.</h1>
         <p class="lede">A shared camera for the little moments happening around the room. Guests scan one QR, take a few photos, and the album stays private until you open it.</p>
+        <p class="plan-availability">Available only on the Suite plan</p>
         <div class="landing-actions">
-          <a class="button" href="https://withgatherly.com">Make an invitation <span aria-hidden="true">↗</span></a>
+          <a class="button" href="https://withgatherly.com/create">Make an invitation <span aria-hidden="true">↗</span></a>
           <a class="button secondary" href="https://withgatherly.com/#how">See Gatherly</a>
         </div>
         <p class="landing-footnote">No app download for guests. No public album until you say so.</p>
       </div>
       <div class="camera-art" role="img" aria-label="A minimal illustration of a camera and printed photo cards">
-        <span class="camera-flash" aria-hidden="true"></span>
         <span class="camera-mark"></span>
       </div>
     </section>
@@ -310,8 +357,8 @@ function landing() {
     </section>`;
 }
 
-function photoGrid(photos) {
-  if (!photos.length) return '<p class="notice">No photos yet. The best ones usually arrive between the planned moments.</p>';
+function photoGrid(photos, emptyState = '<p class="notice">No photos yet. The best ones usually arrive between the planned moments.</p>') {
+  if (!photos.length) return emptyState;
   return `<div class="photo-grid">${photos.map((photo, index) => `
     <figure class="photo-frame">
       <a class="photo-view" href="${escape(photo.url)}" data-photo-index="${index}" aria-label="View photo ${index + 1} full-screen">
@@ -422,7 +469,7 @@ function bindPhotoViewer(photos, canRemove = false, eventSlug = '') {
       try {
         await request(`/api/host/photos/${encodeURIComponent(remove.dataset.photoId)}`, { method: 'DELETE' });
         dialog.close();
-        await hostPage(eventSlug);
+        await refreshHostAtPosition(eventSlug, 'photos-heading');
       } catch (error) {
         remove.disabled = false;
         caption.textContent = error.message;
@@ -464,7 +511,7 @@ async function guestPage(slug) {
       ? `The camera opens ${dateTimeText(event.opensAt)}. Come back then to add your photos.`
     : event.status === 'closed'
       ? event.revealAt ? `The camera is closed. The album will open for everyone ${dateTimeText(event.revealAt)}.` : 'The camera is closed. The host is looking through the photos.'
-      : 'Take a photo of what caught your eye. Shots are saved on this device and uploaded in the background; each shot is final.';
+      : 'Take a photo of what caught your eye. Review it before using one of your shots; confirmed photos upload while this page is open.';
   app.innerHTML = `
     <header class="event-head">
       <div><p class="eyebrow">A shared camera for</p><h1>${escape(event.title)}</h1><p class="lede">${escape(dateText(event.startsAt))}</p></div>
@@ -480,13 +527,20 @@ async function guestPage(slug) {
       <section class="capture-card">
         <span class="capture-icon" aria-hidden="true">◎</span>
         <h3>Make one count.</h3>
-        <p id="capture-count">${escape(remaining)} ${remaining === 1 ? 'shot' : 'shots'} available. Photos are saved on this device first, then sent to the host’s private album.</p>
-        <label for="camera-file">Take a photo <span aria-hidden="true">↗</span></label>
-        <input id="camera-file" type="file" accept="image/*" capture="environment">
-        <p class="capture-help">Uploads continue in the background · No retakes · Photos are resized before upload</p>
-        <p class="status-line" id="upload-status" role="status"></p>
+        <p id="capture-count">${escape(remaining)} ${remaining === 1 ? 'shot' : 'shots'} available. Review each photo before using a shot.</p>
+        <div class="capture-picker" id="capture-picker">
+          <input id="camera-file" type="file" accept="image/*" capture="environment">
+          <label for="camera-file">Take a photo <span aria-hidden="true">↗</span></label>
+        </div>
+        <section class="photo-review" id="photo-review" aria-labelledby="photo-review-title" hidden>
+          <div class="photo-review-image"><img id="photo-review-image" alt="Selected photo preview"></div>
+          <div class="photo-review-copy"><h4 id="photo-review-title">Use this photo?</h4><p id="photo-review-note">Review before using one of your shots.</p></div>
+          <div class="photo-review-actions"><button class="button" id="use-photo" type="button">Use this photo</button><button class="button secondary" id="retake-photo" type="button">Retake</button></div>
+        </section>
+        <p class="capture-help">Review before using a shot. Uploads run while this page is open; pending photos resume when you reopen this link.</p>
+        <p class="status-line" id="upload-status" role="status" tabindex="-1"></p>
       </section>` : ''}
-    ${isCollecting && remaining === 0 ? `<p class="notice">${pending.length ? 'All your shots are saved on this device or already uploaded. Queued photos will keep sending in the background.' : 'You have used all your shots. Thanks for being part of the day.'}</p>` : ''}
+    ${isCollecting && remaining === 0 ? `<p class="notice">${pending.length ? 'All your shots are saved on this device or already uploaded. Pending photos resume when you reopen this link.' : 'You have used all your shots. Thanks for being part of the day.'}</p>` : ''}
     ${event.status !== 'revealed' ? `<section class="album-teaser"><div class="album-teaser-copy"><p class="eyebrow">A little anticipation</p><h3>The room is filling with moments.</h3><p id="teaser-summary">${teasers.length ? `${teasers.length} ${teasers.length === 1 ? 'photo is' : 'photos are'} waiting in the album. They’ll come into focus when the host opens it.` : 'The first photos will appear here as guests capture them. They’ll come into focus when the host opens the album.'}</p></div>${teasers.length ? `<div class="teaser-grid" aria-label="Blurred previews of photos waiting in the album">${teasers.map((photo) => `<div class="teaser-frame" data-photo-id="${escape(photo.id)}"><img src="${escape(photo.url)}" alt="" loading="lazy"></div>`).join('')}</div>` : '<div class="teaser-empty" aria-hidden="true"><span>✦</span><span>✧</span><span>✦</span><span>✧</span><span>✦</span></div>'}</section>` : `
       <section class="public-album"><div class="album-heading"><h2>All around the room</h2><span>${photos.length} ${photos.length === 1 ? 'photo' : 'photos'}</span></div>${photoGrid(photos)}</section>`}
     ${photos.length ? photoViewer() : ''}
@@ -495,13 +549,19 @@ async function guestPage(slug) {
   bindRevealCountdown();
   bindPhotoViewer(photos);
   const input = document.querySelector('#camera-file');
-  if (input) input.addEventListener('change', () => upload(input, guestQueue));
+  if (input) input.addEventListener('change', () => stagePhoto(input, guestQueue));
+  document.querySelector('#use-photo')?.addEventListener('click', () => {
+    if (!stagedPhoto) return;
+    const { file, input: selectedInput, queueContext } = stagedPhoto;
+    clearStagedPhoto(false);
+    void upload(selectedInput, queueContext, file);
+  });
+  document.querySelector('#retake-photo')?.addEventListener('click', () => clearStagedPhoto());
   if (pending.length) void uploadQueuedPhotos(guestQueue);
   if (event.status !== 'revealed') refreshAtNextEventTime(event, () => { void guestPage(slug); });
 }
 
-async function upload(input, queueContext) {
-  const file = input.files?.[0];
+async function upload(input, queueContext, file = input.files?.[0]) {
   if (!file || !queueContext) return;
   const capturedAt = Date.now();
   input.disabled = true;
@@ -509,6 +569,7 @@ async function upload(input, queueContext) {
   const label = document.querySelector('label[for="camera-file"]');
   if (label) label.textContent = 'Preparing your photo…';
   status.textContent = 'Preparing your photo…';
+  status.focus({ preventScroll: true });
   try {
     const bitmap = await createImageBitmap(file);
     const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
@@ -545,7 +606,7 @@ async function upload(input, queueContext) {
     input.disabled = false;
     if (label) label.innerHTML = 'Take another photo <span aria-hidden="true">↗</span>';
     updateGuestQueueUi(queueContext);
-    queueStatus('Photo saved on this device. Uploading in the background…');
+    queueStatus('Photo saved on this device. Uploading while this page is open…');
     void uploadQueuedPhotos(queueContext);
   } catch (error) {
     status.textContent = error.message;
@@ -603,7 +664,7 @@ function renderHost(data) {
           <p class="schedule-help">Queued photos taken during the camera window can upload until the reveal. Any still waiting when the album opens stay on that guest’s device. Times use your device’s timezone.</p>
         </div>
         <div class="host-actions">
-          <button class="button secondary" type="button" id="copy-link">Copy guest link</button>
+          <button class="button secondary" type="button" data-copy-link>Copy guest link</button>
           ${collecting ? '<button class="button secondary" type="button" id="close-camera">Close camera</button>' : ''}
           <label class="album-visibility-toggle" for="toggle-album-reveal"><input id="toggle-album-reveal" type="checkbox" role="switch" ${revealed ? 'checked' : ''}><span class="album-toggle-track" aria-hidden="true"><span></span></span><span id="album-visibility-label">${revealed ? 'Album visible to guests' : 'Album private'}</span></label>
         </div>
@@ -621,14 +682,14 @@ function renderHost(data) {
       <div class="table-card-sheet" aria-hidden="true">${Array.from({ length: 4 }, () => posterDesignMarkup(event, poster, 'table-card')).join('')}</div>
     </section>
     <section>
-      <div class="album-heading"><h2>${revealed ? 'Revealed photos' : 'Private preview'}</h2><span>${photos.length} ${photos.length === 1 ? 'photo' : 'photos'}</span></div>
-      ${photoGrid(photos)}
+      <div class="album-heading"><h2 id="photos-heading" tabindex="-1">${revealed ? 'Revealed photos' : 'Private preview'}</h2><span>${photos.length} ${photos.length === 1 ? 'photo' : 'photos'}</span></div>
+      ${photoGrid(photos, `<div class="notice empty-album"><p>No photos yet. Share the QR code or guest link to start collecting.</p><button class="button secondary" type="button" data-copy-link>Copy guest link</button></div>`)}
     </section>`;
   if (photos.length) {
     app.insertAdjacentHTML('beforeend', photoViewer());
     bindPhotoViewer(photos, !revealed, event.slug);
   }
-  document.querySelector('#copy-link')?.addEventListener('click', async () => {
+  document.querySelectorAll('[data-copy-link]').forEach((button) => button.addEventListener('click', async () => {
     const field = document.querySelector('#guest-url');
     try {
       await navigator.clipboard.writeText(guestUrl);
@@ -638,7 +699,7 @@ function renderHost(data) {
       field.select();
       document.querySelector('#host-status-line').textContent = 'Select and copy the guest link above.';
     }
-  });
+  }));
   const posterPreview = document.querySelector('.poster-preview');
   const sizePicker = document.querySelector('#poster-size');
   const layoutPicker = document.querySelector('#poster-layout');
@@ -698,7 +759,7 @@ function renderHost(data) {
     if (!await confirmInApp({ title: 'Close the camera?', message: 'Guests will not be able to add more photos.', confirmLabel: 'Close camera', danger: true })) return;
     await hostAction(`/api/host/events/${encodeURIComponent(event.slug)}/close`, 'Camera closed.');
   });
-  const saveSchedule = async (values) => {
+  const saveSchedule = async (values, focusId) => {
     const status = document.querySelector('#host-status-line');
     try {
       const payload = Object.fromEntries(Object.entries(values).map(([key, id]) => {
@@ -706,19 +767,19 @@ function renderHost(data) {
         return [key, value ? new Date(value).toISOString() : null];
       }));
       await request(`/api/host/events/${encodeURIComponent(event.slug)}/settings`, { method: 'PATCH', body: JSON.stringify(payload) });
-      await hostPage(event.slug);
+      await refreshHostAtPosition(event.slug, focusId);
     } catch (error) {
       status.textContent = error.message;
     }
   };
-  document.querySelector('#save-schedule')?.addEventListener('click', () => saveSchedule({ opensAt: 'camera-opens', closesAt: 'camera-closes', revealAt: 'album-reveals' }));
+  document.querySelector('#save-schedule')?.addEventListener('click', () => saveSchedule({ opensAt: 'camera-opens', closesAt: 'camera-closes', revealAt: 'album-reveals' }, 'save-schedule'));
   document.querySelector('#clear-schedule')?.addEventListener('click', () => {
     ['camera-opens', 'camera-closes', 'album-reveals'].forEach((id) => {
       const input = document.querySelector(`#${id}`);
       input.value = '';
       input.dispatchEvent(new Event('change'));
     });
-    void saveSchedule({ opensAt: 'camera-opens', closesAt: 'camera-closes', revealAt: 'album-reveals' });
+    void saveSchedule({ opensAt: 'camera-opens', closesAt: 'camera-closes', revealAt: 'album-reveals' }, 'clear-schedule');
   });
   document.querySelector('#toggle-album-reveal')?.addEventListener('change', async (change) => {
     const toggle = change.currentTarget;
@@ -749,7 +810,7 @@ async function hostAction(path, message) {
     await request(path, { method: 'POST' });
     status.textContent = message;
     const slug = hostMatch?.[1];
-    if (slug) await hostPage(slug);
+    if (slug) await refreshHostAtPosition(slug, path.includes('/close') ? 'photos-heading' : 'toggle-album-reveal');
     return true;
   } catch (error) {
     status.textContent = error.message;

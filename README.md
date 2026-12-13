@@ -104,6 +104,21 @@ npm run db:local:start  # start on 127.0.0.1:5544 by hand (npm run dev does this
 npm run db:local:stop   # stop; data stays in .localdb/data
 ```
 
+For a production-like local run, point `.env` at the bundled database and apply the migrations:
+
+```bash
+npm run db:use:local
+npm run db:migrate
+npm run dev
+```
+
+The ignored `.env.local` file keeps local-only integration settings: the camera service uses
+`127.0.0.1:3220`, invitation and camera uploads stay under `.localdb/`, email and SMS are captured
+in the local inbox at `http://localhost:3210/dev-inbox`, and checkout is disabled. No production
+email, text, billing, OAuth, or object-storage credentials are needed for normal local testing.
+Start Moments in another terminal with `npm run dev:camera`. Both services use the isolated local
+database. Configure provider sandbox credentials separately only when testing a provider itself.
+
 Photos uploaded before the editor started downscaling them are still stored at camera size.
 `npm run db:shrink-images` re-encodes those inline pictures in place (1400px on the long edge,
 within a 300 kB budget, `--dry-run` to preview), which is what makes an old invitation as light

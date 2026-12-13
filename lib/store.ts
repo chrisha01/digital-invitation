@@ -198,6 +198,7 @@ export async function listPublicEvents(city?: string, offset = 0): Promise<Publi
            coalesce(nullif(design_slug, ''), 'gilded-arch') as design_slug
       from invitations
      where event_visibility = 'public'
+       and owner_id is not null
        and starts_at > now()
        and ($1::text is null or strpos(lower(coalesce(discovery_area, '')), lower($1)) > 0)
        and not exists (
@@ -255,6 +256,7 @@ export async function listNearbyPublicEvents(
            ))) as distance_km
       from invitations
      where event_visibility = 'public'
+       and owner_id is not null
        and starts_at > now()
        and not exists (
          select 1 from invitation_draft_claims expired_draft

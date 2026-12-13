@@ -79,17 +79,16 @@ so its existing daily image sweep can clean up deleted-event photos.
 
 ## Run locally
 
-From the repository root, install the service dependencies, then run it with
-the environment already exported (or use Node's `--env-file` option):
+From the repository root, install the service dependencies once, start Gatherly with `npm run dev`,
+then start Moments in another terminal:
 
 ```powershell
 npm install --prefix camera-service
-$env:CAMERA_HOST = "127.0.0.1"
-npm start --prefix camera-service
+npm run dev:camera
 ```
 
-The service binds to loopback on port 3220 by default. It requires the migration,
-database, and private object-storage settings to function. Check
+The local environment binds it to loopback on port 3220, shares Gatherly's isolated local database,
+and stores photos under `.localdb/camera-storage` instead of the private production bucket. Check
 `http://127.0.0.1:3220/healthz` for database readiness.
 
 ## Deploy separately

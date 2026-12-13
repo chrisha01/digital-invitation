@@ -29,7 +29,7 @@ export default async function CheckoutPage({ params, searchParams }: {
             <CheckoutButton plan={plan} label={`Continue to ${PLAN_LABELS[plan]} checkout`} className="btn btn-primary" />
           </>
         )}
-        <p><Link href="/#pricing">Back to plans</Link></p>
+        <p><Link href="/app/account#plan-options">Back to plan options</Link></p>
       </div>
     </main>
   );

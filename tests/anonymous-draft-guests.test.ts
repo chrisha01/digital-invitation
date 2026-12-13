@@ -82,6 +82,7 @@ it('keeps the Note plan guest cap on an anonymous draft', async () => {
     id: `guest_${index}`,
     name: `Guest ${index}`,
     email: '',
+    tag: '',
     status: 'invited' as const,
     plusOnes: 0,
     adults: 0,

@@ -294,7 +294,12 @@ export default async function HomePage({
                     <InvitationCard inv={{ ...preview, card: { ...preview.card, drift: null } }} />
                   </div>
                   <div className="gallery-envelope" aria-hidden="true">
-                    <EnvelopeCard envelope={preview.envelope} designSlug={design.slug} guestName="You are invited" />
+                    <EnvelopeCard
+                      envelope={preview.envelope}
+                      designSlug={design.slug}
+                      guestName="You are invited"
+                      showRecipientLabel={false}
+                    />
                   </div>
                 </div>
                 <div className="gallery-meta">

@@ -5,7 +5,7 @@ import InvitationListSkeleton from '@/components/app/InvitationListSkeleton';
 import DeleteInvitationButton from '@/components/DeleteInvitationButton';
 import RefreshDraftList from '@/components/app/RefreshDraftList';
 import { requireUser } from '@/lib/auth';
-import { myInvitations } from '@/lib/my-invitations';
+import { myInvitations, type MyInvitation } from '@/lib/my-invitations';
 import { formatWhen } from '@/lib/dates';
 
 export const dynamic = 'force-dynamic';
@@ -57,47 +57,47 @@ async function InvitationList({ userId }: { userId: string }) {
         <div className="m-empty">
           <h2>No invitations yet</h2>
           <p>Pick a design or start with a blank card.</p>
+          <Link className="btn btn-primary" href="/app/create">Create your first invitation</Link>
         </div>
       ) : null}
       {owned.length > 0 && (
         <section className="m-panel">
           <h2>Your invitations</h2>
-          <ul className="m-list">
-            {owned.map((item) => (
-              <li key={item.id} className="m-card">
-                <Link href={`/app/i/${item.id}`} className="m-card-link">
-                  <span className="m-card-title">{item.title}</span>
-                  <span className="m-card-when">{formatWhen(item.startsAt)}</span>
-                  {item.location ? <span className="m-card-where">{item.location}</span> : null}
-                  <span className="m-counts">
-                    <span>{item.guestCount} guests</span>
-                    <span className="m-dot">·</span>
-                    <span>{item.yesCount} attending</span>
-                    {item.checkedIn ? (
-                      <>
-                        <span className="m-dot">·</span>
-                        <span>{item.checkedIn} checked in</span>
-                      </>
-                    ) : null}
-                  </span>
-                </Link>
-                <div className="m-card-tools">
-                  <DeleteInvitationButton id={item.id} title={item.title} label="Delete invitation" />
-                </div>
-              </li>
-            ))}
-          </ul>
+          <InvitationGroups items={owned} allowDelete />
         </section>
       )}
       {coHosted.length > 0 && (
         <section className="m-panel">
           <h2>Co‑hosted invitations</h2>
+          <InvitationGroups items={coHosted} />
+        </section>
+      )}
+    </>
+  );
+}
+
+function InvitationGroups({ items, allowDelete = false }: { items: MyInvitation[]; allowDelete?: boolean }) {
+  const now = Date.now();
+  const groups = [
+    { label: 'Upcoming', items: items.filter((item) => Date.parse(item.startsAt) >= now) },
+    { label: 'Date not set', items: items.filter((item) => !Number.isFinite(Date.parse(item.startsAt))) },
+    { label: 'Past', items: items.filter((item) => {
+      const time = Date.parse(item.startsAt);
+      return Number.isFinite(time) && time < now;
+    }) },
+  ].filter((group) => group.items.length > 0);
+
+  return (
+    <div className="m-invitation-periods">
+      {groups.map((group) => (
+        <section key={group.label} aria-label={group.label}>
+          <h3 className="m-eyebrow">{group.label}</h3>
           <ul className="m-list">
-            {coHosted.map((item) => (
+            {group.items.map((item) => (
               <li key={item.id} className="m-card">
                 <Link href={`/app/i/${item.id}`} className="m-card-link">
                   <span className="m-card-title">{item.title}</span>
-                  <span className="m-meta">Co-host</span>
+                  {item.role === 'co-host' ? <span className="m-meta">Co-host</span> : null}
                   <span className="m-card-when">{formatWhen(item.startsAt)}</span>
                   {item.location ? <span className="m-card-where">{item.location}</span> : null}
                   <span className="m-counts">
@@ -112,11 +112,16 @@ async function InvitationList({ userId }: { userId: string }) {
                     ) : null}
                   </span>
                 </Link>
+                {allowDelete ? (
+                  <div className="m-card-tools">
+                    <DeleteInvitationButton id={item.id} title={item.title} label="Delete invitation" />
+                  </div>
+                ) : null}
               </li>
             ))}
           </ul>
         </section>
-      )}
-    </>
+      ))}
+    </div>
   );
 }

@@ -97,25 +97,34 @@ export default async function AppAccountPage({
         </p>
         {atCap ? (
           <p>
-            That is everything this plan holds. Delete an invitation to start another, or{' '}
-            {checkoutReady ? (
-              <PlanUpgrade plans={upgrades} reason="invitations" />
-            ) : (
-              <Link href="/#pricing">see what a larger plan holds</Link>
-            )}
+            That is everything this plan holds. Delete an invitation to start another.
+            {upgrades.length ? (
+              <>
+                {' '}Or{' '}
+                {checkoutReady ? (
+                  <PlanUpgrade plans={upgrades} reason="invitations" />
+                ) : (
+                  <Link href="#plan-options">see upgrade availability</Link>
+                )}
+              </>
+            ) : null}
           </p>
         ) : null}
         {saved.length > 0 && Number.isFinite(guestsOnPlan(plan)) ? (
           <p>
             {atGuestLimit
               ? `One of your invitations is over the ${PLAN_LABELS[plan]} limit of ${guestsOnPlan(plan)} guests.`
-              : `The ${PLAN_LABELS[plan]} plan holds up to ${guestsOnPlan(plan)} guests on each invitation.`}{' '}
-            A larger plan holds more.{' '}
-            {checkoutReady ? (
-              <PlanUpgrade plans={upgrades} reason="guests" plan={plan} />
-            ) : (
-              <Link href="/#pricing">see what a larger plan holds</Link>
-            )}
+              : `The ${PLAN_LABELS[plan]} plan holds up to ${guestsOnPlan(plan)} guests on each invitation.`}
+            {upgrades.length ? (
+              <>
+                {' '}A larger plan holds more.{' '}
+                {checkoutReady ? (
+                  <PlanUpgrade plans={upgrades} reason="guests" plan={plan} />
+                ) : (
+                  <Link href="#plan-options">see upgrade availability</Link>
+                )}
+              </>
+            ) : <>{' '}You’re on the highest available plan.</>}
           </p>
         ) : null}
         {saved.length === 0 ? (
@@ -126,7 +135,7 @@ export default async function AppAccountPage({
       </div>
 
       {upgrades.length ? (
-        <div className="m-panel">
+        <div className="m-panel" id="plan-options">
           <h2>More invitations</h2>
           <p>
             A plan is paid once for this account and does not renew. {PLAN_LABELS[plan]} holds {cap}{' '}
@@ -136,8 +145,7 @@ export default async function AppAccountPage({
             <PlanUpgrade plans={upgrades} />
           ) : (
             <p className="m-meta">
-              Payments are not switched on yet. Get in touch and we will add the plan to your
-              account by hand.
+              Online upgrades are unavailable right now. Your current plan and limits remain active.
             </p>
           )}
         </div>
