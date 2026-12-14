@@ -124,20 +124,19 @@ export default function CreateInvitationWorkspace({
     <div className="create-workspace">
       <form className="create-setup" onSubmit={start}>
         <div>
-          <p className="create-eyebrow">QUICK SETUP</p>
           <h2>{design ? 'Make it yours' : 'Start with the essentials'}</h2>
-          <p className="create-setup-intro">Add a few details and watch them appear on your invitation. Everything can be changed later.</p>
+          <p className="create-setup-intro">Add what you know. You can fill in the rest later.</p>
         </div>
-        <label>Event title <span>Optional · main heading</span>
-          <input value={eventTitle} onChange={(event) => setEventTitle(event.target.value)} maxLength={100} placeholder="e.g. Tom & Jerry’s Birthday" />
+        <label>Event title
+          <input value={eventTitle} onChange={(event) => setEventTitle(event.target.value)} maxLength={100} placeholder="e.g. Summer dinner" />
         </label>
-        <label>Occasion <span>Optional · shown below the title</span>
-          <input value={occasion} onChange={(event) => setOccasion(event.target.value)} maxLength={100} placeholder="e.g. A celebration with friends" />
+        <label>Occasion
+          <input value={occasion} onChange={(event) => setOccasion(event.target.value)} maxLength={100} placeholder="e.g. Birthday" />
         </label>
-        <label>Date and time <span>Optional</span>
+        <label>Date and time
           <input type="datetime-local" value={startsAt} onChange={(event) => setStartsAt(event.target.value)} />
         </label>
-        <label>Location <span>Optional</span>
+        <label>Location
           <input value={location} onChange={(event) => setLocation(event.target.value)} maxLength={160} placeholder="Venue or neighborhood" />
         </label>
         <EventVisibilityToggle
@@ -147,7 +146,7 @@ export default function CreateInvitationWorkspace({
           idPrefix="create-event-visibility"
         />
         {visibility === 'public' ? (
-          <label>Public area <span>Optional · shown in Discover</span>
+          <label>City or area
             <input value={discoverabilityArea} onChange={(event) => setDiscoverabilityArea(event.target.value)} maxLength={100} placeholder="City or neighborhood" />
           </label>
         ) : null}
@@ -165,7 +164,6 @@ export default function CreateInvitationWorkspace({
       <section className="create-design-picker" aria-labelledby="create-design-title">
         <div className="create-design-heading">
           <div>
-            <p className="create-eyebrow">CHOOSE A LOOK</p>
             <h2 id="create-design-title">Card designs</h2>
           </div>
           <span>{visibleDesigns.length === designs.length ? `${designs.length} designs` : `${visibleDesigns.length} of ${designs.length} designs`}</span>
@@ -220,7 +218,6 @@ export default function CreateInvitationWorkspace({
             <button type="button" className={view === 'card' ? 'is-on' : ''} aria-pressed={view === 'card'} onClick={() => setView('card')}>Card</button>
             <button type="button" className={view === 'envelope' ? 'is-on' : ''} aria-pressed={view === 'envelope'} onClick={() => setView('envelope')}>Envelope</button>
           </div>
-          <span>LIVE PREVIEW</span>
         </div>
         <div className={`create-preview-stage${view === 'envelope' ? ' is-envelope' : ''}`}>
           {view === 'card' ? (
@@ -229,7 +226,6 @@ export default function CreateInvitationWorkspace({
             <EnvelopeCard envelope={preview.envelope} designSlug={preview.designSlug} guestName="Guest name" monogram={preview.event.host || preview.event.title} />
           )}
         </div>
-        <p className="create-preview-caption">{view === 'card' ? 'Your invitation card' : 'The envelope guests will open'}</p>
       </section>
     </div>
   );

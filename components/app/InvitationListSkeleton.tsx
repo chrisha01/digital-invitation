@@ -10,10 +10,13 @@ export default function InvitationListSkeleton({ count = 3 }: { count?: number }
         <ul className="m-list">
           {Array.from({ length: count }, (_, index) => (
             <li className={`m-card ${styles.card}`} key={index}>
-              <span className={`${styles.line} ${styles.title}`} />
-              <span className={`${styles.line} ${styles.date}`} />
-              <span className={`${styles.line} ${styles.location}`} />
-              <span className={`${styles.line} ${styles.counts}`} />
+              <span className={`m-card-thumb ${styles.thumb}`} />
+              <span className={styles.content}>
+                <span className={`${styles.line} ${styles.title}`} />
+                <span className={`${styles.line} ${styles.date}`} />
+                <span className={`${styles.line} ${styles.location}`} />
+                <span className={`${styles.line} ${styles.counts}`} />
+              </span>
             </li>
           ))}
         </ul>

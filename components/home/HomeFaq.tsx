@@ -15,12 +15,12 @@ export const HOME_FAQ: FaqItem[] = [
     a: `Yes. Create ${PLAN_CAPS.note === 1 ? 'one' : PLAN_CAPS.note} free invitation at a time for up to ${NOTE_GUEST_LIMIT} guests, with every invitation design, shareable links and RSVP tracking. No credit card required.`,
   },
   {
-    q: 'Do I need to download an app?',
-    a: 'No. Gatherly works in your browser on a phone, tablet or computer. There’s nothing to download to create an invitation or RSVP.',
+    q: 'Can I create an invitation without an account?',
+    a: 'Yes. You can create a draft and share its invitation link without signing in. To save it to your Gatherly account and return to edit it later, or to use account-only features such as guest messaging, create an account. Some features also require a paid plan.',
   },
   {
-    q: 'Do guests need an account to reply?',
-    a: 'No. Guests open the link and RSVP without signing in or installing anything. A personal link puts their name on the envelope and fills it in on the RSVP form.',
+    q: 'Do guests need an account or app?',
+    a: 'No. Guests open the link in a browser and RSVP without signing in or installing anything. A personal link puts their name on the envelope and fills it in on the RSVP form.',
   },
   {
     q: 'What does a guest actually see?',
@@ -35,8 +35,8 @@ export const HOME_FAQ: FaqItem[] = [
     a: 'Yes. Set how many plus-ones guests can bring, count adults and children separately, and ask about dietary needs or accessibility. You can add your own questions, make them required, set a guest limit and choose when RSVPs close.',
   },
   {
-    q: 'Can Gatherly text my guests?',
-    a: 'Guest text updates are separate from the free invitation and RSVP tools and require a connected sending service. Guests must give you their number and agree to receive texts. Your invitation link works without that service.',
+    q: 'Can I message my guests?',
+    a: 'Guest messages are separate from the free invitation and RSVP tools and require an account and a paid plan. Text updates also need a connected sending service. Guests must provide a number and agree to receive texts. The invitation link works without messaging.',
   },
   {
     q: 'What happens after the event?',

@@ -7,6 +7,7 @@ import InvitationCard from '@/components/InvitationCard';
 import { useInvitationEditor } from '@/components/useInvitationEditor';
 import { FONTS } from '@/lib/fonts';
 import { uploadImage } from '@/lib/upload-image';
+import GuestDetailsFields from './GuestDetailsFields';
 import { layersForDesign } from '@/lib/defaults';
 import {
   DESIGNS,
@@ -65,8 +66,9 @@ export default function AppCardEditor({
   const [canvasZoom, setCanvasZoom] = useState(1);
   const [canvasPan, setCanvasPan] = useState({ x: 0, y: 0 });
   const [drawerExpanded, setDrawerExpanded] = useState(false);
-  const [uploading, setUploading] = useState<'photo' | 'portrait' | null>(null);
+  const [uploading, setUploading] = useState<'photo' | 'portrait' | 'registry' | null>(null);
   const [uploadError, setUploadError] = useState('');
+  const [registryImageError, setRegistryImageError] = useState('');
   const [locationNotice, setLocationNotice] = useState('');
   const [section, setSection] = useState<Section | ''>('');
   const [adjustingLayerId, setAdjustingLayerId] = useState<string | null>(null);
@@ -166,6 +168,28 @@ export default function AppCardEditor({
       });
     } catch (error) {
       setUploadError(error instanceof Error ? error.message : 'That image could not be uploaded.');
+    } finally {
+      setUploading(null);
+    }
+  }
+
+  async function pickRegistryImage(file: File | null) {
+    if (!file) return;
+    setRegistryImageError('');
+    if (!file.type.startsWith('image/')) {
+      setRegistryImageError('Choose an image file.');
+      return;
+    }
+    if (file.size > 3_500_000) {
+      setRegistryImageError('Please choose an image under 3.5 MB.');
+      return;
+    }
+    setUploading('registry');
+    try {
+      const url = await uploadImage(file);
+      update((draft) => { draft.event.guestInfo = { ...draft.event.guestInfo, registryImage: url }; });
+    } catch (error) {
+      setRegistryImageError(error instanceof Error ? error.message : 'That image could not be uploaded.');
     } finally {
       setUploading(null);
     }
@@ -393,6 +417,16 @@ export default function AppCardEditor({
         <label className={styles.canvasField}>Venue<input className="input" value={inv.event.location} onChange={(e) => update((draft) => { draft.event.location = e.target.value; })} /></label>
         <label className={styles.canvasField}>Address<input className="input" value={inv.event.address} onChange={(e) => update((draft) => { draft.event.address = e.target.value; })} /></label>
         <label className={styles.canvasField}>Description<textarea className="input" rows={2} value={inv.event.description} onChange={(e) => update((draft) => { draft.event.description = e.target.value; })} /></label>
+        <GuestDetailsFields
+          dressCode={inv.event.dressCode}
+          guestInfo={inv.event.guestInfo}
+          publicEvent={inv.settings.visibility === 'public'}
+          onDressCodeChange={(value) => update((draft) => { draft.event.dressCode = value; })}
+          onChange={(guestInfo) => update((draft) => { draft.event.guestInfo = guestInfo; })}
+          onImagePick={(file) => void pickRegistryImage(file)}
+          imageUploading={uploading === 'registry'}
+          imageError={registryImageError}
+        />
       </> : canvasTool === 'more' ? <>
         <strong>More editing tools</strong><p>Access the full controls for portraits, artwork, envelopes, and RSVP settings.</p>
         <Link className="btn btn-ghost" href={fullEditorHref} onNavigate={(event) => { event.preventDefault(); void afterSave(fullEditorHref); }}>Open full editor</Link>

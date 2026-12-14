@@ -8,6 +8,7 @@ import { deleteInvitation, getInvitation, mutateInvitation } from '@/lib/store';
 import type { Invitation } from '@/lib/types';
 import { clearDraftCookie, draftProofFromRequest, hasDraftAccess } from '@/lib/draft-access';
 import { isLegacyPublicImageUrl, objectKey } from '@/lib/storage';
+import { parseGuestInfo } from '@/lib/guest-info';
 
 export const dynamic = 'force-dynamic';
 
@@ -55,6 +56,10 @@ export async function PUT(request: Request, ctx: { params: Promise<{ id: string 
       !['link-only', 'private', 'public'].includes(body.settings.visibility)) {
     return NextResponse.json({ error: 'Choose a valid invitation visibility.' }, { status: 400 });
   }
+
+  const guestInfo = parseGuestInfo(body.event.guestInfo ?? existing.event.guestInfo);
+  if (!guestInfo.ok) return NextResponse.json({ error: guestInfo.error }, { status: 400 });
+  body.event = { ...body.event, guestInfo: guestInfo.value };
 
   const nextVisibility = body.settings.visibility ?? existing.settings.visibility;
   if (nextVisibility === 'private') {

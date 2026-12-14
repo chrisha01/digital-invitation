@@ -1,10 +1,14 @@
 'use client';
 
-import { useId, type CSSProperties, type ReactNode } from 'react';
+import { Suspense, useId, type CSSProperties, type ReactNode } from 'react';
 import { normalizeHex, readableOn, shade, withAlpha } from '@/lib/color';
 import { resolveEnvelope } from '@/lib/designs';
 import type { Envelope, FlapShape } from '@/lib/types';
+import { getEnvelopeTemplate, getEnvelopeTemplateClass } from '@/components/envelopes/templates/registry';
+import { envelopeAnimation } from '@/lib/envelope-animations';
 import styles from './EnvelopeForms.module.css';
+import premiumStyles from './envelopes/templates/EnvelopeTemplates.module.css';
+import signatureStyles from './envelopes/templates/SignatureEnvelopeTemplates.module.css';
 
 /** Soft crease shadows along each flap silhouette, in a 100×100 envelope box. */
 const FOLD_PATHS: Record<FlapShape, string> = {
@@ -42,10 +46,6 @@ function linerStyle(env: Envelope): CSSProperties {
         backgroundImage: `radial-gradient(circle at 30% 30%, ${b} 3px, transparent 3.5px), radial-gradient(circle at 70% 70%, ${b} 2px, transparent 2.5px), repeating-linear-gradient(115deg, transparent 0 22px, ${withAlpha(b, 0.18)} 22px 23px)`,
         backgroundSize: '54px 54px, 38px 38px, auto',
       };
-    case 'solid':
-    case 'none':
-    default:
-      return base;
     case 'herringbone':
       return { ...base, backgroundImage: `repeating-linear-gradient(135deg, transparent 0 9px, ${b} 9px 11px, transparent 11px 19px), repeating-linear-gradient(45deg, transparent 0 9px, ${withAlpha(b, 0.55)} 9px 11px, transparent 11px 19px)`, backgroundSize: '28px 28px' };
     case 'gingham':
@@ -58,6 +58,10 @@ function linerStyle(env: Envelope): CSSProperties {
       return { ...base, backgroundImage: `repeating-radial-gradient(ellipse at 0 50%, transparent 0 8px, ${withAlpha(b, 0.65)} 9px 10px, transparent 11px 19px)`, backgroundSize: '42px 42px' };
     case 'marble':
       return { ...base, backgroundImage: `radial-gradient(ellipse at 20% 25%, ${withAlpha(b, 0.48)}, transparent 55%), radial-gradient(ellipse at 80% 70%, ${withAlpha(b, 0.4)}, transparent 52%), repeating-linear-gradient(145deg, transparent 0 18px, ${withAlpha(b, 0.28)} 19px, transparent 21px 38px)` };
+    case 'solid':
+    case 'none':
+    default:
+      return base;
   }
 }
 
@@ -138,29 +142,33 @@ function StampArt({ id, color }: { id: string; color: string }) {
 }
 
 /** A small wax seal: either the host's initial pressed into wax, or a rosette. */
-function Seal({ style, initial }: { style: string; initial: string }) {
+function Seal({ style, initial, showInitial }: { style: string; initial: string; showInitial: boolean }) {
   const ink = readableOn(style);
   if (style === 'monogram') {
     return (
       <svg viewBox="0 0 40 40" width="74%" height="74%" aria-hidden>
-        <text
-          x="20"
-          y="28"
-          textAnchor="middle"
-          fontFamily="Georgia, 'Times New Roman', serif"
-          fontSize="24"
-          fill={ink}
-          opacity="0.92"
-        >
-          {initial}
-        </text>
+        {showInitial ? (
+          <text
+            x="20"
+            y="28"
+            textAnchor="middle"
+            fontFamily="Georgia, 'Times New Roman', serif"
+            fontSize="24"
+            fill={ink}
+            opacity="0.92"
+          >
+            {initial}
+          </text>
+        ) : (
+          <g fill="none" stroke={ink} strokeWidth="1" opacity="0.82">
+            <circle cx="20" cy="20" r="10.5" />
+            <circle cx="20" cy="20" r="6.5" />
+            <path d="M20 11v18M11 20h18" />
+          </g>
+        )}
       </svg>
     );
   }
-  return (
-    <svg viewBox="0 0 40 40" width="78%" height="78%" aria-hidden className="seal-rosette">
-      <circle cx="20" cy="20" r="15.5" fill="none" stroke={ink} strokeWidth="0.9" opacity="0.45" />
-      <g fill={ink} opacity="0.72">
   if (style === 'floral') {
     return (
       <svg viewBox="0 0 40 40" width="78%" height="78%" aria-hidden>
@@ -176,7 +184,7 @@ function Seal({ style, initial }: { style: string; initial: string }) {
       <svg viewBox="0 0 40 40" width="78%" height="78%" aria-hidden>
         <path d="M8 8h24v12c0 7-5.1 11-12 14-6.9-3-12-7-12-14V8Z" fill="none" stroke={ink} strokeWidth="1.25" opacity="0.85" />
         <path d="m20 12 1.7 4.2 4.5.3-3.5 2.9 1.1 4.4-3.8-2.4-3.8 2.4 1.1-4.4-3.5-2.9 4.5-.3L20 12Z" fill={ink} opacity="0.75" />
-        <text x="20" y="31" textAnchor="middle" fontFamily="Georgia, serif" fontSize="6" fill={ink}>{initial}</text>
+        {showInitial ? <text x="20" y="31" textAnchor="middle" fontFamily="Georgia, serif" fontSize="6" fill={ink}>{initial}</text> : null}
       </svg>
     );
   }
@@ -187,6 +195,10 @@ function Seal({ style, initial }: { style: string; initial: string }) {
       </svg>
     );
   }
+  return (
+    <svg viewBox="0 0 40 40" width="78%" height="78%" aria-hidden className="seal-rosette">
+      <circle cx="20" cy="20" r="15.5" fill="none" stroke={ink} strokeWidth="0.9" opacity="0.45" />
+      <g fill={ink} opacity="0.72">
         {Array.from({ length: 8 }, (_, i) => {
           const angle = (i * Math.PI) / 4 - Math.PI / 2;
           // Rounded, so the server and browser agree to the digit and hydration is clean.
@@ -219,6 +231,8 @@ type Props = {
   designSlug?: string;
   guestName?: string | null;
   showRecipientLabel?: boolean;
+  /** Hide the recipient line in compact gallery thumbnails. */
+  showRecipientName?: boolean;
   /** Printed into the wax seal — normally the host's name. */
   monogram?: string;
   open?: boolean;
@@ -235,6 +249,7 @@ export default function EnvelopeCard({
   designSlug,
   guestName,
   showRecipientLabel = true,
+  showRecipientName = true,
   monogram,
   open = false,
   peek,
@@ -244,24 +259,40 @@ export default function EnvelopeCard({
 }: Props) {
   const foldFilterId = `env-fold-${useId().replaceAll(':', '')}`;
   const env = resolveEnvelope(envelope, designSlug);
+  const TemplateLayers = getEnvelopeTemplate(env.templateId);
+  const templateClass = getEnvelopeTemplateClass(env.templateId);
+  const templateMotion = TemplateLayers ? envelopeAnimation(env.openAnimation) : null;
+  const templateMotionStyle: CSSProperties | undefined = templateMotion ? {
+    '--env-flap-ms': `${templateMotion.flapMs}ms`,
+    '--env-flap-delay': `${templateMotion.flapDelayMs ?? 0}ms`,
+    '--env-card-ms': `${templateMotion.doneAt - templateMotion.peekAt}ms`,
+    '--env-panel-ms': `${templateMotion.panelMs ?? 0}ms`,
+    '--env-panel-delay': `${templateMotion.panelDelayMs ?? 0}ms`,
+    '--env-pocket-ms': `${templateMotion.pocketMs ?? 0}ms`,
+    '--env-pocket-delay': `${templateMotion.pocketDelayMs ?? 0}ms`,
+  } as CSSProperties : undefined;
   const form = env.form ?? 'classic';
   const base = normalizeHex(env.color);
   const nameColor = readableOn(base);
   const name = guestName?.trim() ? guestName.trim() : 'Guest name';
   const initial = (monogram ?? '').trim().charAt(0).toUpperCase() || 'E';
+  const showSealInitial = env.showSealInitial !== false;
   // On dark stock a dark crease disappears; folds catch the light instead.
   const crease = readableOn(base) === '#1a1a1a' ? withAlpha('#2a1d0c', 0.4) : withAlpha('#ffffff', 0.3);
 
   return (
     <div
-      className={`env ${styles.envelopeRoot} ${open ? 'is-open' : ''} ${className}`}
+      className={`env ${styles.envelopeRoot} ${templateClass ? premiumStyles[templateClass] ?? signatureStyles[templateClass] ?? '' : ''} ${open ? 'is-open' : ''} ${className}`}
       data-flap={env.flap}
       data-form={form}
+      data-template={env.templateId ?? undefined}
       data-texture={env.texture}
       data-animation={env.openAnimation}
+      style={templateMotionStyle}
       onClick={onClick}
     >
       <div className="env-body" style={{ background: base }}>
+        {TemplateLayers ? <Suspense fallback={null}><TemplateLayers envelope={env} initial={initial} /></Suspense> : <>
         <div className="env-liner" style={linerStyle(env)} />
 
         {form === 'gatefold' ? (
@@ -339,7 +370,7 @@ export default function EnvelopeCard({
                   color: readableOn(env.sealColor),
                 }}
               >
-                <Seal style={env.seal} initial={initial} />
+                <Seal style={env.seal} initial={initial} showInitial={showSealInitial} />
               </span>
             ) : null}
           </div>
@@ -356,13 +387,16 @@ export default function EnvelopeCard({
             <span className={`${styles.ribbonTail} ${styles.ribbonTailRight}`} style={{ background: `linear-gradient(90deg, ${normalizeHex(env.linerColor)}, ${shade(env.linerColor, -0.08)})` }} />
           </div>
         ) : null}
+        </>}
 
-        <div className="env-address" style={{ color: nameColor }}>
-          {showRecipientLabel ? <span className="env-for">For</span> : null}
-          <span className="env-name" style={{ fontFamily: env.font }}>
-            {name}
-          </span>
-        </div>
+        {showRecipientName ? (
+          <div className="env-address" style={{ color: nameColor }}>
+            {showRecipientLabel ? <span className="env-for">For</span> : null}
+            <span className="env-name" style={{ fontFamily: env.font }}>
+              {name}
+            </span>
+          </div>
+        ) : null}
 
         <Postmark color={withAlpha(nameColor, 0.5)} />
 
@@ -376,7 +410,7 @@ export default function EnvelopeCard({
           </div>
         ) : null}
 
-        {form !== 'belly-band' && form !== 'ribbon-wrap' && env.seal !== 'none' ? (
+        {!TemplateLayers && form !== 'belly-band' && form !== 'ribbon-wrap' && env.seal !== 'none' ? (
           <div
             className={`env-seal is-${env.seal}`}
             style={{
@@ -385,7 +419,7 @@ export default function EnvelopeCard({
               color: readableOn(env.sealColor),
             }}
           >
-            <Seal style={env.seal} initial={initial} />
+            <Seal style={env.seal} initial={initial} showInitial={showSealInitial} />
           </div>
         ) : null}
 

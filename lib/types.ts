@@ -61,6 +61,40 @@ export type FlapShape = 'pointed' | 'rounded' | 'flat';
 /** Physical envelope construction used by a design template. */
 export type EnvelopeForm = 'classic' | 'gatefold' | 'belly-band' | 'square' | 'folio' | 'slipcase' | 'ribbon-wrap';
 
+/** Independent renderer family for a premium stationery template. */
+export type EnvelopeTemplateId =
+  | 'opera-gatefold'
+  | 'vellum-belly-band'
+  | 'square-mailer'
+  | 'saltwater-folio'
+  | 'picture-house'
+  | 'satin-ribbon-keepsake'
+  | 'botanical-banquet'
+  | 'citrus-postcard-picnic'
+  | 'moonrise-correspondence'
+  | 'botanical-romance'
+  | 'halloween-window'
+  | 'lunar-red-packet'
+  | 'diwali-lantern'
+  | 'eid-accordion'
+  | 'diploma-scroll'
+  | 'spring-petal-fold'
+  | 'bunny-post'
+  | 'picnic-pocket'
+  | 'party-pop-carton'
+  | 'little-sprout-packet'
+  | 'star-mail'
+  | 'heirloom-folio'
+  | 'silk-veil'
+  | 'grand-affair'
+  | 'secret-garden'
+  | 'postmark-letter'
+  | 'sculpture-lock'
+  | 'celestial-aperture'
+  | 'wonderland-theatre'
+  | 'origami-star'
+  | 'epoque-lace';
+
 /** Surface of the paper stock. */
 export type PaperTexture = 'smooth' | 'laid' | 'grain' | 'cotton' | 'linen' | 'hammered' | 'speckled' | 'vellum';
 
@@ -68,17 +102,21 @@ export type PaperTexture = 'smooth' | 'laid' | 'grain' | 'cotton' | 'linen' | 'h
 export type SealStyle = 'none' | 'monogram' | 'rosette' | 'floral' | 'crest' | 'heart' | 'star';
 
 /** How the envelope opens when a guest taps it. */
-export type EnvelopeAnimation = 'classic' | 'quick' | 'slow' | 'wide' | 'gatefold' | 'band' | 'pop' | 'folio' | 'slide' | 'untie';
+export type EnvelopeAnimation = 'classic' | 'quick' | 'slow' | 'wide' | 'gatefold' | 'band' | 'pop' | 'folio' | 'slide' | 'untie' | 'botanical-unfold' | 'bunny-unfurl' | 'picnic-unpack' | 'party-pop' | 'seed-sprout' | 'starburst-fold' | 'heirloom-turn' | 'veil-slip' | 'grand-open' | 'garden-doors' | 'letter-unfold' | 'sculpture-release' | 'celestial-turn' | 'theatre-rise' | 'origami-unfold' | 'lace-unveil';
 
 export type Envelope = {
   enabled: boolean;
   /** Missing on saved invitations created before envelope forms were added. */
   form?: EnvelopeForm;
+  /** Optional independent renderer; absent means use the legacy form renderer. */
+  templateId?: EnvelopeTemplateId;
   color: string;
   flap: FlapShape;
   texture: PaperTexture;
   seal: SealStyle;
   sealColor: string;
+  /** Missing on older invitations means keep the existing host initial. */
+  showSealInitial?: boolean;
   linerPattern: LinerPattern;
   linerColor: string;
   linerColor2: string;
@@ -150,6 +188,16 @@ export type EventDetails = {
   address: string;
   description: string;
   dressCode: string;
+  guestInfo?: GuestInfo;
+};
+
+export type GuestInfo = {
+  giftNote?: string;
+  registryUrl?: string;
+  registryImage?: string;
+  parking?: string;
+  accessibility?: string;
+  customDetails?: Array<{ id: string; label: string; value: string }>;
 };
 
 /** Silhouette of a table on the seating plan. */
@@ -365,6 +413,8 @@ export type InvitationSummary = {
   startsAt: string;
   location: string;
   guestCount: number;
+  /** Guests who have answered yes, no, or maybe. */
+  repliedCount: number;
   yesCount: number;
   maybeCount: number;
   checkedIn: number;

@@ -6,10 +6,11 @@ import BrandMark from '@/components/BrandMark';
 import DesignFonts from '@/components/DesignFonts';
 import Editor from '@/components/Editor';
 import CreateInvitationWorkspace from '@/components/app/CreateInvitationWorkspace';
+import PendingDraftPrompt from '@/components/app/PendingDraftPrompt';
 import { canManage } from '@/lib/access';
 import { currentUser, requireUser } from '@/lib/auth';
 import { getInvitation, ownerPlan } from '@/lib/store';
-import { hasDraftAccess } from '@/lib/draft-access';
+import { draftProofFromRequest, hasDraftAccess } from '@/lib/draft-access';
 import { DESIGNS } from '@/lib/designs';
 
 export const dynamic = 'force-dynamic';
@@ -36,6 +37,28 @@ export default async function CreatePage({
   // create API issues a private draft credential so this browser can edit it;
   // opening an existing invitation in the full editor still requires an account.
   const user = id ? await requireUser(next) : await currentUser();
+
+  if (!id && !user) {
+    const jar = await cookies();
+    const cookieHeader = jar.getAll().map(({ name, value }) => `${name}=${value}`).join('; ');
+    const request = new Request('http://localhost', { headers: { cookie: cookieHeader } });
+    const activeDraft = draftProofFromRequest(request);
+    if (activeDraft && await hasDraftAccess(request, activeDraft.invitationId)) {
+      const pending = await getInvitation(activeDraft.invitationId);
+      if (pending && !pending.ownerId) {
+        return (
+          <main className="m-page">
+            <header className="m-head">
+              <Link href="/" className="brand m-brand"><BrandMark /></Link>
+              <h1 className="m-title">Start an invitation</h1>
+              <p className="m-sub">You already have a draft saved in this browser.</p>
+            </header>
+            <PendingDraftPrompt invitation={pending} />
+          </main>
+        );
+      }
+    }
+  }
 
   if (id) {
     const existing = await getInvitation(id);

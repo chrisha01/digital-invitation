@@ -9,5 +9,7 @@ export function formatWhen(value?: string | null): string {
     month: 'short',
   });
   const time = date.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
-  return `${day} · ${time}`;
+  // Keep AM/PM attached to the time when narrow invitation cards wrap.
+  const compactTime = time.replace(/\s(?=[^\s]+$)/, '\u00a0');
+  return `${day} · ${compactTime}`;
 }

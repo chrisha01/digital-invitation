@@ -16,10 +16,7 @@ import HomeFaq, { HOME_FAQ } from '@/components/home/HomeFaq';
 import InvitationCard from '@/components/InvitationCard';
 import { buildInvitation } from '@/lib/defaults';
 import { DESIGNS } from '@/lib/designs';
-import {
-  NOTE_GUEST_LIMIT,
-  PLAN_CAPS,
-} from '@/lib/plan-caps';
+import { NOTE_GUEST_LIMIT } from '@/lib/plan-caps';
 import { sampleInvitation, sampleViewer } from '@/lib/sample-invitation';
 
 export const dynamic = 'force-dynamic';
@@ -93,7 +90,31 @@ const ENVELOPE_MOTION_NAMES: Record<string, string> = {
   folio: 'folio folds open',
   slide: 'sleeve glides away',
   untie: 'bow unties, card lifts',
+  'heirloom-turn': 'pressed seal lifts, folio turns',
+  'veil-slip': 'silk band slips away',
+  'grand-open': 'velvet box hinges open',
+  'garden-doors': 'engraved doors part',
+  'letter-unfold': 'letter unfolds in sequence',
+  'sculpture-release': 'paper facets unfold',
+  'celestial-turn': 'circular folio turns',
+  'theatre-rise': 'theatre wings rise',
+  'origami-unfold': 'folded facets release',
+  'lace-unveil': 'lace overlay lifts',
 };
+
+// A mix of everyday occasions and distinctive stationery mechanisms starts
+// the gallery with range. The remaining designs stay available through the
+// existing pagination and category filters.
+const FEATURED_DESIGN_SLUGS = [
+  'gilded-arch',
+  'balloon-bunch',
+  'botanical-romance',
+  'opera-gatefold',
+  'bunny-post-brunch',
+  'satin-ribbon-keepsake',
+  'the-heirloom',
+  'the-postmark',
+];
 
 /**
  * The create button for a first draft in the hero.
@@ -141,10 +162,20 @@ export default async function HomePage({
   const categories = [...new Set(DESIGNS.map((design) => design.category))];
   const active = category && categories.includes(category) ? category : null;
 
-  // Filter designs by active category (or all if none selected)
+  // Filter designs by active category (or show a curated first page that
+  // demonstrates different occasions and envelope constructions).
   const filteredDESIGNS = active
     ? DESIGNS.filter((design) => design.category === active)
     : DESIGNS;
+  const orderedDESIGNS = active
+    ? filteredDESIGNS
+    : [
+        ...FEATURED_DESIGN_SLUGS.flatMap((slug) => {
+          const design = filteredDESIGNS.find((item) => item.slug === slug);
+          return design ? [design] : [];
+        }),
+        ...filteredDESIGNS.filter((design) => !FEATURED_DESIGN_SLUGS.includes(design.slug)),
+      ];
 
   // Pagination: 8 designs per page
   const designsPerPage = 8;
@@ -153,7 +184,7 @@ export default async function HomePage({
   const activePage = Math.min(Math.max(page, 1), totalPages);
   const start = (activePage - 1) * designsPerPage;
   const end = start + designsPerPage;
-  const pageDESIGNS = filteredDESIGNS.slice(start, end);
+  const pageDESIGNS = orderedDESIGNS.slice(start, end);
   const shown = pageDESIGNS;
 
   // Absolute URLs for structured data; matches the sitemap's fallback origin.
@@ -227,9 +258,9 @@ export default async function HomePage({
         <div className="hero-copy">
           <div className="hero-intro">
             <h1>Create online invitations and track RSVPs</h1>
-            <p className="hero-eyebrow">Free invitations · no subscription</p>
+            <p className="hero-eyebrow">One free invitation at a time</p>
             <p className="hero-sub">
-              Send a personalized invitation by link and see who’s coming in one guest list.
+              Choose a design, add your event details, and share a link. Guests can RSVP without an account.
             </p>
             <div className="hero-actions">
               {showWorkspace ? (
@@ -240,13 +271,12 @@ export default async function HomePage({
             </div>
           </div>
           <p className="hero-trust">
-            Create {PLAN_CAPS.note === 1 ? 'one' : PLAN_CAPS.note} free invitation at a time, invite up to {NOTE_GUEST_LIMIT} guests,
-            and choose from all {DESIGNS.length} designs. No credit card required.
+            Invite up to {NOTE_GUEST_LIMIT} guests. All {DESIGNS.length} designs are included, with no credit card required.
           </p>
         </div>
 
         <HeroMail
-          envelope={<EnvelopeCard envelope={hero.envelope} designSlug={hero.designSlug} guestName={user?.name.trim() || 'Sample Guest'} />}
+          envelope={<EnvelopeCard envelope={hero.envelope} designSlug={hero.designSlug} guestName="Sample Guest" />}
           card={<InvitationCard inv={heroCard} />}
         />
       </section>
@@ -254,7 +284,6 @@ export default async function HomePage({
       <section className="section" id="how" tabIndex={-1} aria-labelledby="tour-title">
         <div className="section-head">
           <h2 id="tour-title">How it works</h2>
-          <span className="muted small">Try it with a sample invitation</span>
         </div>
         <noscript>
           <p className="sample-no-script">
@@ -272,12 +301,14 @@ export default async function HomePage({
         <div className="section-head">
           <h2 id="designs" tabIndex={-1}>Start from a design</h2>
           <span className="muted small">
-            <span id="designs-status" role="status">
-              {active
-                ? `${filteredDESIGNS.length} ${filteredDESIGNS.length === 1 ? 'design' : 'designs'} in ${active}`
-                : `${DESIGNS.length} designs in the gallery`}
-            </span>{' · '}
-            All {DESIGNS.length} designs included, free
+            {active ? (
+              <>
+                <span id="designs-status" role="status">
+                  {filteredDESIGNS.length} {filteredDESIGNS.length === 1 ? 'design' : 'designs'} in {active}
+                </span>{' · '}
+              </>
+            ) : null}
+            All {DESIGNS.length} designs are free
           </span>
         </div>
 
@@ -285,7 +316,6 @@ export default async function HomePage({
 
         <div className="gallery">
           {shown.map((design) => {
-            const availability = 'Free';
             const preview = buildInvitation(design.slug);
             const card = (
               <>
@@ -299,6 +329,7 @@ export default async function HomePage({
                       designSlug={design.slug}
                       guestName="You are invited"
                       showRecipientLabel={false}
+                      showRecipientName={false}
                     />
                   </div>
                 </div>
@@ -308,13 +339,23 @@ export default async function HomePage({
                     {design.newTemplate ? <span className="gallery-new-badge">New</span> : null}
                   </div>
                   <strong>{design.name}</strong>
-                  <span className="muted small">{availability} · {design.blurb}</span>
-                  <span className="gallery-envelope-meta">{ENVELOPE_FORM_NAMES[design.envelope.form ?? 'classic']} · {ENVELOPE_MOTION_NAMES[design.envelope.openAnimation ?? 'classic']}</span>
+                  <span className="muted small">{design.blurb}</span>
+                  {(() => {
+                    const form = ENVELOPE_FORM_NAMES[design.envelope.form ?? 'classic'];
+                    const motion = ENVELOPE_MOTION_NAMES[design.envelope.openAnimation ?? 'classic'];
+                    const highlights = [
+                      form !== 'Classic pocket' ? form : null,
+                      motion !== 'classic peel' ? motion : null,
+                    ].filter(Boolean);
+                    return highlights.length ? (
+                      <span className="gallery-envelope-meta">{highlights.join(' · ')}</span>
+                    ) : null;
+                  })()}
                 </div>
               </>
             );
             return (
-              <Link key={design.slug} className="gallery-item" href={`/create?design=${design.slug}`} aria-label={`Start with ${design.name} (${availability})`}>
+              <Link key={design.slug} className="gallery-item" href={`/create?design=${design.slug}`} aria-label={`Start with ${design.name}`}>
                 {card}
               </Link>
             );
@@ -346,38 +387,6 @@ export default async function HomePage({
             </span>
           </nav>
         ) : null}
-      </section>
-
-      <section className="section" id="together">
-        <div className="section-head">
-          <h2>Invite a co-host</h2>
-          <span className="muted small">Share the work. Keep control.</span>
-        </div>
-        <div className="together">
-          <div>
-            <p>
-              Share guest lists, RSVPs and check-in. You stay the owner.
-            </p>
-          </div>
-          <div className="cohost-panel">
-            <p className="guide-panel-label">Hosts on “Amelia &amp; Jonah”</p>
-            <ul className="cohost-list">
-              <li>
-                <span>Amelia Hart</span>
-                <span className="cohost-role">Owner</span>
-              </li>
-              <li>
-                <span>Jonah Reed</span>
-                <span className="cohost-role">Co-host</span>
-              </li>
-              <li>
-                <span>Theo Marsh</span>
-                <span className="cohost-role">Co-host</span>
-              </li>
-            </ul>
-            <p className="guide-panel-note">Theo added a walk-in at 7:41 pm · 2 replies pending</p>
-          </div>
-        </div>
       </section>
 
       <section className="section" id="more">
@@ -427,17 +436,43 @@ export default async function HomePage({
         </div>
       </section>
 
+      <section className="section" id="together">
+        <div className="section-head">
+          <h2>Invite a co-host</h2>
+        </div>
+        <div className="together">
+          <div className="together-copy">
+            <p>Share the guest list, RSVPs and check-in with co-hosts. You stay the owner.</p>
+          </div>
+          <div className="cohost-panel">
+            <p className="guide-panel-label">Hosts on “Amelia &amp; Jonah”</p>
+            <ul className="cohost-list">
+              <li>
+                <span>Amelia Hart</span>
+                <span className="cohost-role">Owner</span>
+              </li>
+              <li>
+                <span>Jonah Reed</span>
+                <span className="cohost-role">Co-host</span>
+              </li>
+              <li>
+                <span>Theo Marsh</span>
+                <span className="cohost-role">Co-host</span>
+              </li>
+            </ul>
+            <p className="guide-panel-note">Co-hosts can manage guests and check-in; only you own the invitation.</p>
+          </div>
+        </div>
+      </section>
+
       <section className="section moments-promo" id="moments" aria-labelledby="moments-title">
         <div className="moments-promo-copy">
-          <p className="moments-promo-eyebrow">A companion app for the day</p>
+          <span className="moments-suite-badge">Suite plan feature</span>
           <h2 id="moments-title">The moments between the moments.</h2>
           <p className="moments-promo-lede">
-            Meet Gatherly Moments: a separate event camera and shared album that gives every guest a
-            way to capture the day. No app download for guests. Just scan, take a photo and be part
-            of the story.
+            Guests scan one event QR, take photos in their browser, and add them to the shared album. No app download needed.
           </p>
           <ul className="moments-promo-points">
-            <li>One event QR for everyone to use</li>
             <li>Photos stay private while you review them</li>
             <li>You choose when the album is revealed</li>
           </ul>
@@ -446,18 +481,18 @@ export default async function HomePage({
               Explore Gatherly Moments <span aria-hidden="true">↗</span>
             </a>
           </div>
-          <p className="moments-promo-footnote">A separate companion app for the day itself.</p>
         </div>
         <div className="moments-promo-art" aria-hidden="true">
-          <div className="moments-art-glow" />
           <div className="moments-device">
             <div className="moments-device-top"><span>Gatherly <i>Moments</i></span><span className="moments-device-dots">•••</span></div>
-            <div className="moments-device-photo"><span>THE DAY, FROM EVERY ANGLE</span></div>
+            <div className="moments-device-camera">
+              <span>Amelia &amp; Jonah</span>
+              <strong>Capture a moment</strong>
+              <span className="moments-shutter" />
+            </div>
             <div className="moments-device-album"><strong>Your shared album</strong><span>Private until you reveal it</span></div>
-            <div className="moments-device-thumbs"><span /><span /><span /></div>
             <div className="moments-device-status"><span className="moments-device-status-dot" /> Camera open for guests</div>
           </div>
-          <span className="moments-float-note">One shared story <span aria-hidden="true">✦</span></span>
         </div>
       </section>
 

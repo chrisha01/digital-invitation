@@ -4,9 +4,10 @@ import dynamic from 'next/dynamic';
 import { useEffect, useState } from 'react';
 import type { PlanKey } from '@/lib/plan-caps';
 import type { Invitation } from '@/lib/types';
+import Loading from '@/components/Loading';
 
 function EditorLoading() {
-  return <p className="m-page" role="status">Opening the editor…</p>;
+  return <Loading label="Opening the editor…" />;
 }
 
 const FullEditor = dynamic(() => import('@/components/Editor'), { loading: EditorLoading });

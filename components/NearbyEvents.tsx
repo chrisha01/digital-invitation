@@ -194,9 +194,7 @@ export default function NearbyEvents() {
     <section className="nearby-events" aria-labelledby="nearby-events-title" aria-busy={loading}>
       <div className="nearby-events-heading">
         <div>
-          <p className="m-eyebrow">Gather publicly</p>
-          <h2 id="nearby-events-title">{heading}</h2>
-          <p>Only events their hosts choose to make public appear here.</p>
+          <h1 id="nearby-events-title">{heading}</h1>
         </div>
         <div className={`nearby-events-controls ${styles.controls}`}>
           {mode !== 'all' ? (
@@ -269,8 +267,9 @@ export default function NearbyEvents() {
           <div className={`nearby-events-grid ${styles.skeletonGrid}`} aria-hidden="true">
             {Array.from({ length: 6 }, (_, index) => (
               <div className={styles.skeletonCard} key={index}>
-                <span className={styles.skeletonKicker} />
-                <span className={styles.skeletonTitle} />
+                <div className={styles.skeletonArtwork}>
+                  <span className={styles.skeletonTitle} />
+                </div>
                 <span className={styles.skeletonMeta} />
                 <span className={styles.skeletonArea} />
               </div>
@@ -300,10 +299,9 @@ export default function NearbyEvents() {
             {hasMore ? 'Showing ' : ''}{events.length} public {events.length === 1 ? 'event' : 'events'}
           </p>
           <div className="nearby-events-grid">
-            {events.map((event, index) => {
+            {events.map((event) => {
               const design = getDesign(event.designSlug || 'gilded-arch');
               const eventStyle = {
-                '--result-index': index % 8,
                 '--event-design-bg': design.card.background,
                 '--event-design-ink': design.card.ink,
                 '--event-design-accent': design.card.accent,

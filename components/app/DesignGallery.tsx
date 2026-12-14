@@ -34,6 +34,36 @@ const MOTION_LABELS: Record<string, string> = {
   folio: 'Folio folds open',
   slide: 'Sleeve glides away',
   untie: 'Bow unties, card lifts',
+  'botanical-unfold': 'Seal releases, folds open',
+  'bunny-unfurl': 'Ears unfold, pocket dips',
+  'picnic-unpack': 'Wrap slips, flap lifts',
+  'party-pop': 'Box tabs pop, card rises',
+  'seed-sprout': 'Packet opens, sprout draws in',
+  'starburst-fold': 'Star points unfold outward',
+};
+
+const TEMPLATE_DETAILS: Record<string, { construction: string; opening: string }> = {
+  'halloween-window': { construction: 'Lantern window', opening: 'Window lifts open' },
+  'lunar-red-packet': { construction: 'Red packet sleeve', opening: 'Sleeve slides away' },
+  'diwali-lantern': { construction: 'Diya keepsake', opening: 'Lamp cover lifts' },
+  'eid-accordion': { construction: 'Scalloped arch', opening: 'Arch leaves unfold' },
+  'diploma-scroll': { construction: 'Parchment scroll', opening: 'Ribbon releases' },
+  'spring-petal-fold': { construction: 'Petal fold', opening: 'Paper petals part' },
+  'bunny-post': { construction: 'Bunny-ear pocket', opening: 'Ears unfold, pocket dips' },
+  'picnic-pocket': { construction: 'Gingham picnic wrap', opening: 'Wrap slips, flap lifts' },
+  'party-pop-carton': { construction: 'Pop-up party carton', opening: 'Box tabs pop, card rises' },
+  'little-sprout-packet': { construction: 'Seed packet', opening: 'Packet opens, sprout draws in' },
+  'star-mail': { construction: 'Four-point keepsake', opening: 'Star points unfold outward' },
+  'heirloom-folio': { construction: 'Bound cotton folio', opening: 'Seal lifts, cover turns' },
+  'silk-veil': { construction: 'Glassine and silk wrap', opening: 'Band slips, veil parts' },
+  'grand-affair': { construction: 'Velvet keepsake box', opening: 'Hinged lid opens' },
+  'secret-garden': { construction: 'Engraved garden gatefold', opening: 'Doors part in sequence' },
+  'postmark-letter': { construction: 'Folded correspondence', opening: 'Letter opens from both ends' },
+  'sculpture-lock': { construction: 'Interlocking paper sculpture', opening: 'Lock lifts, planes unfold' },
+  'celestial-aperture': { construction: 'Orbital midnight folio', opening: 'Cover turns on an orbit' },
+  'wonderland-theatre': { construction: 'Paper theatre', opening: 'Wings and valance rise' },
+  'origami-star': { construction: 'Four-facet origami', opening: 'Facets unfold in sequence' },
+  'epoque-lace': { construction: 'Oval lace overlay', opening: 'Pearl clasp and veil release' },
 };
 
 type Props = {
@@ -71,6 +101,9 @@ export default function DesignGallery({ groups, showCategory }: Props) {
             <div className="m-designs">
               {designs.map((design) => {
                 const statusId = `${id}-${design.artwork.designSlug}`;
+                const envelopeTemplate = design.artwork.envelope.templateId
+                  ? TEMPLATE_DETAILS[design.artwork.envelope.templateId]
+                  : undefined;
                 return (
                   <div className="m-design" key={design.artwork.designSlug}>
                     {design.isNew ? <span className={styles.newBadge} aria-hidden="true">New</span> : null}
@@ -82,6 +115,7 @@ export default function DesignGallery({ groups, showCategory }: Props) {
                           designSlug={design.artwork.designSlug}
                           guestName="You are invited"
                           showRecipientLabel={false}
+                          showRecipientName={false}
                         />
                       </div>
                     </div>
@@ -99,7 +133,7 @@ export default function DesignGallery({ groups, showCategory }: Props) {
                       {design.name}
                     </button>
                     <span id={statusId} className={`m-design-status ${styles.tileStatus}`}>
-                      {FORM_LABELS[design.artwork.envelope.form ?? 'classic']} · {MOTION_LABELS[design.artwork.envelope.openAnimation]}
+                      {envelopeTemplate?.construction ?? FORM_LABELS[design.artwork.envelope.form ?? 'classic']} · {envelopeTemplate?.opening ?? MOTION_LABELS[design.artwork.envelope.openAnimation]}
                     </span>
                   </div>
                 );
@@ -133,7 +167,7 @@ export default function DesignGallery({ groups, showCategory }: Props) {
                 designSlug={selected.artwork.designSlug}
                 guestName="You are invited"
               />
-              <p>{FORM_LABELS[selected.artwork.envelope.form ?? 'classic']} · {MOTION_LABELS[selected.artwork.envelope.openAnimation]}</p>
+              <p>{TEMPLATE_DETAILS[selected.artwork.envelope.templateId ?? '']?.construction ?? FORM_LABELS[selected.artwork.envelope.form ?? 'classic']} · {TEMPLATE_DETAILS[selected.artwork.envelope.templateId ?? '']?.opening ?? MOTION_LABELS[selected.artwork.envelope.openAnimation]}</p>
             </div>
             <footer className={styles.footer}>
               <p id={`${id}-description`}>

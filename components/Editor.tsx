@@ -21,6 +21,7 @@ import type {
   BackdropPattern,
   DriftId,
   EnvelopeAnimation,
+  EnvelopeTemplateId,
   FlapShape,
   PortraitShape,
   Invitation,
@@ -31,6 +32,7 @@ import type {
 } from '@/lib/types';
 import ClaimDraftAction from '@/components/app/ClaimDraftAction';
 import EventVisibilityToggle from '@/components/app/EventVisibilityToggle';
+import GuestDetailsFields from '@/components/app/GuestDetailsFields';
 
 const SECTIONS = [
   ['design', 'Design'],
@@ -53,14 +55,14 @@ const LINERS: { id: LinerPattern; label: string }[] = [
   { id: 'dots', label: 'Pin dots' },
   { id: 'scallop', label: 'Scallop' },
   { id: 'bloom', label: 'Sprig' },
-];
-
   { id: 'herringbone', label: 'Herringbone' },
   { id: 'gingham', label: 'Gingham' },
   { id: 'stars', label: 'Star scatter' },
   { id: 'vine', label: 'Trailing vine' },
   { id: 'waves', label: 'Silk waves' },
   { id: 'marble', label: 'Marbled' },
+];
+
 const STAMPS = [
   { id: 'arch', label: 'Arch' },
   { id: 'bloom', label: 'Bloom' },
@@ -78,16 +80,49 @@ const FLAPS: { id: FlapShape; label: string }[] = [
   { id: 'flat', label: 'Banker (flat)' },
 ];
 
+const TEMPLATE_ONLY_MOTIONS: Partial<Record<EnvelopeAnimation, EnvelopeTemplateId>> = {
+  'bunny-unfurl': 'bunny-post',
+  'picnic-unpack': 'picnic-pocket',
+  'party-pop': 'party-pop-carton',
+  'seed-sprout': 'little-sprout-packet',
+  'starburst-fold': 'star-mail',
+  'heirloom-turn': 'heirloom-folio',
+  'veil-slip': 'silk-veil',
+  'grand-open': 'grand-affair',
+  'garden-doors': 'secret-garden',
+  'letter-unfold': 'postmark-letter',
+  'sculpture-release': 'sculpture-lock',
+  'celestial-turn': 'celestial-aperture',
+  'theatre-rise': 'wonderland-theatre',
+  'origami-unfold': 'origami-star',
+  'lace-unveil': 'epoque-lace',
+};
+
+const INITIAL_SEAL_TEMPLATES = new Set<EnvelopeTemplateId>([
+  'opera-gatefold', 'vellum-belly-band', 'citrus-postcard-picnic', 'botanical-romance',
+  'halloween-window', 'eid-accordion', 'spring-petal-fold', 'bunny-post', 'picnic-pocket',
+  'star-mail', 'heirloom-folio', 'silk-veil', 'sculpture-lock',
+]);
+
 const TEXTURES: { id: PaperTexture; label: string }[] = [
   { id: 'smooth', label: 'Smooth' },
   { id: 'laid', label: 'Laid lines' },
   { id: 'grain', label: 'Grain' },
+  { id: 'cotton', label: 'Cotton rag' },
+  { id: 'linen', label: 'Fine linen' },
+  { id: 'hammered', label: 'Hammered' },
+  { id: 'speckled', label: 'Seeded fleck' },
+  { id: 'vellum', label: 'Vellum' },
 ];
 
 const SEALS: { id: SealStyle; label: string }[] = [
   { id: 'none', label: 'No seal' },
   { id: 'monogram', label: 'Monogram' },
   { id: 'rosette', label: 'Rosette' },
+  { id: 'floral', label: 'Wildflower' },
+  { id: 'crest', label: 'Heritage crest' },
+  { id: 'heart', label: 'Heart' },
+  { id: 'star', label: 'Starburst' },
 ];
 
 const BACKDROPS: { id: BackdropPattern; label: string }[] = [
@@ -97,26 +132,23 @@ const BACKDROPS: { id: BackdropPattern; label: string }[] = [
   { id: 'gradient', label: 'Gradient' },
   { id: 'confetti', label: 'Confetti' },
   { id: 'sunburst', label: 'Sunburst' },
+  { id: 'botanical', label: 'Botanical sketch' },
+  { id: 'stars', label: 'Starlight' },
+  { id: 'marble', label: 'Marble wash' },
+  { id: 'gingham', label: 'Gingham' },
+  { id: 'arches', label: 'Arch print' },
+  { id: 'ribbons', label: 'Ribbon waves' },
 ];
 
 const PALETTES: { name: string; bg: string; ink: string; accent: string }[] = [
   { name: 'Ivory & brass', bg: '#fbf7ef', ink: '#2c2620', accent: '#b08d57' },
   { name: 'Sage & fern', bg: '#eef1e7', ink: '#28332a', accent: '#6f8a63' },
-  { id: 'cotton', label: 'Cotton rag' },
-  { id: 'linen', label: 'Fine linen' },
-  { id: 'hammered', label: 'Hammered' },
-  { id: 'speckled', label: 'Seeded fleck' },
-  { id: 'vellum', label: 'Vellum' },
   { name: 'Ink & gold', bg: '#141a26', ink: '#f3ead8', accent: '#c9a227' },
   { name: 'Blush & rose', bg: '#f9ece7', ink: '#3a2b2b', accent: '#a86b6b' },
   { name: 'Porcelain & sea', bg: '#ffffff', ink: '#1c2b33', accent: '#4a7c8c' },
   { name: 'Clay & citrus', bg: '#fdf6ee', ink: '#2f2b26', accent: '#e0805c' },
 ];
 
-  { id: 'floral', label: 'Wildflower' },
-  { id: 'crest', label: 'Heritage crest' },
-  { id: 'heart', label: 'Heart' },
-  { id: 'star', label: 'Starburst' },
 const toInput = (value: string) => (value ? value.slice(0, 16) : '');
 
 /** Seats a portrait in the clear strip above the first line of text. */
@@ -126,12 +158,6 @@ function seatPortrait(draft: Invitation) {
   const aspect = shape === 'arch' ? 1.16 : shape === 'oval' ? 4 / 3 : 1;
   const height = (size * aspect) / 1.4;
   const topLine =
-  { id: 'botanical', label: 'Botanical sketch' },
-  { id: 'stars', label: 'Starlight' },
-  { id: 'marble', label: 'Marble wash' },
-  { id: 'gingham', label: 'Gingham' },
-  { id: 'arches', label: 'Arch print' },
-  { id: 'ribbons', label: 'Ribbon waves' },
     draft.card.layers
       .filter((layer) => layer.visible)
       .reduce<number | null>((min, layer) => (min === null || layer.y < min ? layer.y : min), null) ?? 14;
@@ -309,6 +335,8 @@ export default function Editor({
     : `/i/${inv.id}`;
   const leaveFor = (href: string) => void afterSave(href);
   const envelopeLook = resolveEnvelope(inv.envelope, inv.designSlug);
+  const canCustomizeSealInitial = envelopeLook.seal === 'monogram' || envelopeLook.seal === 'crest' ||
+    Boolean(envelopeLook.templateId && INITIAL_SEAL_TEMPLATES.has(envelopeLook.templateId));
   const [section, setSection] = useState<Section>('design');
   const [selectedId, setSelectedId] = useState<string | null>(
     initial.card.layers.find((l) => l.name === 'Hosts')?.id ?? initial.card.layers[0]?.id ?? null,
@@ -319,6 +347,8 @@ export default function Editor({
   const [guides, setGuides] = useState(true);
   const [imageNotice, setImageNotice] = useState<string | null>(null);
   const [locationNotice, setLocationNotice] = useState('');
+  const [registryUploading, setRegistryUploading] = useState(false);
+  const [registryImageError, setRegistryImageError] = useState('');
   const portraitAnchor = useRef<HTMLDivElement>(null);
   const textAnchor = useRef<HTMLDivElement>(null);
   const photoAnchor = useRef<HTMLDivElement>(null);
@@ -493,6 +523,30 @@ export default function Editor({
       setImageNotice(error instanceof Error ? error.message : 'That image could not be uploaded.');
     } finally {
       setUploading(null);
+    }
+  }
+
+  async function pickRegistryImage(file: File | null) {
+    if (!file) return;
+    setRegistryImageError('');
+    if (!file.type.startsWith('image/')) {
+      setRegistryImageError('Choose an image file.');
+      return;
+    }
+    if (file.size > 3_500_000) {
+      setRegistryImageError('Please choose an image under 3.5 MB.');
+      return;
+    }
+    setRegistryUploading(true);
+    try {
+      const url = await uploadImage(file);
+      set((draft) => {
+        draft.event.guestInfo = { ...draft.event.guestInfo, registryImage: url };
+      });
+    } catch (error) {
+      setRegistryImageError(error instanceof Error ? error.message : 'That image could not be uploaded.');
+    } finally {
+      setRegistryUploading(false);
     }
   }
 
@@ -1159,7 +1213,10 @@ export default function Editor({
                     })
                   }
                 >
-                  {ENVELOPE_ANIMATIONS.map((animation) => (
+                  {ENVELOPE_ANIMATIONS.filter((animation) => {
+                    const requiredTemplate = TEMPLATE_ONLY_MOTIONS[animation.id];
+                    return !requiredTemplate || requiredTemplate === envelopeLook.templateId || animation.id === envelopeLook.openAnimation;
+                  }).map((animation) => (
                     <option key={animation.id} value={animation.id}>
                       {animation.label}
                     </option>
@@ -1226,6 +1283,18 @@ export default function Editor({
                   ))}
                 </select>
               </Field>
+              {canCustomizeSealInitial ? (
+                <Toggle
+                  label="Show initial on seal"
+                  hint="Turn this off to keep the seal but remove its letter."
+                  checked={envelopeLook.showSealInitial !== false}
+                  onChange={(value) =>
+                    set((draft) => {
+                      draft.envelope.showSealInitial = value;
+                    })
+                  }
+                />
+              ) : null}
               {envelopeLook.seal !== 'none' ? (
                 <ColorInput
                   label="Seal wax"
@@ -1512,17 +1581,16 @@ export default function Editor({
                   }
                 />
               </Field>
-              <Field label="Dress code">
-                <input
-                  className="input"
-                  value={inv.event.dressCode}
-                  onChange={(e) =>
-                    set((draft) => {
-                      draft.event.dressCode = e.target.value;
-                    })
-                  }
-                />
-              </Field>
+              <GuestDetailsFields
+                dressCode={inv.event.dressCode}
+                guestInfo={inv.event.guestInfo}
+                publicEvent={inv.settings.visibility === 'public'}
+                onDressCodeChange={(value) => set((draft) => { draft.event.dressCode = value; })}
+                onChange={(guestInfo) => set((draft) => { draft.event.guestInfo = guestInfo; })}
+                onImagePick={(file) => void pickRegistryImage(file)}
+                imageUploading={registryUploading}
+                imageError={registryImageError}
+              />
             </div>
           )}
 

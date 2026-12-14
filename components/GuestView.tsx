@@ -28,6 +28,16 @@ function formatWhen(inv: GuestFacingInvitation): string {
   return `${date} · ${time}`;
 }
 
+function safeExternalHttpUrl(value: string | undefined): string | null {
+  if (!value) return null;
+  try {
+    const url = new URL(value);
+    return url.protocol === 'http:' || url.protocol === 'https:' ? url.toString() : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Escape user-provided values as RFC 5545 TEXT, including physical newlines. */
 function icsText(value: string): string {
   return value
@@ -36,18 +46,27 @@ function icsText(value: string): string {
     .replace(/([,;])/g, '\\$1');
 }
 
-function icsHref(inv: GuestFacingInvitation): string {
-  const stamp = (value: string) =>
-    new Date(value).toISOString().replace(/[-:]/g, '').split('.')[0] + 'Z';
+function icsTimestamp(value: string): string | null {
+  const date = new Date(value);
+  if (!value || Number.isNaN(date.getTime())) return null;
+  return date.toISOString().replace(/[-:]/g, '').split('.')[0] + 'Z';
+}
+
+function icsHref(inv: GuestFacingInvitation): string | null {
+  // DTSTART is required by calendar clients. Incomplete quick setup drafts can
+  // omit it, so leave out the download action until a valid date is available.
+  const start = icsTimestamp(inv.event.startsAt);
+  if (!start) return null;
+  const end = inv.event.endsAt ? icsTimestamp(inv.event.endsAt) : null;
   const lines = [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
     'PRODID:-//Gatherly//Invitations//EN',
     'BEGIN:VEVENT',
     `UID:${inv.id}@envelope`,
-    `DTSTAMP:${stamp(new Date().toISOString())}`,
-    `DTSTART:${stamp(inv.event.startsAt)}`,
-    inv.event.endsAt ? `DTEND:${stamp(inv.event.endsAt)}` : '',
+    `DTSTAMP:${icsTimestamp(new Date().toISOString())}`,
+    `DTSTART:${start}`,
+    end ? `DTEND:${end}` : '',
     `SUMMARY:${icsText(inv.event.title)}`,
     `LOCATION:${icsText([inv.event.location, inv.event.address].filter(Boolean).join(', '))}`,
     `DESCRIPTION:${icsText(inv.event.description)}`,
@@ -93,12 +112,15 @@ export default function GuestView({
   const [leavingEnvelope, setLeavingEnvelope] = useState(false);
   const [soundOn, setSoundOn] = useState(!embeddedSample);
   const stageTarget = useRef<HTMLElement | null>(null);
+  const pageHeading = useRef<HTMLHeadingElement | null>(null);
+  const skipButton = useRef<HTMLButtonElement | null>(null);
   const focusFrom = useRef<Element | null>(null);
   const isSample = Boolean(sampleReply);
   const timers = useRef<number[]>([]);
   const opening = envelopeAnimation(
     resolveEnvelope(inv.envelope, inv.designSlug).openAnimation,
   );
+  const calendarHref = icsHref(inv);
 
   useEffect(() => () => timers.current.forEach((id) => window.clearTimeout(id)), []);
 
@@ -124,6 +146,15 @@ export default function GuestView({
     if (isSample) focusFrom.current = document.activeElement;
   }
 
+  function showInvitationPage() {
+    timers.current.forEach((id) => window.clearTimeout(id));
+    timers.current = [];
+    setLeavingEnvelope(false);
+    setSettling(false);
+    setStage('page');
+    window.requestAnimationFrame(() => pageHeading.current?.focus());
+  }
+
   function toggleSound() {
     const next = !soundOn;
     setSoundOn(next);
@@ -143,11 +174,14 @@ export default function GuestView({
       typeof window !== 'undefined' &&
       window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     if (still) {
-      setStage('card');
+      showInvitationPage();
       return;
     }
     // Flap peels first, then the card rises out of the pocket and settles.
     setStage('opening');
+    if (!embeddedSample) {
+      window.requestAnimationFrame(() => skipButton.current?.focus());
+    }
     timers.current.push(window.setTimeout(() => setStage('peek'), opening.peekAt));
     timers.current.push(
       window.setTimeout(() => {
@@ -157,7 +191,10 @@ export default function GuestView({
         setStage('card');
       }, opening.cardAt),
     );
-    timers.current.push(window.setTimeout(() => setLeavingEnvelope(false), opening.doneAt));
+    timers.current.push(window.setTimeout(() => {
+      setLeavingEnvelope(false);
+      if (opening.fullPageOnReveal) showInvitationPage();
+    }, opening.doneAt));
   }
 
   const displayName = guest?.name ?? viewer.name;
@@ -179,6 +216,8 @@ export default function GuestView({
       }}
     >
       {envelopeVisible ? (
+        <>
+        <div className="envelope-experience">
         <div className={`envelope-stage${leavingEnvelope ? ' is-leaving' : ''}`}>
           <button
             type="button"
@@ -243,21 +282,45 @@ export default function GuestView({
             {soundOn ? 'Sound on' : 'Sound off'}
           </button> : null}
         </div>
+          {!embeddedSample && stage !== 'page' ? (
+            <button
+              type="button"
+              className={`envelope-skip envelope-skip-reserved${stage === 'closed' ? '' : ' is-hidden'}`}
+              onClick={showInvitationPage}
+              aria-hidden={stage !== 'closed'}
+              tabIndex={stage === 'closed' ? 0 : -1}
+              disabled={stage !== 'closed'}
+            >
+              Skip to invitation
+            </button>
+          ) : null}
+        {!embeddedSample && stage !== 'closed' && stage !== 'page' ? (
+          <button
+            ref={skipButton}
+            type="button"
+            className="envelope-skip envelope-skip-interrupt"
+            onClick={showInvitationPage}
+          >
+            Skip to invitation
+          </button>
+        ) : null}
+        </div>
+        </>
       ) : null}
 
       {stage === 'card' ? (
         <div className={`card-stage${settling ? ' is-settling' : ''}`}>
           <InvitationCard inv={inv} />
           <div className="card-stage-actions">
-            <button
+            {!opening.fullPageOnReveal ? <button
               type="button"
               className="btn btn-primary"
               ref={isSample ? (node) => { stageTarget.current = node; } : undefined}
-              onClick={() => { rememberSampleFocus(); setStage('page'); }}
+              onClick={() => { rememberSampleFocus(); showInvitationPage(); }}
             >
               Open the invitation
-            </button>
-            {inv.envelope.enabled ? (
+            </button> : null}
+            {inv.envelope.enabled && !opening.fullPageOnReveal ? (
               <button
                 type="button"
                 className="btn btn-ghost"
@@ -296,8 +359,8 @@ export default function GuestView({
               <h4 className="guest-title" tabIndex={-1} ref={(node) => { stageTarget.current = node; }}
                 style={{ fontFamily: inv.page.fontHeading }}>{inv.event.title}</h4>
             ) : <h1
-              tabIndex={isSample ? -1 : undefined}
-              ref={isSample ? (node) => { stageTarget.current = node; } : undefined}
+              ref={pageHeading}
+              tabIndex={-1}
               style={{ fontFamily: inv.page.fontHeading }}
             >{inv.event.title}</h1>}
             <p className="guest-when">{formatWhen(inv)}</p>
@@ -327,6 +390,28 @@ export default function GuestView({
               </p>
             ) : null}
 
+            {!embeddedSample && (() => {
+              const info = inv.event.guestInfo;
+              const registryUrl = safeExternalHttpUrl(info?.registryUrl);
+              const details = (info?.customDetails ?? []).filter((item) => item.label.trim() && item.value.trim());
+              if (!info || (!info.giftNote && !registryUrl && !info.registryImage && !info.parking && !info.accessibility && !details.length)) return null;
+              return (
+                <section className="guest-info" aria-labelledby="guest-info-title">
+                  <h2 id="guest-info-title" style={{ fontFamily: inv.page.fontHeading }}>Good to know</h2>
+                  {info.giftNote ? <p>{info.giftNote}</p> : null}
+                  {registryUrl ? (
+                    <div className="guest-registry">
+                      {info.registryImage ? <img src={info.registryImage} alt="Suggested gift" loading="lazy" /> : null}
+                      <a href={registryUrl} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">View gift registry <span aria-hidden="true">↗</span></a>
+                    </div>
+                  ) : info.registryImage ? <div className="guest-registry"><img src={info.registryImage} alt="Suggested gift" loading="lazy" /></div> : null}
+                  {info.parking ? <p><strong>Parking &amp; arrival</strong><span>{info.parking}</span></p> : null}
+                  {info.accessibility ? <p><strong>Accessibility</strong><span>{info.accessibility}</span></p> : null}
+                  {details.map((item) => <p key={item.id}><strong>{item.label}</strong><span>{item.value}</span></p>)}
+                </section>
+              );
+            })()}
+
             {inv.seat ? (
               <p className="guest-seat">
                 <span style={{ color: inv.page.accent }}>Your table</span>
@@ -336,9 +421,11 @@ export default function GuestView({
 
             {!sampleReply ? (
               <div className="guest-actions">
-                <a className="btn btn-primary" href={icsHref(inv)} download={`${inv.title}.ics`}>
-                  Add to calendar
-                </a>
+                {calendarHref ? (
+                  <a className="btn btn-primary" href={calendarHref} download={`${inv.title}.ics`}>
+                    Add to calendar
+                  </a>
+                ) : null}
                 {inv.event.address ? (
                   <a
                     className="btn btn-ghost"

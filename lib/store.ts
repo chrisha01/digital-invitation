@@ -42,6 +42,7 @@ const SUMMARY_COLUMNS = `
   document->'event'->>'startsAt' as starts_at,
   document->'event'->>'location' as location,
   jsonb_array_length(coalesce(document->'guests', '[]'::jsonb)) as guest_count,
+  coalesce(stats.replied_count, 0) as replied_count,
   coalesce(stats.yes_count, 0) as yes_count,
   coalesce(stats.maybe_count, 0) as maybe_count,
   coalesce(stats.checked_in, 0) as checked_in,
@@ -59,6 +60,7 @@ const SUMMARY_COLUMNS = `
 const SUMMARY_GUESTS = `
   left join lateral (
     select
+      count(*) filter (where g->>'status' in ('yes', 'no', 'maybe')) as replied_count,
       count(*) filter (where g->>'status' = 'yes') as yes_count,
       count(*) filter (where g->>'status' = 'maybe') as maybe_count,
       count(*) filter (where nullif(g->>'checkedInAt', '') is not null) as checked_in,
@@ -82,6 +84,7 @@ type SummaryRow = {
   starts_at: string | null;
   location: string | null;
   guest_count: number;
+  replied_count: string;
   yes_count: string;
   maybe_count: string;
   checked_in: string;
@@ -98,6 +101,7 @@ function toSummary(row: SummaryRow): InvitationSummary {
     startsAt: row.starts_at ?? '',
     location: row.location ?? '',
     guestCount: Number(row.guest_count),
+    repliedCount: Number(row.replied_count),
     yesCount: Number(row.yes_count),
     maybeCount: Number(row.maybe_count),
     checkedIn: Number(row.checked_in),
@@ -358,6 +362,7 @@ export async function createInvitationDraft(
       document.card?.photo,
       document.card?.portrait,
       document.backdrop?.image,
+      document.event?.guestInfo?.registryImage,
     ].filter((url): url is string => typeof url === 'string' && url.length > 0));
   } catch (error) {
     await client.query('rollback').catch(() => undefined);
@@ -639,9 +644,12 @@ export async function settleTextSlot(id: string, slot: number, result: SmsResult
  */
 export async function getInvitationImage(
   id: string,
-  slot: 'photo' | 'portrait' | 'backdrop',
+  slot: 'photo' | 'portrait' | 'backdrop' | 'registry',
 ): Promise<string | null> {
-  const path = slot === 'photo' ? ['card', 'photo'] : slot === 'portrait' ? ['card', 'portrait'] : ['backdrop', 'image'];
+  const path = slot === 'photo' ? ['card', 'photo']
+    : slot === 'portrait' ? ['card', 'portrait']
+      : slot === 'registry' ? ['event', 'guestInfo', 'registryImage']
+        : ['backdrop', 'image'];
   const { rows } = await getPool().query<{ value: string | null }>(
     'select document #> $2::text[] as value from invitations where id = $1',
     [id, path],
@@ -657,6 +665,7 @@ export async function listImageUrls(): Promise<string[]> {
        select document->'card'->>'photo' as url from invitations
        union all select document->'card'->>'portrait' from invitations
        union all select document->'backdrop'->>'image' from invitations
+       union all select document #>> '{event,guestInfo,registryImage}' from invitations
      ) urls
      where url is not null`,
   );
@@ -670,6 +679,7 @@ export async function isImageReferenced(url: string): Promise<boolean> {
       where document->'card'->>'photo' = $1
          or document->'card'->>'portrait' = $1
          or document->'backdrop'->>'image' = $1
+         or document #>> '{event,guestInfo,registryImage}' = $1
       limit 1`,
     [url],
   );

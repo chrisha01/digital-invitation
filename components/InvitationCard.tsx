@@ -13,6 +13,11 @@ import type { Invitation, TextLayer } from '@/lib/types';
 
 const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n));
 const round = (n: number) => Math.round(n * 10) / 10;
+const signatureCardStyle: Record<string, string> = {
+  'the-heirloom': 'heirloom', 'the-silk-veil': 'silk', 'the-grand-affair': 'grand',
+  'the-secret-garden': 'garden', 'the-postmark': 'postmark', 'the-sculpture': 'sculpture',
+  'the-celestial': 'celestial', 'the-wonderland': 'wonderland', 'the-origami': 'origami', 'the-epoque': 'epoque',
+};
 
 type Props = {
   /** Only the card and the design that styles it; a guest page holds no more. */
@@ -196,6 +201,7 @@ export default function InvitationCard({
     <div
       ref={cardRef}
       className={`inv-card ${className}`}
+      data-card-style={signatureCardStyle[inv.designSlug]}
       style={style}
       data-editable={editable || undefined}
       onClick={(e) => {

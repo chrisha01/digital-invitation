@@ -145,88 +145,83 @@ export default async function AppInvitationPage({
         action="Preview as a guest"
       />
 
-      <section className="m-panel m-quick-actions" aria-label="Next actions">
-        <div>
-          <p className="m-eyebrow">Your next move</p>
-          <h2>{guests.length === 0 ? 'Build your guest list' : replied === guests.length ? 'Everyone has replied' : `${replied} of ${guests.length} guests replied`}</h2>
-          <p>{guests.length === 0
-            ? 'Add guests and send their personal links, or share the public invitation with your group.'
-            : replied === guests.length
-              ? 'Your RSVP list is up to date. Review responses or send an event update.'
-              : 'Keep the momentum going with a quick reminder to the guests who have not replied.'}</p>
-        </div>
-        <div className="m-quick-actions-buttons">
-          <Link className="btn btn-primary" href={guests.length === 0 ? `${invitationHref}/guests` : `${invitationHref}/manage`}>
-            {guests.length === 0 ? 'Add guests' : replied === guests.length ? 'Review guest list' : 'Nudge guests'}
-          </Link>
-          <Link className="btn btn-ghost" href={guests.length === 0 ? previewHref : `${invitationHref}/guests`}>
-            {guests.length === 0 ? 'Preview invitation' : 'View replies'}
-          </Link>
-          {guests.length ? <Link className="m-quick-share-link" href={`${invitationHref}/manage#event-updates`}>Post an event update</Link> : null}
-          {guests.length === 0 ? <a className="m-quick-share-link" href="#share-invitation">Share public link</a> : null}
-        </div>
-      </section>
+      <div className="m-dashboard-top">
+        <section className="m-panel m-quick-actions m-dashboard-overview" aria-label="RSVP status and next action">
+          <div className="m-overview-status">
+            <p className="m-eyebrow">{guests.length ? 'RSVP status' : 'Getting started'}</p>
+            <h2>{guests.length === 0 ? 'Build your guest list' : replied === guests.length ? 'All guests have replied' : `${replied} of ${guests.length} guests replied`}</h2>
+            <p>{guests.length === 0
+              ? 'Add your guests here, or share the invitation link with your group.'
+              : replied === guests.length
+                ? 'Your RSVP list is up to date.'
+                : `${guests.length - replied} ${guests.length - replied === 1 ? 'guest still needs' : 'guests still need'} a reply.`}</p>
+            {guests.length ? (
+              <>
+                <div
+                  className="m-replies-meter"
+                  role="progressbar"
+                  aria-label="Guest replies"
+                  aria-valuemin={0}
+                  aria-valuemax={guests.length}
+                  aria-valuenow={replied}
+                >
+                  <span style={{ width: `${replyPct}%` }} />
+                </div>
+                <p className="m-replies-detail">
+                  {attending.length} attending · {heads} {heads === 1 ? 'head' : 'heads'}
+                  {checkedIn ? ` · ${checkedIn} checked in` : null}
+                  {approvalRequests ? ` · ${approvalRequests} awaiting approval` : null}
+                  {waitlisted ? ` · ${waitlisted} waitlisted` : null}
+                </p>
+              </>
+            ) : null}
+          </div>
+          <div className="m-quick-actions-buttons">
+            <Link className="btn btn-primary" href={guests.length === 0 ? `${invitationHref}/guests` : replied === guests.length ? `${invitationHref}/guests` : `${invitationHref}/manage`}>
+              {guests.length === 0 ? 'Add guests' : replied === guests.length ? 'Review guest list' : 'Nudge guests'}
+            </Link>
+          </div>
+        </section>
 
-      <div className="m-preview">
-        <InvitationCard inv={inv} />
+        <AppShareLink
+          id={inv.id}
+          sectionId="share-invitation"
+          guestListFull={guestListFull}
+          privateEvent={inv.settings.visibility === 'private'}
+        />
+
+        <details className="m-panel m-preview-disclosure">
+          <summary>
+            <span>Preview invitation</span>
+            <span className="m-meta">Open preview</span>
+          </summary>
+          <div className="m-preview">
+            <InvitationCard inv={inv} />
+          </div>
+        </details>
       </div>
 
-      <AppShareLink
-        id={inv.id}
-        sectionId="share-invitation"
-        guestListFull={guestListFull}
-        privateEvent={inv.settings.visibility === 'private'}
-      />
-
-      {/* One figure with its supporting detail, and only once there is a list to
-          report on; three boxes of zero said nothing. */}
-      {guests.length ? (
-        <section className="m-replies" aria-label="Replies">
-          <p className="m-replies-count">
-            <strong>{replied}</strong> of {guests.length} replied
-          </p>
-          {/* The sentence states the proportion; the bar only draws it. */}
-          <div className="m-replies-meter" aria-hidden="true">
-            <span style={{ width: `${replyPct}%` }} />
-          </div>
-          <p className="m-replies-detail">
-            {attending.length} attending · {heads} {heads === 1 ? 'head' : 'heads'}
-            {checkedIn ? ` · ${checkedIn} checked in` : null}
-            {approvalRequests ? ` · ${approvalRequests} awaiting approval` : null}
-            {waitlisted ? ` · ${waitlisted} waitlisted` : null}
-          </p>
-        </section>
-      ) : null}
-
-      <section className="m-panel m-actions" aria-label="Invitation">
-        {/* The list is what everything else hangs off, so it leads; the card and
-            the two views sit under it instead of queueing as equal pills. */}
-        <Link className="btn btn-primary" href={`/app/i/${inv.id}/guests`}>
-          Guests &amp; check-in
-        </Link>
-        <div className="m-moments-action">
-          {momentsAllowed(plan) ? (
-            <a className="btn btn-moments" href={`/api/invitations/${encodeURIComponent(inv.id)}/camera`}>
-              <MomentsButtonContent title="Open Gatherly Moments" subtitle="Your event’s shared camera" />
-            </a>
-          ) : owner ? (
-            <PlanUpgrade
-              plans={['suite']}
-              reason="moments"
-              plan={plan}
-              className="btn btn-moments"
-              label={<MomentsButtonContent title="Unlock Gatherly Moments" subtitle="A Suite plan feature" />}
-            />
-          ) : (
-            <p className="m-meta">Gatherly Moments is included with Suite. Ask the invitation owner about upgrading.</p>
-          )}
+      <section className="m-panel m-actions" aria-label="Manage event">
+        <div className="m-panel-head">
+          <h2>Manage event</h2>
         </div>
         <div className="m-action-grid">
           {/* A document navigation lets browser Back trigger the editor’s unsaved-changes warning. */}
           <a className="btn btn-ghost" href={`/app/i/${inv.id}/edit`}>
-            Edit the card
+            Edit invitation
           </a>
-          {/* Seating and reminders need a guest list before they can do anything. */}
+          {guests.length > 0 && replied < guests.length ? (
+            <Link className="btn btn-ghost" href={`/app/i/${inv.id}/guests`}>
+              Guests &amp; check-in
+            </Link>
+          ) : null}
+          <Link className="btn btn-ghost" href={`/app/i/${inv.id}/guest`}>
+            Preview as a guest
+          </Link>
+          <Link className="btn btn-ghost" href={`/app/i/${inv.id}/manage`}>
+            Guest &amp; co-host tools
+          </Link>
+          {/* Seating needs a guest list before it can do anything. */}
           {guests.length ? (
             seats ? (
               <Link className="btn btn-ghost" href={`/app/i/${inv.id}/seating`}>
@@ -246,17 +241,23 @@ export default async function AppInvitationPage({
               />
             )
           ) : null}
-          <Link className="btn btn-ghost" href={`/app/i/${inv.id}/guest`}>
-            Guest page
-          </Link>
-          <Link className="btn btn-ghost" href={`/app/i/${inv.id}/manage#co-hosts`}>
-            Co-hosts &amp; access
-          </Link>
-          {guests.length ? (
-            <Link className="btn btn-ghost" href={`/app/i/${inv.id}/manage`}>
-              Reminders &amp; messages
-            </Link>
-          ) : null}
+        </div>
+        <div className="m-moments-action">
+          {momentsAllowed(plan) ? (
+            <a className="btn btn-moments" href={`/api/invitations/${encodeURIComponent(inv.id)}/camera`}>
+              <MomentsButtonContent title="Open Gatherly Moments" subtitle="Your event’s shared camera" />
+            </a>
+          ) : owner ? (
+            <PlanUpgrade
+              plans={['suite']}
+              reason="moments"
+              plan={plan}
+              className="btn btn-moments"
+              label={<MomentsButtonContent title="Unlock Gatherly Moments" subtitle="A Suite plan feature" />}
+            />
+          ) : (
+            <p className="m-meta">Gatherly Moments is included with Suite. Ask the invitation owner about upgrading.</p>
+          )}
         </div>
         {owner ? (
           <div className="m-danger-zone">
@@ -270,86 +271,91 @@ export default async function AppInvitationPage({
         ) : null}
       </section>
 
-      {recentReplies.length ? (
-        <section id="guest-replies" className="m-group">
-          <div className="m-panel-head">
-            <h2 className="m-group-title">Recent replies</h2>
-            <Link className="m-meta" href={`/app/i/${inv.id}/guests`}>View all guests</Link>
-          </div>
-          <ul className="m-guests">
-            {recentReplies.map((guest) => {
-              const status = isAwaitingApproval(guest)
-                ? { label: 'Awaiting approval', tone: 'is-maybe' }
-                : isWaitlisted(guest)
-                  ? { label: 'Waitlisted', tone: 'is-invited' }
-                  : guest.approvalStatus === 'declined'
-                    ? { label: 'Request declined', tone: 'is-no' }
-                    : STATUS_LABEL[guest.status] ?? STATUS_LABEL.invited;
-              return (
-                <li key={guest.id}>
-                  <span className="m-guest-name">
-                    {guest.name}
-                    {guest.household ? <small>{guest.household}</small> : null}
-                  </span>
-                  <span className={`m-pill ${status.tone}`}>{status.label}</span>
-                </li>
-              );
-            })}
-          </ul>
-        </section>
-      ) : null}
-
-      {households.size ? (
-        <section className="m-panel">
-          <div className="m-panel-head">
-            <h2>Households &amp; groups</h2>
-            <span className="m-meta">
-              {households.size} {households.size === 1 ? 'group' : 'groups'}
-            </span>
-          </div>
-          <p>
-            A household is the party one envelope is addressed to, so families stay together in
-            the list and the seating plan.
-          </p>
-          <div className="m-rows">
-            {[...households.entries()]
-              .sort((a, b) => a[0].localeCompare(b[0]))
-              .map(([name, entry]) => (
-                <div className="m-row" key={name}>
-                  <div className="m-row-main">
-                    <strong>{name}</strong>
-                    <small>
-                      {entry.invited} invited · {entry.attending} attending · {entry.checkedIn}{' '}
-                      here
-                    </small>
-                    <small>{entry.names.join(' · ')}</small>
-                  </div>
-                </div>
-              ))}
-          </div>
-        </section>
-      ) : null}
-
-      {answerLines.length ? (
-        <section className="m-panel">
-          <h2>Notes from guests</h2>
-          <div className="m-rows">
-            {answerLines.map(({ guest, entries }) => (
-              <div className="m-row" key={guest.id}>
-                <div className="m-row-main">
-                  <strong>{guest.name}</strong>
-                  {entries.map(([questionId, value]) => (
-                    <small key={questionId}>
-                      {inv.settings.questions.find((question) => question.id === questionId)
-                        ?.label ?? 'Answer'}
-                      : {value}
-                    </small>
-                  ))}
-                  {guest.message ? <small>“{guest.message}”</small> : null}
-                </div>
+      {recentReplies.length || households.size || answerLines.length ? (
+        <section className="m-guest-activity" aria-label="Guest activity">
+          <h2 className="m-group-title">Guest activity</h2>
+          {recentReplies.length ? (
+            <section id="guest-replies" className="m-group">
+              <div className="m-panel-head">
+                <h2 className="m-group-title">Recent replies</h2>
+                <Link className="m-meta" href={`/app/i/${inv.id}/guests`}>View all guests</Link>
               </div>
-            ))}
-          </div>
+              <ul className="m-guests">
+                {recentReplies.map((guest) => {
+                  const status = isAwaitingApproval(guest)
+                    ? { label: 'Awaiting approval', tone: 'is-maybe' }
+                    : isWaitlisted(guest)
+                      ? { label: 'Waitlisted', tone: 'is-invited' }
+                      : guest.approvalStatus === 'declined'
+                        ? { label: 'Request declined', tone: 'is-no' }
+                        : STATUS_LABEL[guest.status] ?? STATUS_LABEL.invited;
+                  return (
+                    <li key={guest.id}>
+                      <span className="m-guest-name">
+                        {guest.name}
+                        {guest.household ? <small>{guest.household}</small> : null}
+                      </span>
+                      <span className={`m-pill ${status.tone}`}>{status.label}</span>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          ) : null}
+
+          {households.size ? (
+            <section className="m-panel">
+              <div className="m-panel-head">
+                <h2>Households &amp; groups</h2>
+                <span className="m-meta">
+                  {households.size} {households.size === 1 ? 'group' : 'groups'}
+                </span>
+              </div>
+              <p>
+                A household is the party one envelope is addressed to, so families stay together in
+                the list and the seating plan.
+              </p>
+              <div className="m-rows">
+                {[...households.entries()]
+                  .sort((a, b) => a[0].localeCompare(b[0]))
+                  .map(([name, entry]) => (
+                    <div className="m-row" key={name}>
+                      <div className="m-row-main">
+                        <strong>{name}</strong>
+                        <small>
+                          {entry.invited} invited · {entry.attending} attending · {entry.checkedIn}{' '}
+                          here
+                        </small>
+                        <small>{entry.names.join(' · ')}</small>
+                      </div>
+                    </div>
+                  ))}
+              </div>
+            </section>
+          ) : null}
+
+          {answerLines.length ? (
+            <section className="m-panel">
+              <h2>Notes from guests</h2>
+              <div className="m-rows">
+                {answerLines.map(({ guest, entries }) => (
+                  <div className="m-row" key={guest.id}>
+                    <div className="m-row-main">
+                      <strong>{guest.name}</strong>
+                      {entries.map(([questionId, value]) => (
+                        <small key={questionId}>
+                          {inv.settings.questions.find((question) => question.id === questionId)
+                            ?.label ?? 'Answer'}
+                          : {value}
+                        </small>
+                      ))}
+                      {guest.message ? <small>“{guest.message}”</small> : null}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </section>
+          ) : null}
         </section>
       ) : null}
     </main>

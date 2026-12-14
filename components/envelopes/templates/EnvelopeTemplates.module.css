@@ -1,0 +1,504 @@
+.botanical {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  overflow: hidden;
+  background: radial-gradient(ellipse at 50% 12%, rgba(255,255,255,.27), transparent 56%);
+  isolation: isolate;
+}
+
+.botanical::after {
+  position: absolute;
+  z-index: 10;
+  inset: 0;
+  pointer-events: none;
+  content: '';
+  opacity: .24;
+  background-image: radial-gradient(rgba(54, 47, 35, .22) .45px, transparent .7px), radial-gradient(rgba(255,255,255,.6) .45px, transparent .75px);
+  background-size: 3px 3px, 5px 5px;
+  background-position: 0 0, 2px 1px;
+  mix-blend-mode: multiply;
+}
+
+.liner, .leftFold, .rightFold, .pocket, .botanicalArt, .flap, .waxSeal {
+  position: absolute;
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.liner { z-index: 1; }
+.leftFold, .rightFold {
+  z-index: 2;
+  backface-visibility: hidden;
+  transition: transform var(--env-panel-ms, 690ms) cubic-bezier(.32, .72, 0, 1), opacity var(--env-panel-ms, 690ms) ease;
+}
+.leftFold { transform-origin: left center; }
+.rightFold { transform-origin: right center; }
+.pocket { z-index: 4; }
+.pocket { transform-origin: 50% 100%; transition: transform var(--env-pocket-ms, 500ms) cubic-bezier(.32, .72, 0, 1), opacity var(--env-pocket-ms, 500ms) ease; }
+.botanicalArt { z-index: 5; pointer-events: none; }
+.flap {
+  z-index: 7;
+  top: 0;
+  left: 0;
+  height: 64%;
+  transform-origin: 50% 0;
+  transform-style: preserve-3d;
+  backface-visibility: hidden;
+  filter: drop-shadow(0 3px 3px rgba(58, 48, 34, .15));
+  transition: transform var(--env-flap-ms, 520ms) cubic-bezier(.32, .72, 0, 1);
+}
+.waxSeal {
+  z-index: 8;
+  top: 42%;
+  left: 50%;
+  width: 10%;
+  height: auto;
+  overflow: visible;
+  transform: translate(-50%, -50%);
+  filter: drop-shadow(0 2px 2px rgba(48, 38, 27, .22));
+  transform-origin: 50% 50%;
+  transition: transform 380ms cubic-bezier(.32, .72, 0, 1), opacity 240ms ease;
+}
+.sealCrack { opacity: 0; stroke-dasharray: 36; stroke-dashoffset: 36; transition: opacity 120ms ease, stroke-dashoffset 260ms ease; }
+
+.botanicalEnvelope { aspect-ratio: 1.46 / 1; }
+:global(.envelope-stage) .botanicalEnvelope { animation: botanical-arrive 420ms cubic-bezier(.32, .72, 0, 1) both; }
+.botanicalEnvelope :global(.env-body) {
+  overflow: hidden;
+  border-radius: 3px;
+  box-shadow: inset 0 0 0 1px rgba(74, 61, 42, .12), inset 0 1px 0 rgba(255,255,255,.55), 0 20px 36px -28px rgba(41, 35, 26, .42), 0 2px 5px rgba(41,35,26,.08);
+}
+.botanicalEnvelope :global(.env-address) {
+  z-index: 9;
+  top: 70%;
+  gap: 3px;
+  letter-spacing: .015em;
+}
+.botanicalEnvelope :global(.env-address)::before { width: 17%; height: 1px; margin-bottom: 4px; background: rgba(105, 113, 87, .5); }
+.botanicalEnvelope :global(.env-name) { font-size: clamp(13px, 3.1cqw, 21px); text-shadow: 0 1px rgba(255,255,255,.45); }
+.botanicalEnvelope :global(.env-for) { font-size: clamp(6px, 1cqw, 9px); letter-spacing: .24em; text-transform: uppercase; }
+.botanicalEnvelope :global(.env-stamp),
+.botanicalEnvelope :global(.env-postmark),
+.botanicalEnvelope :global(.env-seal) { display: none; }
+
+.botanicalEnvelope[data-animation='botanical-unfold'] { --env-card-out: -28%; }
+.botanicalEnvelope:global(.is-open) .leftFold { transform: perspective(1000px) translateX(-68%) rotateY(-46deg); opacity: .78; transition-delay: var(--env-panel-delay, 80ms); }
+.botanicalEnvelope:global(.is-open) .rightFold { transform: perspective(1000px) translateX(68%) rotateY(46deg); opacity: .78; transition-delay: var(--env-panel-delay, 80ms); }
+.botanicalEnvelope:global(.is-open) .pocket { transform: translateY(78%) rotateX(12deg); opacity: .42; transition-delay: var(--env-pocket-delay, 380ms); }
+.botanicalEnvelope:global(.is-open) .flap { transition-delay: var(--env-flap-delay, 760ms); transform: translateY(-96%) rotateZ(-3deg) scale(.92); }
+.botanicalEnvelope:global(.is-open) .waxSeal { transform: translate(-50%, -86%) scale(.56) rotate(-16deg); opacity: 0; }
+.botanicalEnvelope:global(.is-open) .sealCrack { opacity: .72; stroke-dashoffset: 0; transition-delay: 80ms; }
+.botanicalEnvelope :global(.env-peek) { clip-path: none; perspective: 900px; }
+.botanicalEnvelope :global(.env-peek) :global(.inv-card) {
+  transform: translate(-50%, 54%) scale(.54) rotateY(-18deg) rotateZ(-4deg);
+  transition-timing-function: cubic-bezier(.22, .72, .18, 1);
+}
+.botanicalEnvelope :global(.env-peek.is-out) :global(.inv-card) {
+  transform: translate(-50%, var(--env-card-out, -28%)) scale(1) rotateY(0) rotateZ(0);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :global(.envelope-stage) .botanicalEnvelope { animation: none; }
+  .leftFold, .rightFold, .pocket, .flap, .waxSeal, .sealCrack { transition: none !important; }
+}
+
+@keyframes botanical-arrive {
+  from { opacity: 0; transform: translateY(9px) scale(.985); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+/* The remaining catalogue uses its own paper construction and opening action. */
+.operaEnvelope, .vellumEnvelope, .squareMailerEnvelope, .saltwaterEnvelope,
+.pictureHouseEnvelope, .satinEnvelope, .banquetEnvelope, .citrusEnvelope,
+.moonriseEnvelope { --env-card-out: -30%; }
+.operaEnvelope.envelopeRoot[data-form='gatefold'], .banquetEnvelope.envelopeRoot[data-form='gatefold'] { aspect-ratio: 1.46 / 1; }
+.vellumEnvelope.envelopeRoot[data-form='belly-band'] { aspect-ratio: 1.46 / 1; }
+.squareMailerEnvelope.envelopeRoot[data-form='square'], .citrusEnvelope.envelopeRoot[data-form='square'] { aspect-ratio: 1.12 / 1; }
+.saltwaterEnvelope.envelopeRoot[data-form='folio'] { aspect-ratio: .88 / 1; }
+.pictureHouseEnvelope.envelopeRoot[data-form='slipcase'] { aspect-ratio: 1.52 / 1; }
+.satinEnvelope.envelopeRoot[data-form='ribbon-wrap'] { aspect-ratio: 1.08 / 1; }
+.moonriseEnvelope.envelopeRoot[data-form='folio'] { aspect-ratio: 1.18 / 1; }
+
+.operaEnvelope :global(.env-body), .vellumEnvelope :global(.env-body),
+.squareMailerEnvelope :global(.env-body), .saltwaterEnvelope :global(.env-body),
+.pictureHouseEnvelope :global(.env-body), .satinEnvelope :global(.env-body),
+.banquetEnvelope :global(.env-body), .citrusEnvelope :global(.env-body),
+.moonriseEnvelope :global(.env-body) {
+  overflow: hidden;
+  border-radius: 4px;
+  box-shadow: inset 0 0 0 1px rgba(32, 27, 20, .16), inset 0 1px rgba(255,255,255,.5), 0 20px 36px -27px rgba(29,24,18,.5), 0 2px 5px rgba(29,24,18,.1);
+}
+.operaEnvelope :global(.env-stamp), .operaEnvelope :global(.env-postmark), .operaEnvelope :global(.env-seal),
+.vellumEnvelope :global(.env-stamp), .vellumEnvelope :global(.env-postmark), .vellumEnvelope :global(.env-seal),
+.squareMailerEnvelope :global(.env-stamp), .squareMailerEnvelope :global(.env-postmark), .squareMailerEnvelope :global(.env-seal),
+.saltwaterEnvelope :global(.env-stamp), .saltwaterEnvelope :global(.env-postmark), .saltwaterEnvelope :global(.env-seal),
+.pictureHouseEnvelope :global(.env-stamp), .pictureHouseEnvelope :global(.env-postmark), .pictureHouseEnvelope :global(.env-seal),
+.satinEnvelope :global(.env-stamp), .satinEnvelope :global(.env-postmark), .satinEnvelope :global(.env-seal),
+.banquetEnvelope :global(.env-stamp), .banquetEnvelope :global(.env-postmark), .banquetEnvelope :global(.env-seal),
+.citrusEnvelope :global(.env-stamp), .citrusEnvelope :global(.env-postmark), .citrusEnvelope :global(.env-seal),
+.moonriseEnvelope :global(.env-stamp), .moonriseEnvelope :global(.env-postmark), .moonriseEnvelope :global(.env-seal) { display: none; }
+
+.operaEnvelope :global(.env-address), .vellumEnvelope :global(.env-address),
+.squareMailerEnvelope :global(.env-address), .saltwaterEnvelope :global(.env-address),
+.pictureHouseEnvelope :global(.env-address), .satinEnvelope :global(.env-address),
+.banquetEnvelope :global(.env-address), .citrusEnvelope :global(.env-address),
+.moonriseEnvelope :global(.env-address) { z-index: 8; }
+
+.operaLayers, .vellumLayers, .squareLayers, .saltwaterLayers, .pictureLayers,
+.satinLayers, .banquetLayers, .citrusLayers, .moonriseLayers {
+  position: absolute; z-index: 2; inset: 0; overflow: hidden; isolation: isolate;
+  background-color: var(--stock); color: var(--foil);
+}
+
+/* Opera: two heavy, foil-lined leaves meet at a central crest, then hinge out. */
+.operaLayers { background: radial-gradient(ellipse at 50% 44%, color-mix(in srgb, var(--stock), white 9%), var(--stock) 68%); }
+.operaLining { position:absolute; inset:3%; border:1px solid color-mix(in srgb,var(--foil),transparent 32%); background:linear-gradient(135deg,var(--lining),color-mix(in srgb,var(--lining),var(--stock) 20%)); box-shadow:inset 0 0 0 5px rgba(255,255,255,.08); }
+.operaLining span { position:absolute; inset:5%; border:1px solid color-mix(in srgb,var(--foil),transparent 50%); }
+.operaLining span+span { inset:7%; border-color:rgba(255,255,255,.18); }
+.operaLining i { position:absolute; inset:12% 30%; border:1px solid color-mix(in srgb,var(--foil),transparent 55%); border-radius:50% 50% 0 0; }
+.operaDoor { position:absolute; z-index:4; top:0; width:51%; height:100%; overflow:visible; fill:var(--stock); filter:drop-shadow(0 4px 4px rgba(10,14,24,.2)); backface-visibility:hidden; transition:transform var(--env-flap-ms,760ms) cubic-bezier(.22,.72,.18,1),opacity 320ms ease; }
+.operaLeft { left:0; transform-origin:left center; }
+.operaRight { right:0; transform-origin:right center; }
+.operaFoil { fill:none; stroke:var(--foil); stroke-width:2; opacity:.68; }
+.operaFan { fill:none; stroke:var(--foil); stroke-width:2.4; opacity:.72; }
+.operaCrest { position:absolute; z-index:5; left:50%; top:50%; display:grid; width:19%; aspect-ratio:1; place-content:center; text-align:center; border:1px solid var(--foil); border-radius:50%; color:var(--foil); background:radial-gradient(circle at 30% 20%,color-mix(in srgb,var(--foil),white 25%),var(--foil) 75%); box-shadow:0 3px 8px #1116,inset 0 1px #fff8; transform:translate(-50%,-50%); transition:transform 360ms ease,opacity 220ms ease; }
+.operaCrest b { font:italic 700 clamp(15px,4cqw,28px) Georgia,serif; color:var(--stock); }
+.operaCrest small { position:absolute; top:113%; left:50%; width:max-content; font:500 clamp(5px,1cqw,8px) Arial,sans-serif; letter-spacing:.19em; color:var(--foil); transform:translateX(-50%); }
+.operaEnvelope:global(.is-open) .operaLeft { transform:perspective(850px) rotateY(-112deg) translateX(-5%); opacity:.74; }
+.operaEnvelope:global(.is-open) .operaRight { transform:perspective(850px) rotateY(112deg) translateX(5%); opacity:.74; }
+.operaEnvelope:global(.is-open) .operaCrest { opacity:0; transform:translate(-50%,-50%) scale(.65) rotate(-12deg); }
+.operaEnvelope :global(.env-peek) { clip-path:none; perspective:900px; }
+.operaEnvelope :global(.env-peek) :global(.inv-card) { transform:translate(-50%,55%) scale(.54) rotateY(-8deg); }
+.operaEnvelope :global(.env-peek.is-out) :global(.inv-card) { transform:translate(-50%,-32%) scale(1) rotateY(0); }
+
+/* Vellum: a milky translucent wrap slides off like a paper belly band. */
+.vellumLayers { background:linear-gradient(125deg,color-mix(in srgb,var(--stock),white 18%),var(--stock) 52%,color-mix(in srgb,var(--stock),var(--accent) 12%)); }
+.vellumLayers::after { position:absolute; inset:0; content:''; opacity:.26; background:repeating-linear-gradient(0deg,transparent 0 5px,#fff8 5.5px,#7e695515 6px); pointer-events:none; }
+.vellumSprigs { position:absolute; inset:0; width:100%; height:100%; fill:color-mix(in srgb,var(--lining),var(--accent) 28%); stroke:var(--accent); stroke-width:2; opacity:.8; }
+.vellumBand { position:absolute; z-index:4; inset:0 38%; display:grid; place-content:center; justify-items:center; gap:8%; border-right:1px solid #fff9; border-left:1px solid #fff9; background:linear-gradient(90deg,#fff5,#fff9 48%,#fff4); box-shadow:0 0 16px #392a2418,inset 1px 0 #fff8,inset -1px 0 #fff7; backdrop-filter:blur(2px); transition:transform 760ms cubic-bezier(.2,.72,.16,1),opacity 360ms ease; }
+.vellumBand span { writing-mode:vertical-rl; font:600 clamp(6px,1.3cqw,10px) Arial,sans-serif; letter-spacing:.23em; color:color-mix(in srgb,var(--accent),#44362b 36%); }
+.vellumBand b { display:grid; width:clamp(24px,7cqw,40px); aspect-ratio:1; place-items:center; border:1px solid #fff9; border-radius:50%; background:radial-gradient(circle at 30% 25%,#fff8,var(--accent)); color:white; font:italic 20px Georgia,serif; box-shadow:0 2px 7px #392a2430; }
+.vellumEnvelope:global(.is-open) .vellumBand { transform:translate(155%,-24%) rotate(14deg); opacity:0; }
+.vellumEnvelope :global(.env-peek) { clip-path:none; perspective:850px; }
+.vellumEnvelope :global(.env-peek) :global(.inv-card) { transform:translate(-50%,53%) scale(.56) rotateZ(-2deg); }
+.vellumEnvelope :global(.env-peek.is-out) :global(.inv-card) { transform:translate(-50%,-30%) scale(1) rotateZ(0); }
+
+/* Square Mailer: short lid, two tucked wings, and a deep square pocket. */
+.squareLayers { background:radial-gradient(ellipse at 50% 12%,color-mix(in srgb,var(--stock),white 23%),var(--stock) 68%); }
+.squareLiner { position:absolute; inset:0; display:grid; place-items:center; background:radial-gradient(circle,var(--lining),color-mix(in srgb,var(--lining),var(--accent) 12%)); }
+.squareLiner span { display:grid; width:28%; aspect-ratio:1; place-items:center; border:1px solid color-mix(in srgb,var(--foil),transparent 32%); border-radius:50%; color:var(--foil); font:italic clamp(18px,5cqw,34px) Georgia,serif; }
+.squareLiner i { position:absolute; width:18%; height:18%; border:1px solid color-mix(in srgb,var(--accent),transparent 45%); transform:rotate(45deg); }
+.squareLiner i+i { width:25%; height:25%; transform:rotate(45deg); }
+.squareFoldLeft,.squareFoldRight,.squarePocket,.squareLid { position:absolute; inset:0; width:100%; height:100%; overflow:visible; }
+.squareFoldLeft,.squareFoldRight { z-index:2; fill:color-mix(in srgb,var(--stock),white 8%); filter:drop-shadow(0 1px 2px #31271722); transition:transform 560ms cubic-bezier(.22,.72,.18,1),opacity 300ms ease; }
+.squareFoldLeft { transform-origin:left center; }.squareFoldRight { transform-origin:right center; }
+.squarePocket { z-index:3; fill:var(--stock); filter:drop-shadow(0 -2px 3px #31271720); transition:transform 620ms cubic-bezier(.22,.72,.18,1),opacity 300ms ease; }
+.squareCrease { fill:none; stroke:color-mix(in srgb,var(--accent),transparent 35%); stroke-width:2; }
+.squareLid { z-index:5; height:61%; fill:linear-gradient(160deg,var(--stock),color-mix(in srgb,var(--stock),white 15%)); transform-origin:50% 0; filter:drop-shadow(0 3px 3px #291f1928); transition:transform 560ms cubic-bezier(.2,.72,.14,1); }
+.squareLid path:first-child { fill:var(--stock); }
+.squareMailerEnvelope:global(.is-open) .squareFoldLeft { transform:translateX(-88%) rotateY(-42deg); opacity:.45; }
+.squareMailerEnvelope:global(.is-open) .squareFoldRight { transform:translateX(88%) rotateY(42deg); opacity:.45; }
+.squareMailerEnvelope:global(.is-open) .squareLid { transform:rotateX(-118deg) translateY(-5%); }
+.squareMailerEnvelope:global(.is-open) .squarePocket { transform:translateY(70%); opacity:.45; }
+.squareMailerEnvelope :global(.env-peek) { clip-path:none; perspective:850px; }
+.squareMailerEnvelope :global(.env-peek) :global(.inv-card) { transform:translate(-50%,55%) scale(.58) rotateZ(2deg); }
+.squareMailerEnvelope :global(.env-peek.is-out) :global(.inv-card) { transform:translate(-50%,-38%) scale(1) rotateZ(0); }
+
+/* Saltwater: a portrait folio with a visible spine and tide-etched lining. */
+.saltwaterLayers { background:linear-gradient(90deg,color-mix(in srgb,var(--stock),#172f34 5%),var(--stock) 13%,var(--stock)); }
+.saltwaterInside { position:absolute; inset:0; width:100%; height:100%; fill:var(--lining); stroke:var(--accent); stroke-width:2; opacity:.94; }
+.saltwaterInside path:first-child { stroke:none; }
+.saltwaterSpine { position:absolute; z-index:2; inset:0 auto 0 9%; width:2.4%; background:linear-gradient(90deg,#14282a30,#fff8 32%,#273a341c 70%,transparent); border-left:1px solid #fff8; border-right:1px solid #20333326; }
+.saltwaterCover { position:absolute; z-index:4; inset:0 0 0 10%; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:5%; transform-origin:left center; background:linear-gradient(90deg,color-mix(in srgb,var(--stock),#1a3436 8%),var(--stock) 17%,color-mix(in srgb,var(--stock),white 8%) 52%,var(--stock)); border:1px solid #fff8; box-shadow:inset 15px 0 20px -22px #142c35b0,0 8px 20px -17px #172c3480; backface-visibility:hidden; transition:transform var(--env-flap-ms,820ms) cubic-bezier(.2,.72,.14,1),opacity 300ms ease; }
+.saltwaterCover::before { position:absolute; inset:6%; border:1px solid color-mix(in srgb,var(--foil),transparent 38%); content:''; }
+.saltwaterCover span,.saltwaterCover small { color:var(--foil); font:600 clamp(6px,1.25cqw,10px) Arial,sans-serif; letter-spacing:.22em; }
+.saltwaterCover b { color:var(--foil); font:italic clamp(22px,6cqw,44px) Georgia,serif; text-shadow:0 1px #fff8; }
+.saltwaterCover b i { padding:0 .12em; font-size:.65em; }
+.saltwaterCover div { width:28%; height:16%; border:1px solid color-mix(in srgb,var(--foil),transparent 20%); border-radius:50% 50% 0 0; }
+.saltwaterEnvelope:global(.is-open) .saltwaterCover { transform:perspective(900px) rotateY(-122deg); opacity:.72; }
+.saltwaterEnvelope :global(.env-peek) { clip-path:none; perspective:900px; }
+.saltwaterEnvelope :global(.env-peek) :global(.inv-card) { transform:translate(-50%,52%) scale(.56) rotateY(-12deg); }
+.saltwaterEnvelope :global(.env-peek.is-out) :global(.inv-card) { transform:translate(-50%,-36%) scale(1) rotateY(0); }
+
+/* Picture House: a screen-printed poster in a cinema sleeve that travels sideways. */
+.pictureLayers { background:linear-gradient(145deg,color-mix(in srgb,var(--stock),white 6%),var(--stock) 70%); }
+.picturePoster { position:absolute; inset:8% 15%; display:flex; flex-direction:column; align-items:center; justify-content:space-evenly; text-align:center; padding:6%; border:1px solid var(--foil); color:var(--foil); background:linear-gradient(160deg,var(--lining),color-mix(in srgb,var(--lining),var(--stock) 12%)); box-shadow:inset 0 0 0 5px #fff1,0 8px 16px #1a111c33; }
+.picturePoster::before { position:absolute; inset:5%; border:1px solid color-mix(in srgb,var(--foil),transparent 48%); content:''; }
+.picturePoster span,.picturePoster small { font:600 clamp(6px,1.15cqw,9px) Arial,sans-serif; letter-spacing:.22em; }
+.picturePoster b { font:700 clamp(15px,4cqw,28px) Georgia,serif; line-height:1.24; letter-spacing:.04em; }
+.pictureSleeve { position:absolute; z-index:4; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8%; border:1px solid #fff2; color:var(--foil); background:linear-gradient(110deg,color-mix(in srgb,var(--stock),black 8%),var(--stock) 45%,color-mix(in srgb,var(--stock),black 15%)); box-shadow:inset 10px 0 22px -25px #fff,0 8px 22px -16px #160f1b; transform-origin:right center; transition:transform var(--env-flap-ms,680ms) cubic-bezier(.2,.72,.14,1),opacity 280ms ease; }
+.pictureSleeve::before { position:absolute; inset:7% 11%; border:1px solid color-mix(in srgb,var(--foil),transparent 28%); content:''; }
+.pictureSleeve span { font:600 clamp(6px,1.3cqw,10px) Arial,sans-serif; letter-spacing:.2em; }
+.pictureSleeve>i { position:absolute; top:26%; bottom:26%; left:34%; border-left:1px solid #fff4; }.pictureSleeve>i+i { left:42%; }.pictureSleeve>i+i+i { left:50%; }.pictureSleeve>i+i+i+i { left:58%; }
+.filmMark { display:grid; width:16%; aspect-ratio:1; place-items:center; border:1px solid var(--foil); border-radius:50%; background:var(--stock); color:var(--foil); font:italic 24px Georgia,serif; }
+.filmPerforations { position:absolute; left:2%; right:2%; height:5%; opacity:.6; background:radial-gradient(ellipse,#f5ddb5 0 34%,transparent 38%) left center/6% 70% repeat-x; }
+.filmPerforations:first-child { top:2%; }.filmPerforations:last-child { bottom:2%; }
+.pictureHouseEnvelope:global(.is-open) .pictureSleeve { transform:translateX(-112%) rotateY(-8deg); opacity:.72; }
+.pictureHouseEnvelope :global(.env-peek) { clip-path:none; perspective:900px; }
+.pictureHouseEnvelope :global(.env-peek) :global(.inv-card) { top:50%; transform:translate(-50%,-50%) scale(.56) translateX(26%); }
+.pictureHouseEnvelope :global(.env-peek.is-out) :global(.inv-card) { transform:translate(-50%,-50%) scale(1) translateX(0); }
+
+/* Satin: the silk tails release, the bow loosens, and the wrap slips away. */
+.satinLayers { background:linear-gradient(135deg,color-mix(in srgb,var(--stock),white 16%),var(--stock) 53%,color-mix(in srgb,var(--stock),#5c3540 6%)); }
+.satinPaper { position:absolute; inset:7%; display:grid; place-items:center; border:1px solid #fff8; background:linear-gradient(120deg,#fff3,var(--stock) 32%,#fff3); box-shadow:inset 0 0 0 4px #fff2,0 8px 16px #30231c20; }
+.satinPaper::before { position:absolute; inset:7%; border:1px solid color-mix(in srgb,var(--foil),transparent 50%); content:''; }
+.satinPaper span { display:grid; width:24%; aspect-ratio:1; place-items:center; border:1px solid var(--foil); border-radius:50%; color:var(--foil); font:italic clamp(22px,6cqw,40px) Georgia,serif; }
+.satinPaper i { position:absolute; width:34%; height:18%; bottom:14%; border:1px solid color-mix(in srgb,var(--foil),transparent 25%); border-radius:50% 50% 0 0; }
+.satinRibbon { position:absolute; z-index:5; inset:0; filter:drop-shadow(0 3px 3px #23151d30); pointer-events:none; }
+.satinVertical,.satinHorizontal,.satinLoopLeft,.satinLoopRight,.satinRibbon>b,.satinTailLeft,.satinTailRight { position:absolute; display:block; background:linear-gradient(90deg,color-mix(in srgb,var(--accent),black 12%),var(--accent) 35%,color-mix(in srgb,var(--accent),white 19%) 52%,var(--accent) 78%,color-mix(in srgb,var(--accent),black 10%)); border:1px solid #fff4; transition:transform var(--env-flap-ms,1050ms) cubic-bezier(.2,.72,.12,1),opacity 380ms ease; }
+.satinVertical { inset:0 42% 0; }.satinHorizontal { top:40%; left:0; width:100%; height:20%; }
+.satinLoopLeft,.satinLoopRight { z-index:2; top:41%; width:15%; height:15%; border-radius:70% 24% 70% 24%; background:linear-gradient(135deg,#fff3,var(--accent) 38%,color-mix(in srgb,var(--accent),black 8%)); }
+.satinLoopLeft { left:34%; transform:rotate(24deg); }.satinLoopRight { right:34%; transform:scaleX(-1) rotate(24deg); }
+.satinRibbon>b { z-index:3; left:47%; top:46%; width:6%; height:9%; border-radius:45%; box-shadow:inset 0 1px #fff9; }
+.satinTailLeft,.satinTailRight { top:52%; width:7%; height:20%; clip-path:polygon(0 0,100% 0,100% 82%,50% 100%,0 82%); transform-origin:top center; }
+.satinTailLeft { left:44%; transform:rotate(12deg); }.satinTailRight { left:50%; transform:rotate(-12deg); }
+.satinEnvelope:global(.is-open) .satinLoopLeft { transform:translate(-120%,-100%) rotate(-62deg) scale(.5); opacity:0; }
+.satinEnvelope:global(.is-open) .satinLoopRight { transform:translate(120%,-100%) scaleX(-1) rotate(-62deg) scale(.5); opacity:0; }
+.satinEnvelope:global(.is-open) .satinRibbon>b { transform:translateY(-90%) scale(.55); opacity:0; transition-delay:120ms; }
+.satinEnvelope:global(.is-open) .satinTailLeft { transform:translate(-250%,15%) rotate(72deg); opacity:0; }
+.satinEnvelope:global(.is-open) .satinTailRight { transform:translate(240%,15%) rotate(-72deg); opacity:0; }
+.satinEnvelope:global(.is-open) .satinVertical { transform:translateY(115%) rotate(4deg); opacity:0; transition-delay:220ms; }
+.satinEnvelope:global(.is-open) .satinHorizontal { transform:translateX(110%) rotate(7deg); opacity:0; transition-delay:320ms; }
+.satinEnvelope :global(.env-peek) { clip-path:none; perspective:850px; }
+.satinEnvelope :global(.env-peek) :global(.inv-card) { transform:translate(-50%,55%) scale(.56) rotateZ(-2deg); }
+.satinEnvelope :global(.env-peek.is-out) :global(.inv-card) { transform:translate(-50%,-36%) scale(1) rotateZ(0); }
+
+/* Botanical Banquet: illustrated gate doors reveal the printed dinner menu. */
+.banquetLayers { background:linear-gradient(140deg,var(--lining),color-mix(in srgb,var(--stock),white 20%)); }
+.banquetLining { position:absolute; inset:0; display:grid; place-items:center; background:radial-gradient(ellipse at 50% 40%,var(--lining),color-mix(in srgb,var(--lining),var(--stock) 12%)); }
+.banquetLining svg { position:absolute; inset:0; width:100%; height:100%; fill:color-mix(in srgb,var(--lining),white 30%); stroke:var(--accent); stroke-width:2; }
+.banquetLining b { margin-top:4%; color:var(--foil); font:600 clamp(9px,2cqw,15px) Georgia,serif; letter-spacing:.2em; }
+.banquetDoor { position:absolute; z-index:4; top:0; bottom:0; width:51%; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:7%; color:var(--foil); background:linear-gradient(115deg,color-mix(in srgb,var(--stock),white 7%),var(--stock) 52%,color-mix(in srgb,var(--stock),black 5%)); border:1px solid #fff7; box-shadow:inset 0 0 0 5px #fff2,0 4px 10px #2b2b1c19; backface-visibility:hidden; transition:transform 880ms cubic-bezier(.2,.72,.14,1),opacity 360ms ease; }
+.banquetDoor::before { position:absolute; inset:8%; border:1px solid color-mix(in srgb,var(--accent),transparent 38%); content:''; }
+.banquetDoor span { font:italic clamp(20px,6cqw,40px) Georgia,serif; }.banquetDoor i { width:32%; height:9%; border-top:1px solid var(--accent); border-radius:50%; transform:rotate(-22deg); }.banquetDoor i+i { transform:rotate(22deg); }
+.banquetLeft { left:0; transform-origin:left center; }.banquetRight { right:0; transform-origin:right center; }
+.banquetEnvelope:global(.is-open) .banquetLeft { transform:perspective(850px) rotateY(-106deg) translateX(-4%); opacity:.72; }
+.banquetEnvelope:global(.is-open) .banquetRight { transform:perspective(850px) rotateY(106deg) translateX(4%); opacity:.72; }
+.banquetEnvelope :global(.env-peek) { clip-path:none; perspective:900px; }
+.banquetEnvelope :global(.env-peek) :global(.inv-card) { transform:translate(-50%,56%) scale(.53) rotateY(8deg); }
+.banquetEnvelope :global(.env-peek.is-out) :global(.inv-card) { transform:translate(-50%,-33%) scale(1) rotateY(0); }
+
+/* Citrus: hinged postcard leaves open from the center like a produce crate. */
+.citrusLayers { background:radial-gradient(circle at 50% 42%,var(--lining),color-mix(in srgb,var(--lining),var(--stock) 18%)); }
+.citrusLining { position:absolute; inset:4%; display:flex; align-items:center; justify-content:space-between; padding:8%; border:1px solid color-mix(in srgb,var(--foil),transparent 40%); color:var(--foil); font:600 clamp(6px,1.2cqw,9px) Arial,sans-serif; letter-spacing:.18em; }
+.citrusLining i { width:18%; aspect-ratio:1; border:1px solid var(--accent); border-radius:50%; background:repeating-conic-gradient(var(--accent) 0 2deg,transparent 2deg 30deg); box-shadow:inset 0 0 0 4px var(--lining); }
+.citrusLid { position:absolute; z-index:4; top:0; width:50%; height:62%; overflow:visible; fill:var(--stock); stroke:color-mix(in srgb,var(--foil),transparent 25%); stroke-width:2; filter:drop-shadow(0 3px 3px #251b1625); backface-visibility:hidden; transition:transform 640ms cubic-bezier(.2,.72,.14,1),opacity 320ms ease; }
+.citrusLidLeft { left:0; transform-origin:left center; }.citrusLidRight { right:0; transform-origin:right center; }
+.citrusLidRight circle { fill:var(--accent); stroke:#fff8; }.citrusLidRight circle+circle { fill:var(--lining); }.citrusLidRight path { stroke:var(--foil); stroke-width:2; }
+.citrusLidLeft path+path { fill:color-mix(in srgb,var(--accent),transparent 18%); stroke:var(--foil); stroke-width:1.4; }
+.citrusSeal { position:absolute; z-index:5; top:53%; left:50%; display:grid; width:13%; aspect-ratio:1; place-items:center; border:1px solid #fff9; border-radius:50%; color:var(--lining); background:radial-gradient(circle at 30% 25%,color-mix(in srgb,var(--foil),white 20%),var(--foil)); box-shadow:0 3px 7px #23181145; font:italic clamp(10px,2.5cqw,17px) Georgia,serif; transform:translate(-50%,-50%); transition:transform 360ms ease,opacity 250ms ease; }
+.citrusEnvelope:global(.is-open) .citrusLidLeft { transform:perspective(850px) rotateY(-104deg) translateX(-4%); opacity:.72; }.citrusEnvelope:global(.is-open) .citrusLidRight { transform:perspective(850px) rotateY(104deg) translateX(4%); opacity:.72; }
+.citrusEnvelope:global(.is-open) .citrusSeal { transform:translate(-50%,-100%) scale(.6) rotate(16deg); opacity:0; }
+.citrusEnvelope :global(.env-peek) { clip-path:none; perspective:850px; }
+.citrusEnvelope :global(.env-peek) :global(.inv-card) { transform:translate(-50%,55%) scale(.58) rotateZ(2deg); }
+.citrusEnvelope :global(.env-peek.is-out) :global(.inv-card) { transform:translate(-50%,-38%) scale(1) rotateZ(0); }
+
+/* Moonrise: a top-hinged night cover lifts away from a letterpress sky. */
+.moonriseLayers { background:radial-gradient(ellipse at 50% 24%,color-mix(in srgb,var(--lining),#334052 12%),var(--lining) 72%); }
+.moonriseLining { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:4%; }
+.moonriseLining svg { position:absolute; inset:0; width:100%; height:100%; fill:none; stroke:var(--foil); stroke-width:1.5; opacity:.62; }
+.moonriseLining svg circle { fill:var(--foil); stroke:none; }.moonriseLining svg .moonShade { fill:var(--lining); }
+.moonriseLining span { z-index:1; margin-top:27%; color:var(--foil); font:600 clamp(6px,1.2cqw,9px) Arial,sans-serif; letter-spacing:.24em; }
+.moonriseCover { position:absolute; z-index:4; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:7%; color:var(--foil); background:linear-gradient(145deg,color-mix(in srgb,var(--stock),white 9%),var(--stock) 58%,color-mix(in srgb,var(--stock),black 8%)); border:1px solid #fff6; box-shadow:inset 0 0 0 5px #fff1,0 8px 18px -12px #11182770; transform-origin:50% 100%; backface-visibility:hidden; transition:transform var(--env-flap-ms,820ms) cubic-bezier(.2,.72,.14,1),opacity 300ms ease; }
+.moonriseCover::before { position:absolute; inset:7%; border:1px solid color-mix(in srgb,var(--foil),transparent 35%); content:''; }.moonriseCover::after { position:absolute; top:14%; left:50%; width:35%; aspect-ratio:1; border:1px solid color-mix(in srgb,var(--foil),transparent 35%); border-radius:50%; content:''; transform:translateX(-50%); }
+.moonriseCover span,.moonriseCover small { color:var(--foil); font:600 clamp(5px,1.15cqw,9px) Arial,sans-serif; letter-spacing:.19em; }.moonriseCover b { display:grid; width:20%; aspect-ratio:1; place-items:center; border:1px solid var(--foil); border-radius:50%; background:radial-gradient(circle at 32% 25%,#fff6,var(--stock)); font:italic clamp(18px,5cqw,34px) Georgia,serif; }.moonriseCover i { position:absolute; bottom:18%; width:18%; height:10%; border:1px solid var(--foil); border-radius:50% 50% 0 0; }
+.moonriseEnvelope:global(.is-open) .moonriseCover { transform:perspective(800px) rotateX(-118deg); opacity:.7; }
+.moonriseEnvelope :global(.env-peek) { clip-path:none; perspective:850px; }
+.moonriseEnvelope :global(.env-peek) :global(.inv-card) { transform:translate(-50%,54%) scale(.56) rotateZ(-1deg); }
+.moonriseEnvelope :global(.env-peek.is-out) :global(.inv-card) { transform:translate(-50%,-34%) scale(1) rotateZ(0); }
+
+/* Occasion constructions: each has a different paper opening action. */
+.halloweenEnvelope, .redPacketEnvelope, .diwaliEnvelope, .eidEnvelope, .diplomaEnvelope, .springEnvelope { --env-card-out:-30%; }
+.halloweenEnvelope.envelopeRoot { aspect-ratio:1.42 / 1; }
+.redPacketEnvelope.envelopeRoot { aspect-ratio:.9 / 1; }
+.diwaliEnvelope.envelopeRoot { aspect-ratio:1.12 / 1; }
+.eidEnvelope.envelopeRoot { aspect-ratio:1.38 / 1; }
+.diplomaEnvelope.envelopeRoot { aspect-ratio:1.38 / 1; }
+.springEnvelope.envelopeRoot { aspect-ratio:1.24 / 1; }
+.halloweenEnvelope :global(.env-body), .redPacketEnvelope :global(.env-body),
+.diwaliEnvelope :global(.env-body), .eidEnvelope :global(.env-body), .diplomaEnvelope :global(.env-body), .springEnvelope :global(.env-body) {
+  overflow:hidden; border-radius:3px; box-shadow:inset 0 0 0 1px #201b1428,inset 0 1px #fff7,0 20px 36px -27px #1d181880,0 2px 5px #1d18181a;
+}
+.halloweenEnvelope :global(.env-stamp), .halloweenEnvelope :global(.env-postmark), .halloweenEnvelope :global(.env-seal),
+.redPacketEnvelope :global(.env-stamp), .redPacketEnvelope :global(.env-postmark), .redPacketEnvelope :global(.env-seal),
+.diwaliEnvelope :global(.env-stamp), .diwaliEnvelope :global(.env-postmark), .diwaliEnvelope :global(.env-seal),
+.eidEnvelope :global(.env-stamp), .eidEnvelope :global(.env-postmark), .eidEnvelope :global(.env-seal),
+.diplomaEnvelope :global(.env-stamp), .diplomaEnvelope :global(.env-postmark), .diplomaEnvelope :global(.env-seal),
+.springEnvelope :global(.env-stamp), .springEnvelope :global(.env-postmark), .springEnvelope :global(.env-seal) { display:none; }
+.halloweenEnvelope :global(.env-address), .redPacketEnvelope :global(.env-address),
+.diwaliEnvelope :global(.env-address), .eidEnvelope :global(.env-address), .diplomaEnvelope :global(.env-address), .springEnvelope :global(.env-address) { z-index:8; }
+.halloweenLayers, .redPacketLayers, .diwaliLayers, .eidLayers, .diplomaLayers, .springLayers { position:absolute; z-index:2; inset:0; overflow:hidden; isolation:isolate; color:var(--foil); }
+
+/* Halloween: a die-cut lantern window is closed by a single hinged cover. */
+.halloweenLayers { background:radial-gradient(ellipse at 50% 35%,color-mix(in srgb,var(--lining),#fff4cf 8%),var(--lining) 70%); }
+.halloweenInterior { position:absolute; inset:0; display:grid; place-items:center; background:radial-gradient(circle at 50% 38%,#f7b85d,var(--accent) 54%,var(--stock)); }
+.halloweenInterior span { position:absolute; bottom:9%; color:var(--foil); font:600 clamp(6px,1.15cqw,9px) Arial,sans-serif; letter-spacing:.2em; }
+.halloweenInterior i { position:absolute; top:13%; left:50%; width:14%; aspect-ratio:1; border-radius:50%; background:#f8d990; box-shadow:0 0 32px 14px #f7b85d88; transform:translateX(-50%); }
+.halloweenShutter { position:absolute; z-index:4; inset:0; width:100%; height:100%; fill:var(--stock); stroke:color-mix(in srgb,var(--foil),transparent 20%); stroke-width:2; transform-origin:50% 0; filter:drop-shadow(0 4px 4px #17121d38); backface-visibility:hidden; transition:transform var(--env-flap-ms,780ms) cubic-bezier(.2,.72,.14,1),opacity 320ms ease; }
+.halloweenArch { fill:var(--lining); stroke:var(--foil); stroke-width:2; }
+.halloweenShutter circle { fill:var(--accent); stroke:var(--foil); }.halloweenShutter path:last-child { fill:var(--foil); stroke:none; }
+.halloweenSeal { position:absolute; z-index:5; top:77%; left:50%; display:grid; width:12%; aspect-ratio:1; place-items:center; border:1px solid #fff7; border-radius:50%; color:var(--stock); background:radial-gradient(circle at 32% 25%,#fff7,var(--foil)); box-shadow:0 3px 7px #20162455; font:italic clamp(10px,2.4cqw,16px) Georgia,serif; transform:translate(-50%,-50%); transition:transform 360ms ease,opacity 240ms ease; }
+.halloweenEnvelope:global(.is-open) .halloweenShutter { transform:perspective(850px) rotateX(-112deg); opacity:.72; }
+.halloweenEnvelope:global(.is-open) .halloweenSeal { transform:translate(-50%,-120%) scale(.6) rotate(18deg); opacity:0; }
+
+/* Red packet: a tall nested sleeve pulls sideways to reveal a folded lucky note. */
+.redPacketLayers { background:linear-gradient(110deg,color-mix(in srgb,var(--stock),#500b14 12%),var(--stock) 46%,color-mix(in srgb,var(--stock),#f7b74b 12%)); }
+.redPacketInner { position:absolute; inset:4%; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6%; border:1px solid color-mix(in srgb,var(--foil),transparent 30%); background:radial-gradient(ellipse,var(--lining),color-mix(in srgb,var(--lining),var(--accent) 20%)); }
+.redPacketInner span { color:var(--foil); font:600 clamp(8px,1.8cqw,13px) Georgia,serif; letter-spacing:.1em; }
+.redPacketInner i { display:grid; width:29%; aspect-ratio:1; place-items:center; border:1px solid var(--foil); border-radius:50%; color:var(--foil); background:color-mix(in srgb,var(--stock),transparent 24%); font:700 clamp(23px,6cqw,38px) Georgia,serif; font-style:normal; box-shadow:0 0 0 5px #fff1; }
+.redPacketInner small { color:var(--foil); font:600 clamp(5px,1cqw,8px) Arial,sans-serif; letter-spacing:.2em; }
+.redPacketSleeve { position:absolute; z-index:4; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8%; color:var(--foil); background:linear-gradient(110deg,color-mix(in srgb,var(--stock),black 8%),var(--stock) 54%,color-mix(in srgb,var(--stock),white 9%)); border:1px solid #fff4; box-shadow:inset 0 0 0 5px #fff1,0 8px 16px #29101140; transition:transform 820ms cubic-bezier(.2,.72,.14,1),opacity 360ms ease; }
+.redPacketSleeve::before { position:absolute; inset:6%; content:''; border:1px solid color-mix(in srgb,var(--foil),transparent 33%); clip-path:polygon(50% 0,100% 20%,100% 80%,50% 100%,0 80%,0 20%); }
+.redPacketSleeve span { font:600 clamp(5px,1.15cqw,9px) Arial,sans-serif; letter-spacing:.17em; }
+.redPacketSleeve b { display:grid; width:22%; aspect-ratio:1; place-items:center; border:1px solid #fff9; border-radius:50%; color:var(--stock); background:radial-gradient(circle at 30% 25%,#fff7,var(--foil)); font:italic clamp(18px,5cqw,32px) Georgia,serif; box-shadow:0 3px 8px #240b0d55; }
+.redPacketSleeve i { position:absolute; bottom:11%; width:19%; height:9%; border-bottom:1px solid var(--foil); border-radius:50%; transform:rotate(28deg); }.redPacketSleeve i+i { transform:rotate(-28deg); }
+.redPacketEnvelope:global(.is-open) .redPacketSleeve { transform:translateX(106%) rotate(4deg); opacity:.18; }
+
+/* Diwali: a jewel-cut lamp medallion lifts from the lower edge like a diya lid. */
+.diwaliLayers { background:radial-gradient(circle at 50% 42%,color-mix(in srgb,var(--lining),#fff4c5 14%),var(--lining) 72%); }
+.diwaliInterior { position:absolute; inset:0; display:grid; place-items:center; background:radial-gradient(circle at 50% 50%,color-mix(in srgb,var(--accent),#fff4bc 18%),var(--lining) 62%); }
+.diwaliInterior span { position:absolute; top:13%; color:var(--foil); font:600 clamp(5px,1.1cqw,9px) Arial,sans-serif; letter-spacing:.2em; }
+.diwaliPetals { position:absolute; z-index:2; inset:8%; width:84%; height:84%; fill:color-mix(in srgb,var(--accent),transparent 24%); stroke:var(--foil); stroke-width:2; filter:drop-shadow(0 4px 6px #43201420); }
+.diwaliPetals circle { fill:var(--foil); stroke:var(--lining); stroke-width:4; }
+.diwaliCover { position:absolute; z-index:4; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:4%; color:var(--foil); background:linear-gradient(155deg,color-mix(in srgb,var(--stock),white 12%),var(--stock) 56%,color-mix(in srgb,var(--stock),black 8%)); clip-path:polygon(50% 0,100% 21%,100% 100%,0 100%,0 21%); transform-origin:50% 100%; backface-visibility:hidden; filter:drop-shadow(0 4px 5px #39201642); transition:transform var(--env-flap-ms,780ms) cubic-bezier(.2,.72,.14,1),opacity 360ms ease; }
+.diwaliCover::before { position:absolute; inset:7%; content:''; border:1px solid color-mix(in srgb,var(--foil),transparent 30%); clip-path:polygon(50% 0,100% 22%,100% 100%,0 100%,0 22%); }
+.diwaliCover span { font:600 clamp(9px,2cqw,14px) Georgia,serif; }.diwaliCover b { display:grid; width:20%; aspect-ratio:1; place-items:center; border:1px solid var(--foil); border-radius:50%; background:radial-gradient(circle at 30% 22%,#fff7,var(--stock)); font:italic clamp(18px,5cqw,32px) Georgia,serif; }.diwaliCover small { position:absolute; bottom:16%; font:600 clamp(5px,1.1cqw,8px) Arial,sans-serif; letter-spacing:.2em; }
+.diwaliEnvelope:global(.is-open) .diwaliCover { transform:perspective(850px) rotateX(102deg) translateY(8%); opacity:.42; }
+
+/* Eid: two scalloped arch leaves unfold outwards from a crescent-lit centre. */
+.eidLayers { background:radial-gradient(ellipse at 50% 40%,var(--lining),color-mix(in srgb,var(--lining),var(--stock) 18%)); }
+.eidSky { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:9%; background:radial-gradient(circle at 50% 35%,color-mix(in srgb,var(--accent),#fff 8%),var(--lining) 70%); }
+.eidSky span { color:var(--foil); font:600 clamp(10px,2.5cqw,17px) Georgia,serif; }.eidSky i { width:15%; aspect-ratio:1; border-radius:50%; box-shadow:inset -8px -2px 0 var(--foil); transform:rotate(-20deg); }.eidSky small { color:var(--foil); font:600 clamp(5px,1cqw,8px) Arial,sans-serif; letter-spacing:.2em; }
+.eidLeft,.eidRight { position:absolute; z-index:4; top:0; width:51%; height:100%; fill:var(--stock); stroke:var(--foil); stroke-width:2; filter:drop-shadow(0 3px 4px #151b3840); backface-visibility:hidden; transition:transform var(--env-flap-ms,820ms) cubic-bezier(.2,.72,.14,1),opacity 350ms ease; }.eidLeft { left:0; transform-origin:left center; }.eidRight { right:0; transform-origin:right center; }
+.eidLeft path+path,.eidRight path+path { fill:none; stroke:color-mix(in srgb,var(--foil),transparent 22%); stroke-width:2.2; }
+.eidCrest { position:absolute; z-index:5; top:50%; left:50%; display:grid; width:16%; aspect-ratio:1; place-items:center; border:1px solid var(--foil); border-radius:50%; color:var(--stock); background:radial-gradient(circle at 28% 22%,#fff8,var(--foil)); box-shadow:0 3px 8px #14152a52; font:italic clamp(14px,4cqw,27px) Georgia,serif; transform:translate(-50%,-50%); transition:transform 350ms ease,opacity 240ms ease; }.eidCrest i { position:absolute; right:-14%; top:-10%; color:var(--foil); font:12px Georgia,serif; }
+.eidEnvelope:global(.is-open) .eidLeft { transform:perspective(820px) rotateY(-108deg); opacity:.7; }.eidEnvelope:global(.is-open) .eidRight { transform:perspective(820px) rotateY(108deg); opacity:.7; }.eidEnvelope:global(.is-open) .eidCrest { transform:translate(-50%,-50%) scale(.55) rotate(22deg); opacity:0; }
+
+/* Graduation: a rolled parchment slips free when its narrow ribbon unspools. */
+.diplomaLayers { background:linear-gradient(90deg,color-mix(in srgb,var(--lining),var(--stock) 15%),var(--lining) 16%,var(--lining) 84%,color-mix(in srgb,var(--lining),var(--stock) 15%)); }
+.diplomaPaper { position:absolute; inset:7% 3%; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:7%; border:1px solid color-mix(in srgb,var(--foil),transparent 35%); background:repeating-linear-gradient(0deg,transparent 0 5px,#5e48220b 5.5px),var(--lining); color:var(--foil); transform:scaleX(.82); transition:transform 840ms cubic-bezier(.2,.72,.14,1); }
+.diplomaPaper span { font:600 clamp(6px,1.3cqw,10px) Arial,sans-serif; letter-spacing:.2em; }.diplomaPaper b { display:grid; width:22%; aspect-ratio:1; place-items:center; border:1px solid var(--foil); border-radius:50%; background:color-mix(in srgb,var(--accent),transparent 25%); font:italic clamp(19px,5cqw,34px) Georgia,serif; }.diplomaPaper small { padding:0 8%; text-align:center; font:500 clamp(5px,1cqw,8px) Arial,sans-serif; letter-spacing:.12em; }
+.diplomaRoll { position:absolute; z-index:4; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8%; color:var(--foil); background:linear-gradient(165deg,color-mix(in srgb,var(--stock),white 12%),var(--stock) 54%,color-mix(in srgb,var(--stock),black 7%)); box-shadow:inset 0 0 0 5px #fff2,0 6px 14px #25201436; transform-origin:50% 0; backface-visibility:hidden; transition:transform var(--env-flap-ms,760ms) cubic-bezier(.2,.72,.14,1),opacity 350ms ease; }
+.diplomaRoll::before { position:absolute; inset:7%; content:''; border:1px solid color-mix(in srgb,var(--foil),transparent 35%); }.diplomaRoll span { font:600 clamp(5px,1.1cqw,8px) Arial,sans-serif; letter-spacing:.2em; }.diplomaRoll b { display:grid; width:20%; aspect-ratio:1; place-items:center; border:1px solid #fff9; border-radius:50%; color:var(--stock); background:radial-gradient(circle at 28% 24%,#fff8,var(--foil)); font:italic clamp(17px,4cqw,28px) Georgia,serif; }.diplomaRoll i { position:absolute; left:0; right:0; height:8%; background:linear-gradient(90deg,var(--accent),color-mix(in srgb,var(--accent),white 25%),var(--accent)); box-shadow:0 2px 4px #2b231d45; }.diplomaRoll i:first-child { top:14%; }.diplomaRoll i:nth-child(2) { bottom:14%; }.diplomaRoll em { position:absolute; bottom:6%; width:10%; height:14%; background:var(--accent); clip-path:polygon(0 0,100% 0,100% 100%,50% 76%,0 100%); }
+.diplomaEnvelope:global(.is-open) .diplomaRoll { transform:perspective(850px) rotateX(-104deg); opacity:.45; }.diplomaEnvelope:global(.is-open) .diplomaPaper { transform:scaleX(1); }
+
+.halloweenEnvelope :global(.env-peek),.redPacketEnvelope :global(.env-peek),.diwaliEnvelope :global(.env-peek),.eidEnvelope :global(.env-peek),.diplomaEnvelope :global(.env-peek),.springEnvelope :global(.env-peek) { clip-path:none; perspective:880px; }
+.halloweenEnvelope :global(.env-peek) :global(.inv-card),.redPacketEnvelope :global(.env-peek) :global(.inv-card),.diwaliEnvelope :global(.env-peek) :global(.inv-card),.eidEnvelope :global(.env-peek) :global(.inv-card),.diplomaEnvelope :global(.env-peek) :global(.inv-card),.springEnvelope :global(.env-peek) :global(.inv-card) { transform:translate(-50%,55%) scale(.56) rotateZ(-2deg); }
+.halloweenEnvelope :global(.env-peek.is-out) :global(.inv-card),.redPacketEnvelope :global(.env-peek.is-out) :global(.inv-card),.diwaliEnvelope :global(.env-peek.is-out) :global(.inv-card),.eidEnvelope :global(.env-peek.is-out) :global(.inv-card),.diplomaEnvelope :global(.env-peek.is-out) :global(.inv-card),.springEnvelope :global(.env-peek.is-out) :global(.inv-card) { transform:translate(-50%,var(--env-card-out)) scale(1) rotateZ(0); }
+.halloweenEnvelope:global(.is-open) :global(.env-address),.redPacketEnvelope:global(.is-open) :global(.env-address),.diwaliEnvelope:global(.is-open) :global(.env-address),.eidEnvelope:global(.is-open) :global(.env-address),.diplomaEnvelope:global(.is-open) :global(.env-address),.springEnvelope:global(.is-open) :global(.env-address) { opacity:0; transition:opacity 240ms ease; }
+
+@media (prefers-reduced-motion: reduce) {
+  .halloweenShutter,.halloweenSeal,.redPacketSleeve,.diwaliCover,.eidLeft,.eidRight,.eidCrest,.diplomaPaper,.diplomaRoll { transition:none !important; }
+}
+
+.operaEnvelope:global(.is-open) :global(.env-address), .vellumEnvelope:global(.is-open) :global(.env-address),
+.squareMailerEnvelope:global(.is-open) :global(.env-address), .saltwaterEnvelope:global(.is-open) :global(.env-address),
+.pictureHouseEnvelope:global(.is-open) :global(.env-address), .satinEnvelope:global(.is-open) :global(.env-address),
+.banquetEnvelope:global(.is-open) :global(.env-address), .citrusEnvelope:global(.is-open) :global(.env-address),
+.moonriseEnvelope:global(.is-open) :global(.env-address) { opacity:0; transition:opacity 240ms ease; }
+
+@media (prefers-reduced-motion: reduce) {
+  .operaDoor,.operaCrest,.vellumBand,.squareFoldLeft,.squareFoldRight,.squarePocket,.squareLid,
+  .saltwaterCover,.pictureSleeve,.satinVertical,.satinHorizontal,.satinLoopLeft,.satinLoopRight,
+  .satinRibbon>b,.satinTailLeft,.satinTailRight,.banquetDoor,.citrusLid,.citrusSeal,.moonriseCover { transition:none !important; }
+}
+
+/* Spring petals part along their own folds instead of using the generic flap. */
+.springLining { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8%; background:radial-gradient(circle at 50% 47%,var(--lining),color-mix(in srgb,var(--lining),var(--accent) 16%)); }
+.springLining span { color:var(--foil); font:600 clamp(5px,1.15cqw,9px) Arial,sans-serif; letter-spacing:.18em; }.springLining b { display:grid; width:18%; aspect-ratio:1; place-items:center; border:1px solid color-mix(in srgb,var(--foil),transparent 25%); border-radius:50%; background:#fff7; color:var(--accent); font:italic clamp(17px,4cqw,27px) Georgia,serif; }
+.springSprig { position:absolute; inset:6% 12%; width:76%; height:88%; fill:color-mix(in srgb,var(--accent),transparent 62%); stroke:var(--foil); stroke-width:2; opacity:.82; }
+.springPetalTop,.springPetalLeft,.springPetalRight { position:absolute; z-index:4; fill:var(--stock); stroke:color-mix(in srgb,var(--foil),transparent 26%); stroke-width:2; filter:drop-shadow(0 3px 4px #31281726); backface-visibility:hidden; transition:transform var(--env-flap-ms,760ms) cubic-bezier(.2,.72,.14,1),opacity 350ms ease; }
+.springPetalTop { inset:0; width:100%; height:61%; transform-origin:50% 0; }.springPetalLeft,.springPetalRight { top:0; width:50%; height:100%; }.springPetalLeft { left:0; transform-origin:left center; }.springPetalRight { right:0; transform-origin:right center; }
+.springPetalTop path+path { fill:color-mix(in srgb,var(--accent),transparent 16%); stroke:var(--foil); stroke-width:1.5; }
+.springSeal { position:absolute; z-index:5; top:50%; left:50%; display:grid; width:13%; aspect-ratio:1; place-items:center; border:1px solid #fff9; border-radius:50%; color:var(--lining); background:radial-gradient(circle at 30% 20%,#fff7,var(--accent)); box-shadow:0 3px 7px #3023193d; font:italic clamp(11px,2.8cqw,18px) Georgia,serif; transform:translate(-50%,-50%); transition:transform 360ms ease,opacity 250ms ease; }
+.springEnvelope:global(.is-open) .springPetalTop { transform:perspective(850px) rotateX(-108deg); opacity:.65; }.springEnvelope:global(.is-open) .springPetalLeft { transform:perspective(850px) rotateY(-92deg) translateX(-4%); opacity:.65; }.springEnvelope:global(.is-open) .springPetalRight { transform:perspective(850px) rotateY(92deg) translateX(4%); opacity:.65; }.springEnvelope:global(.is-open) .springSeal { transform:translate(-50%,-140%) scale(.6); opacity:0; }
+.springEnvelope :global(.env-peek) :global(.inv-card) { transform:translate(-50%,55%) scale(.56) rotateZ(-2deg); }.springEnvelope :global(.env-peek.is-out) :global(.inv-card) { transform:translate(-50%,var(--env-card-out)) scale(1) rotateZ(0); }
+@media (prefers-reduced-motion: reduce) { .springPetalTop,.springPetalLeft,.springPetalRight,.springSeal { transition:none !important; } }
+
+/* Cute stationery collection: paper toys with their own opening choreography. */
+.bunnyEnvelope,.picnicEnvelope,.partyBoxEnvelope,.sproutEnvelope,.starMailEnvelope { --env-card-out:-30%; }
+.bunnyEnvelope.envelopeRoot { aspect-ratio:1.22 / 1; }.picnicEnvelope.envelopeRoot { aspect-ratio:1.12 / 1; }
+.partyBoxEnvelope.envelopeRoot { aspect-ratio:1.08 / 1; }.sproutEnvelope.envelopeRoot { aspect-ratio:1.08 / 1; }
+.starMailEnvelope.envelopeRoot { aspect-ratio:1 / 1; }
+.bunnyEnvelope :global(.env-body),.picnicEnvelope :global(.env-body),.partyBoxEnvelope :global(.env-body),
+.sproutEnvelope :global(.env-body),.starMailEnvelope :global(.env-body) { overflow:hidden; border-radius:5px; box-shadow:inset 0 0 0 1px #241b1830,inset 0 1px #fff8,0 18px 34px -25px #221a1770,0 2px 5px #221a1718; }
+.bunnyEnvelope :global(.env-stamp),.bunnyEnvelope :global(.env-postmark),.bunnyEnvelope :global(.env-seal),
+.picnicEnvelope :global(.env-stamp),.picnicEnvelope :global(.env-postmark),.picnicEnvelope :global(.env-seal),
+.partyBoxEnvelope :global(.env-stamp),.partyBoxEnvelope :global(.env-postmark),.partyBoxEnvelope :global(.env-seal),
+.sproutEnvelope :global(.env-stamp),.sproutEnvelope :global(.env-postmark),.sproutEnvelope :global(.env-seal),
+.starMailEnvelope :global(.env-stamp),.starMailEnvelope :global(.env-postmark),.starMailEnvelope :global(.env-seal) { display:none; }
+.bunnyEnvelope :global(.env-address),.picnicEnvelope :global(.env-address),.partyBoxEnvelope :global(.env-address),
+.sproutEnvelope :global(.env-address),.starMailEnvelope :global(.env-address) { z-index:8; }
+.bunnyLayers,.picnicLayers,.partyBoxLayers,.sproutLayers,.starMailLayers { position:absolute; z-index:2; inset:0; overflow:hidden; isolation:isolate; color:var(--foil); }
+
+/* Bunny Post: folded ears swing outward before its paper pocket dips. */
+.bunnyLayers { background:radial-gradient(ellipse at 50% 15%,color-mix(in srgb,var(--stock),white 24%),var(--stock) 72%); }
+.bunnyLining { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:9%; background:radial-gradient(circle at 50% 42%,var(--lining),color-mix(in srgb,var(--lining),var(--accent) 12%)); }
+.bunnyLining span { color:var(--foil); font:600 clamp(5px,1.1cqw,9px) Arial,sans-serif; letter-spacing:.18em; }.bunnyLining i { color:var(--accent); font:italic clamp(22px,6cqw,40px) Georgia,serif; }
+.bunnyEarLeft,.bunnyEarRight { position:absolute; z-index:4; top:1%; width:25%; height:62%; fill:var(--stock); stroke:color-mix(in srgb,var(--foil),transparent 38%); stroke-width:2; filter:drop-shadow(0 3px 4px #241a1630); backface-visibility:hidden; transition:transform var(--env-panel-ms,560ms) cubic-bezier(.2,.72,.14,1),opacity 300ms ease; }.bunnyEarLeft { left:27%; transform-origin:72% 92%; transform:rotate(-8deg); }.bunnyEarRight { left:48%; transform:rotate(8deg); transform-origin:28% 92%; }
+.bunnyEarLeft path+path,.bunnyEarRight path+path { fill:color-mix(in srgb,var(--accent),transparent 28%); stroke:none; }
+.bunnyPocket { position:absolute; z-index:5; inset:0; width:100%; height:100%; fill:var(--stock); stroke:color-mix(in srgb,var(--foil),transparent 48%); stroke-width:2; transform-origin:50% 100%; filter:drop-shadow(0 -2px 3px #221a1722); transition:transform var(--env-pocket-ms,440ms) cubic-bezier(.2,.72,.14,1),opacity 320ms ease; }
+.bunnyPocket path+path { fill:none; stroke:color-mix(in srgb,var(--accent),transparent 14%); stroke-width:2; }
+.bunnyButton { position:absolute; z-index:6; top:57%; left:50%; display:grid; width:12%; aspect-ratio:1; place-items:center; border:1px solid #fff9; border-radius:50%; color:var(--stock); background:radial-gradient(circle at 30% 22%,#fff8,var(--accent)); box-shadow:0 3px 7px #251b173d; font:italic clamp(10px,2.5cqw,16px) Georgia,serif; transform:translate(-50%,-50%); transition:transform 350ms ease,opacity 250ms ease; }
+.bunnyEnvelope:global(.is-open) .bunnyEarLeft { transform:perspective(800px) rotateY(-62deg) rotate(-14deg) translateX(-18%); opacity:.72; }.bunnyEnvelope:global(.is-open) .bunnyEarRight { transform:perspective(800px) rotateY(62deg) rotate(14deg) translateX(18%); opacity:.72; }.bunnyEnvelope:global(.is-open) .bunnyPocket { transform:translateY(64%) rotateX(8deg); opacity:.48; }.bunnyEnvelope:global(.is-open) .bunnyButton { transform:translate(-50%,-120%) scale(.6) rotate(18deg); opacity:0; }
+
+/* Picnic Pocket: a gingham wrap slips off, then the triangular napkin flap lifts. */
+.picnicLayers { background:linear-gradient(145deg,color-mix(in srgb,var(--stock),white 16%),var(--stock)); }
+.picnicLining { position:absolute; inset:0; display:grid; place-items:center; background:radial-gradient(ellipse at 50% 38%,var(--lining),color-mix(in srgb,var(--lining),var(--accent) 13%)); }
+.picnicLining span { position:absolute; top:12%; color:var(--foil); font:600 clamp(5px,1.1cqw,9px) Arial,sans-serif; letter-spacing:.17em; }.picnicLining b { display:grid; width:25%; aspect-ratio:1; place-items:center; border:1px solid var(--foil); border-radius:50%; color:var(--foil); background:#fff5; font:italic clamp(22px,6cqw,40px) Georgia,serif; }
+.picnicWrap { position:absolute; z-index:3; inset:0 32%; display:flex; align-items:center; justify-content:center; overflow:hidden; border-right:1px solid #fff9;border-left:1px solid #fff9; background:linear-gradient(90deg,#fff4,#fff9 48%,#fff4); box-shadow:0 0 13px #3124181f; transition:transform var(--env-panel-ms,500ms) cubic-bezier(.2,.72,.14,1),opacity 260ms ease; }
+.picnicGingham { position:absolute; inset:0; opacity:.42; background-color:var(--accent); background-image:linear-gradient(45deg,#fff8 25%,transparent 25%,transparent 75%,#fff8 75%),linear-gradient(45deg,#fff8 25%,transparent 25%,transparent 75%,#fff8 75%); background-position:0 0,8px 8px; background-size:16px 16px; mask-image:linear-gradient(90deg,transparent,#000 25% 75%,transparent); }
+.picnicWrap span { position:relative; writing-mode:vertical-rl; color:var(--foil); font:600 clamp(5px,1.05cqw,8px) Arial,sans-serif; letter-spacing:.2em; }.picnicWrap i { position:absolute; left:50%; width:30%; height:7%; border-top:1px solid var(--foil); border-radius:50%; transform:translateX(-50%) rotate(28deg); }.picnicWrap i:nth-of-type(1) { top:38%; }.picnicWrap i:nth-of-type(2) { bottom:38%; transform:translateX(-50%) rotate(-28deg); }
+.picnicFlap { position:absolute; z-index:4; top:0; left:0; width:100%; height:68%; fill:var(--stock); stroke:color-mix(in srgb,var(--foil),transparent 35%); stroke-width:2; filter:drop-shadow(0 3px 4px #291d172a); transform-origin:50% 0; backface-visibility:hidden; transition:transform var(--env-flap-ms,460ms) cubic-bezier(.2,.72,.14,1); }.picnicFlap path+path { fill:none; stroke:color-mix(in srgb,var(--accent),transparent 18%); }
+.picnicSeal { position:absolute; z-index:5; top:57%; left:50%; display:grid; width:12%; aspect-ratio:1; place-items:center; border:1px solid #fff8; border-radius:50%; color:var(--lining); background:radial-gradient(circle at 25% 20%,#fff7,var(--accent)); font:italic clamp(9px,2.3cqw,15px) Georgia,serif; transform:translate(-50%,-50%); transition:transform 340ms ease,opacity 240ms ease; }
+.picnicEnvelope:global(.is-open) .picnicWrap { transform:translateX(142%) rotate(9deg); opacity:0; }.picnicEnvelope:global(.is-open) .picnicFlap { transform:perspective(800px) rotateX(-112deg); }.picnicEnvelope:global(.is-open) .picnicSeal { transform:translate(-50%,-125%) scale(.55); opacity:0; }
+
+/* Party Pop Carton: four box tabs spring apart, followed by a short confetti burst. */
+.partyBoxLayers { background:radial-gradient(circle at 50% 50%,color-mix(in srgb,var(--lining),white 8%),var(--lining)); }
+.partyBoxInterior { position:absolute; inset:12%; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6%; border:1px solid color-mix(in srgb,var(--foil),transparent 30%); background:radial-gradient(circle,var(--lining),color-mix(in srgb,var(--lining),var(--accent) 20%)); }
+.partyBoxInterior span { color:var(--foil); font:600 clamp(5px,1cqw,8px) Arial,sans-serif; letter-spacing:.17em; }.partyBoxInterior b { color:var(--accent); font:italic clamp(24px,6cqw,40px) Georgia,serif; }
+.partyLid { position:absolute; z-index:4; background:linear-gradient(140deg,color-mix(in srgb,var(--stock),white 12%),var(--stock) 64%,color-mix(in srgb,var(--stock),black 6%)); border:1px solid #fff8; filter:drop-shadow(0 3px 3px #241b1830); backface-visibility:hidden; transition:transform var(--env-panel-ms,420ms) cubic-bezier(.18,.78,.18,1),opacity 260ms ease; }
+.partyLidBack { top:0;left:12%;width:76%;height:53%;clip-path:polygon(0 0,100% 0,50% 100%);transform-origin:50% 0; }
+.partyLidLeft { top:12%;bottom:12%;left:0;width:53%;clip-path:polygon(0 0,100% 50%,0 100%);transform-origin:0 50%; }
+.partyLidRight { top:12%;bottom:12%;right:0;width:53%;clip-path:polygon(100% 0,0 50%,100% 100%);transform-origin:100% 50%; }
+.partyLidFront { bottom:0;left:12%;width:76%;height:53%;clip-path:polygon(0 100%,100% 100%,50% 0);transform-origin:50% 100%;display:grid;place-items:end center;padding-bottom:13%;color:var(--foil);font:700 clamp(9px,2cqw,14px) Arial,sans-serif;letter-spacing:.14em; }
+.partyConfetti { position:absolute; z-index:6; inset:0; width:100%;height:100%;fill:none;stroke:var(--accent);stroke-width:5;stroke-linecap:round;opacity:0;pointer-events:none; }
+.partyBoxEnvelope:global(.is-open) .partyLidBack { transform:perspective(650px) rotateX(-125deg) translateY(-6%);opacity:.6; }.partyBoxEnvelope:global(.is-open) .partyLidLeft { transform:perspective(650px) rotateY(-112deg) translateX(-6%);opacity:.62;transition-delay:var(--env-panel-delay,0ms); }.partyBoxEnvelope:global(.is-open) .partyLidRight { transform:perspective(650px) rotateY(112deg) translateX(6%);opacity:.62;transition-delay:var(--env-panel-delay,0ms); }.partyBoxEnvelope:global(.is-open) .partyLidFront { transform:perspective(650px) rotateX(115deg) translateY(5%);opacity:.55;transition-delay:var(--env-pocket-delay,150ms); }
+.partyBoxEnvelope:global(.is-open) .partyConfetti { animation:party-confetti 620ms cubic-bezier(.2,.72,.14,1) 130ms both; }
+@keyframes party-confetti { 0% { opacity:0;transform:translateY(10%) scale(.84); } 20% { opacity:.85; } 100% { opacity:0;transform:translateY(-20%) scale(1.08); } }
+
+/* Little Sprout: the seed packet's bottom pocket folds down; line art grows next. */
+.sproutLayers { background:linear-gradient(145deg,color-mix(in srgb,var(--stock),white 13%),var(--stock)); }
+.sproutPaper { position:absolute;inset:4%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7%;border:1px solid color-mix(in srgb,var(--foil),transparent 35%);background:radial-gradient(ellipse,var(--lining),color-mix(in srgb,var(--lining),var(--accent) 15%));color:var(--foil); }
+.sproutPaper span,.sproutPaper small { font:600 clamp(5px,1cqw,8px) Arial,sans-serif;letter-spacing:.18em; }.sproutPaper b { display:grid;width:22%;aspect-ratio:1;place-items:center;border:1px solid var(--foil);border-radius:50%;background:#fff5;color:var(--accent);font:italic clamp(20px,5cqw,33px) Georgia,serif; }
+.sproutFlap { position:absolute;z-index:4;inset:0 0 auto;width:100%;height:59%;fill:var(--stock);stroke:color-mix(in srgb,var(--foil),transparent 33%);stroke-width:2;transform-origin:50% 0;filter:drop-shadow(0 3px 3px #24301e28);backface-visibility:hidden;transition:transform var(--env-flap-ms,480ms) cubic-bezier(.2,.72,.14,1); }
+.sproutPocket { position:absolute;z-index:5;inset:0;width:100%;height:100%;fill:color-mix(in srgb,var(--stock),black 3%);stroke:color-mix(in srgb,var(--foil),transparent 35%);stroke-width:2;transform-origin:50% 100%;filter:drop-shadow(0 -3px 4px #24301e2a);transition:transform var(--env-pocket-ms,500ms) cubic-bezier(.2,.72,.14,1),opacity 300ms ease; }.sproutPocket path+path { fill:none;stroke:color-mix(in srgb,var(--accent),transparent 14%); }
+.sproutDrawing { position:absolute;z-index:6;inset:0;width:100%;height:100%;fill:none;stroke:var(--accent);stroke-width:4;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:260;stroke-dashoffset:260;opacity:0;transition:opacity 180ms ease; }.sproutDrawing circle { fill:var(--accent);stroke:none; }
+.sproutEnvelope:global(.is-open) .sproutFlap { transform:perspective(800px) rotateX(-108deg);transition-delay:var(--env-flap-delay,120ms); }.sproutEnvelope:global(.is-open) .sproutPocket { transform:translateY(66%) rotateX(8deg);opacity:.46; }.sproutEnvelope:global(.is-open) .sproutDrawing { opacity:.9;stroke-dashoffset:0;transition:stroke-dashoffset 680ms cubic-bezier(.2,.72,.14,1) 220ms,opacity 180ms ease 220ms; }
+
+/* Star Mail: four pointed paper leaves release from the middle like a wish. */
+.starMailLayers { background:radial-gradient(circle at 50% 48%,var(--lining),color-mix(in srgb,var(--lining),var(--accent) 15%)); }
+.starMailLining { position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7%;background:radial-gradient(circle,var(--lining),color-mix(in srgb,var(--lining),var(--stock) 14%)); }
+.starMailLining span { color:var(--foil);font:600 clamp(5px,1.05cqw,8px) Arial,sans-serif;letter-spacing:.15em; }.starMailLining i { color:var(--accent);font:italic clamp(24px,7cqw,44px) Georgia,serif; }
+.starPoint { position:absolute;z-index:4;fill:var(--stock);stroke:color-mix(in srgb,var(--foil),transparent 33%);stroke-width:2;filter:drop-shadow(0 2px 3px #211c2c25);backface-visibility:hidden;transition:transform var(--env-panel-ms,520ms) cubic-bezier(.2,.72,.14,1),opacity 300ms ease; }
+.starPointTop { top:0;left:20%;width:60%;height:55%;transform-origin:50% 0;clip-path:polygon(50% 0,100% 100%,0 100%); }
+.starPointRight { right:0;top:20%;width:55%;height:60%;transform-origin:100% 50%;clip-path:polygon(100% 50%,0 0,0 100%); }
+.starPointBottom { bottom:0;left:20%;width:60%;height:55%;transform-origin:50% 100%;clip-path:polygon(0 0,100% 0,50% 100%); }
+.starPointLeft { left:0;top:20%;width:55%;height:60%;transform-origin:0 50%;clip-path:polygon(0 50%,100% 0,100% 100%); }
+.starSeal { position:absolute;z-index:5;top:50%;left:50%;display:grid;width:18%;aspect-ratio:1;place-items:center;border:1px solid #fff9;border-radius:50%;color:var(--stock);background:radial-gradient(circle at 30% 22%,#fff8,var(--foil));box-shadow:0 3px 8px #20172d40;font:italic clamp(15px,4cqw,26px) Georgia,serif;transform:translate(-50%,-50%);transition:transform 340ms ease,opacity 240ms ease; }
+.starMailEnvelope:global(.is-open) .starPointTop { transform:translateY(-52%) rotateX(42deg);opacity:.65; }.starMailEnvelope:global(.is-open) .starPointRight { transform:translateX(52%) rotateY(38deg);opacity:.65; }.starMailEnvelope:global(.is-open) .starPointBottom { transform:translateY(52%) rotateX(-42deg);opacity:.65; }.starMailEnvelope:global(.is-open) .starPointLeft { transform:translateX(-52%) rotateY(-38deg);opacity:.65; }.starMailEnvelope:global(.is-open) .starSeal { transform:translate(-50%,-130%) scale(.55) rotate(35deg);opacity:0; }
+
+.bunnyEnvelope:global(.is-open) :global(.env-address),.picnicEnvelope:global(.is-open) :global(.env-address),
+.partyBoxEnvelope:global(.is-open) :global(.env-address),.sproutEnvelope:global(.is-open) :global(.env-address),
+.starMailEnvelope:global(.is-open) :global(.env-address) { opacity:0;transition:opacity 200ms ease; }
+.bunnyEnvelope :global(.env-peek),.picnicEnvelope :global(.env-peek),.partyBoxEnvelope :global(.env-peek),.sproutEnvelope :global(.env-peek),.starMailEnvelope :global(.env-peek) { clip-path:none;perspective:850px; }
+.bunnyEnvelope :global(.env-peek) :global(.inv-card),.picnicEnvelope :global(.env-peek) :global(.inv-card),.partyBoxEnvelope :global(.env-peek) :global(.inv-card),.sproutEnvelope :global(.env-peek) :global(.inv-card),.starMailEnvelope :global(.env-peek) :global(.inv-card) { transform:translate(-50%,56%) scale(.56) rotateZ(-2deg); }
+.bunnyEnvelope :global(.env-peek.is-out) :global(.inv-card),.picnicEnvelope :global(.env-peek.is-out) :global(.inv-card),.partyBoxEnvelope :global(.env-peek.is-out) :global(.inv-card),.sproutEnvelope :global(.env-peek.is-out) :global(.inv-card),.starMailEnvelope :global(.env-peek.is-out) :global(.inv-card) { transform:translate(-50%,var(--env-card-out)) scale(1) rotateZ(0); }
+@media (prefers-reduced-motion: reduce) {
+  .bunnyEarLeft,.bunnyEarRight,.bunnyPocket,.bunnyButton,.picnicWrap,.picnicFlap,.picnicSeal,.partyLid,.partyConfetti,
+  .sproutFlap,.sproutPocket,.sproutDrawing,.starPoint,.starSeal { transition:none !important;animation:none !important; }
+  .sproutDrawing { opacity:.9;stroke-dashoffset:0; }
+}

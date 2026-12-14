@@ -32,6 +32,35 @@
 
 .card {
   border-color: color-mix(in srgb, var(--line) 76%, transparent);
+  display: grid;
+  grid-template-columns: 84px minmax(0, 1fr);
+  align-items: center;
+  gap: 14px;
+}
+
+.thumb {
+  position: relative;
+  width: 84px;
+  aspect-ratio: 5 / 7;
+  overflow: hidden;
+  isolation: isolate;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--line) 62%, var(--surface));
+}
+
+.thumb::after {
+  position: absolute;
+  inset: 0;
+  content: '';
+  background: linear-gradient(100deg, transparent 18%, rgba(255, 255, 255, .58) 50%, transparent 82%);
+  transform: translateX(-110%);
+  animation: invitation-skeleton-shimmer 1.5s ease-in-out infinite;
+}
+
+.content {
+  display: grid;
+  min-width: 0;
+  gap: 9px;
 }
 
 .line {
@@ -63,5 +92,6 @@
 
 @media (prefers-reduced-motion: reduce) {
   .heading::after,
-  .line::after { animation: none; display: none; }
+  .line::after,
+  .thumb::after { animation: none; display: none; }
 }

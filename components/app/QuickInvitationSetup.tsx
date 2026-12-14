@@ -115,9 +115,7 @@ export default function QuickInvitationSetup({
     <main className={`m-page ${styles.page}`}>
       <header className={styles.header}>
         <div>
-          <p className="m-eyebrow">QUICK SETUP</p>
           <h1 className="m-title">Finish your invitation</h1>
-          <p className="m-sub">Add the essentials now. Customize the card whenever you’re ready.</p>
         </div>
         <div className={styles.headerActions}>
           <EditorSaveFeedback status={status} retry={retry} className="m-edit-live" />
@@ -133,15 +131,15 @@ export default function QuickInvitationSetup({
           <input className="input" maxLength={100} value={inv.event.title} onChange={(event) => setTitle(event.target.value)} placeholder="e.g. The Mayor" />
         </label>
         <label className={styles.field}>
-          <span>Occasion <small>Optional</small></span>
-          <input className="input" maxLength={100} value={inv.card.layers.find((item) => item.name === 'Occasion')?.text ?? ''} onChange={(event) => setOccasion(event.target.value)} placeholder="e.g. Mayor’s 100th birthday" />
+          <span>Occasion</span>
+          <input className="input" maxLength={100} value={inv.card.layers.find((item) => item.name === 'Occasion')?.text ?? ''} onChange={(event) => setOccasion(event.target.value)} placeholder="e.g. Birthday" />
         </label>
         <label className={styles.field}>
-          <span>Date and time <small>Optional</small></span>
+          <span>Date and time</span>
           <input className="input" type="datetime-local" value={localDate} onChange={(event) => setDateTime(event.target.value)} />
         </label>
         <label className={styles.field}>
-          <span>Location <small>Optional</small></span>
+          <span>Location</span>
           <input className="input" maxLength={160} value={inv.event.location} onChange={(event) => setLocation(event.target.value)} placeholder="Venue or neighborhood" />
         </label>
         <EventVisibilityToggle
@@ -151,7 +149,7 @@ export default function QuickInvitationSetup({
         />
         {visibility === 'public' ? (
           <label className={styles.field}>
-            <span>Public area <small>Optional · shown in Discover</small></span>
+            <span>City or area</span>
             <input className="input" maxLength={100} value={inv.discoverability?.area ?? ''} onChange={(event) => setPublicArea(event.target.value)} placeholder="City or neighborhood" />
           </label>
         ) : null}

@@ -11,6 +11,8 @@ import { putInvitationWithinCap } from '@/lib/store';
 import { createDraftCredential, setDraftCookie } from '@/lib/draft-access';
 import { rateGate } from '@/lib/rate-limit';
 import { randomBytes } from 'node:crypto';
+import { parseGuestInfo } from '@/lib/guest-info';
+import { isLegacyPublicImageUrl } from '@/lib/storage';
 
 export const dynamic = 'force-dynamic';
 
@@ -35,13 +37,23 @@ export async function POST(request: NextRequest) {
     discoverabilityArea?: string;
     host?: string;
     visibility?: string;
+    guestInfo?: unknown;
   } | null;
+  const guestInfo = parseGuestInfo(body?.guestInfo);
+  if (!guestInfo.ok) return NextResponse.json({ error: guestInfo.error }, { status: 400 });
   const visibility = body?.visibility;
   if (visibility !== undefined && !['link-only', 'public', 'private'].includes(visibility)) {
     return NextResponse.json({ error: 'Choose a valid invitation visibility.' }, { status: 400 });
   }
   const invitation = buildInvitation(body?.design);
   if (visibility) invitation.settings.visibility = visibility as NonNullable<typeof invitation.settings.visibility>;
+  if (Object.keys(guestInfo.value).length) invitation.event.guestInfo = guestInfo.value;
+  if (invitation.settings.visibility === 'private' && guestInfo.value.registryImage &&
+      isLegacyPublicImageUrl(guestInfo.value.registryImage)) {
+    return NextResponse.json({
+      error: 'Replace the public registry image with a private upload before creating a private invitation.',
+    }, { status: 400 });
+  }
   if (body?.quickSetup) {
     invitation.title = 'Untitled invitation';
     invitation.event = {

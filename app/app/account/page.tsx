@@ -46,6 +46,9 @@ export default async function AppAccountPage({
   const plan = planKey(user.plan);
   const cap = planCap(plan);
   const atCap = saved.length >= cap;
+  const invitationsRemaining = Math.max(0, cap - saved.length);
+  const invitationsUsed = Math.min(saved.length, cap);
+  const invitationUsagePercent = Math.round((invitationsUsed / cap) * 100);
   // The same guest rule the guest-list route enforces, read over what is saved.
   const atGuestLimit = saved.some((inv) => !withinGuestLimit(plan, inv.guestCount));
   const upgrades = paidPlansAbove(plan);
@@ -92,9 +95,25 @@ export default async function AppAccountPage({
         <p className="plan-badge">{PLAN_LABELS[plan]} plan</p>
         <h2>{user.name}</h2>
         <p>{user.email}</p>
-        <p className="m-meta">
-          {saved.length} of {cap} {cap === 1 ? 'invitation' : 'invitations'} used
-        </p>
+        <div className="m-account-usage">
+          <div className="m-account-usage-copy">
+            <span>{saved.length} of {cap} {cap === 1 ? 'invitation' : 'invitations'} used</span>
+            <span>{invitationsRemaining > 0
+              ? `${invitationsRemaining} available`
+              : 'Plan limit reached'}</span>
+          </div>
+          <div
+            className="m-account-usage-track"
+            role="progressbar"
+            aria-label="Invitations used"
+            aria-valuemin={0}
+            aria-valuemax={cap}
+            aria-valuenow={invitationsUsed}
+            aria-valuetext={`${saved.length} of ${cap} invitations used`}
+          >
+            <span className="m-account-usage-fill" style={{ width: `${invitationUsagePercent}%` }} />
+          </div>
+        </div>
         {atCap ? (
           <p>
             That is everything this plan holds. Delete an invitation to start another.
@@ -151,11 +170,15 @@ export default async function AppAccountPage({
         </div>
       ) : null}
 
-      <div className="m-panel">
-        <h2>Sign out</h2>
-        <p>You will need to sign in again to see your invitations.</p>
-        <SignOutButton next="/app" />
-      </div>
+      <section className="m-account-actions" aria-label="Account actions">
+        <div>
+          <h2>Sign out</h2>
+          <p>You will need to sign in again to see your invitations.</p>
+        </div>
+        <div className="m-account-signout">
+          <SignOutButton next="/app" />
+        </div>
+      </section>
     </main>
   );
 }

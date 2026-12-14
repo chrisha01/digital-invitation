@@ -43,20 +43,42 @@
 }
 
 .skeletonCard {
-  position: relative;
-  display: flex;
-  min-height: 190px;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 11px;
-  padding: 22px;
-  overflow: hidden;
-  border: 1px solid var(--line);
-  border-radius: 16px;
-  background: var(--surface, #fffdf8);
+  display: grid;
+  min-height: 244px;
+  align-content: start;
+  gap: 10px;
+  padding: 0;
+  border: 0;
+  background: transparent;
 }
 
-.skeletonCard > span {
+.skeletonArtwork {
+  position: relative;
+  display: grid;
+  min-height: 184px;
+  place-items: center;
+  overflow: hidden;
+  padding: 22px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--paper-2, #f3ede3);
+}
+
+.skeletonArtwork::after,
+.skeletonMeta::after,
+.skeletonArea::after {
+  position: absolute;
+  inset: 0;
+  content: '';
+  pointer-events: none;
+  background: linear-gradient(100deg, transparent 18%, rgba(255, 255, 255, .58) 50%, transparent 82%);
+  transform: translateX(-110%);
+  animation: discover-skeleton-shimmer 1.55s ease-in-out infinite;
+}
+
+.skeletonTitle,
+.skeletonMeta,
+.skeletonArea {
   position: relative;
   display: block;
   height: 11px;
@@ -66,31 +88,43 @@
   background: color-mix(in srgb, var(--line) 62%, var(--surface));
 }
 
-.skeletonCard > span::after {
-  position: absolute;
-  inset: 0;
-  content: '';
-  background: linear-gradient(100deg, transparent 18%, rgba(255, 255, 255, .58) 50%, transparent 82%);
-  transform: translateX(-110%);
-  animation: discover-skeleton-shimmer 1.55s ease-in-out infinite;
-}
-
-.skeletonKicker { width: 28%; }
-.skeletonTitle { width: 78%; height: 22px !important; margin-top: 10px; }
-.skeletonMeta { width: 65%; }
-.skeletonArea { width: 38%; margin-top: auto; }
+.skeletonTitle { width: min(68%, 180px); height: 22px; }
+.skeletonMeta { width: 76%; }
+.skeletonArea { width: 42%; }
 
 .resultCard {
+  min-height: 0 !important;
+  flex: 0 0 auto;
+  align-items: stretch !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
   gap: 0;
-  padding: 10px !important;
-  overflow: hidden;
-  background: var(--surface, #fffdf8);
+  padding: 0 !important;
+  overflow: visible;
+  background: transparent !important;
+  color: inherit;
+  text-decoration: none;
+  transition: none;
+}
+
+.resultCard:global(.nearby-event-card:hover) {
+  transform: none;
+  border: 0;
+  box-shadow: none;
+  background: transparent;
+}
+
+.resultCard:focus-visible {
+  outline: 2px solid var(--accent-text);
+  outline-offset: 4px;
+  border-radius: 4px;
 }
 
 .eventArtwork {
   position: relative;
   display: flex;
-  min-height: 142px;
+  min-height: 184px;
   width: 100%;
   flex-direction: column;
   align-items: center;
@@ -99,7 +133,7 @@
   overflow: hidden;
   padding: 22px 18px;
   border: 1px solid color-mix(in srgb, var(--event-design-border) 45%, transparent);
-  border-radius: 10px;
+  border-radius: 6px;
   background: var(--event-design-bg, #fbf7ef);
   color: var(--event-design-ink, #2c2620);
   isolation: isolate;
@@ -111,55 +145,143 @@
   z-index: -1;
   content: '';
   pointer-events: none;
+  display: none;
 }
 
-.eventArtwork::before {
-  inset: 9px;
+.eventArtwork[data-motif='arch']::before,
+.eventArtwork[data-motif='frame']::before,
+.eventArtwork[data-motif='deco']::before {
+  display: block;
+  inset: 12px 34%;
   border: 1px solid color-mix(in srgb, var(--event-design-accent) 25%, transparent);
-  border-radius: 7px;
+  border-radius: 48% 48% 2px 2px;
 }
 
-.eventArtwork::after {
-  width: 142px;
-  height: 142px;
-  border: 1px solid color-mix(in srgb, var(--event-design-accent) 21%, transparent);
-  border-radius: 50%;
-  box-shadow: 0 0 0 14px color-mix(in srgb, var(--event-design-accent) 6%, transparent);
-}
-
-.eventArtwork[data-motif='arch']::after,
-.eventArtwork[data-motif='frame']::after {
-  width: 88px;
-  height: 116px;
-  border-radius: 48px 48px 3px 3px;
+.eventArtwork[data-motif='frame']::before {
+  inset: 10px;
+  border-radius: 2px;
 }
 
 .eventArtwork[data-motif='trellis']::before {
-  background: repeating-linear-gradient(45deg, transparent 0 12px, color-mix(in srgb, var(--event-design-accent) 10%, transparent) 13px 14px);
+  display: block;
+  inset: 0;
+  background: repeating-linear-gradient(45deg, transparent 0 13px, color-mix(in srgb, var(--event-design-accent) 13%, transparent) 14px 15px);
 }
 
-.eventArtwork[data-motif='deco']::before {
-  border-radius: 45% 45% 4px 4px;
-  border-width: 2px;
+.eventArtwork[data-motif='bunting']::before {
+  display: block;
+  inset: 18px 20% auto;
+  height: 28px;
+  background: repeating-linear-gradient(115deg, transparent 0 13px, color-mix(in srgb, var(--event-design-accent) 68%, transparent) 14px 24px, transparent 25px 37px);
+  clip-path: polygon(0 0, 100% 0, 100% 65%, 88% 100%, 76% 65%, 64% 100%, 52% 65%, 40% 100%, 28% 65%, 16% 100%, 0 65%);
 }
 
-.eventArtwork[data-motif='bunting']::after,
+.eventArtwork[data-motif='terrazzo']::before {
+  display: block;
+  inset: 0;
+  background:
+    radial-gradient(ellipse at 18% 28%, color-mix(in srgb, var(--event-design-accent) 32%, transparent) 0 4px, transparent 5px),
+    radial-gradient(ellipse at 77% 24%, color-mix(in srgb, var(--event-design-accent) 25%, transparent) 0 7px, transparent 8px),
+    radial-gradient(ellipse at 25% 77%, color-mix(in srgb, var(--event-design-ink) 12%, transparent) 0 9px, transparent 10px),
+    radial-gradient(ellipse at 83% 74%, color-mix(in srgb, var(--event-design-accent) 24%, transparent) 0 5px, transparent 6px);
+}
+
+.eventArtwork[data-motif='arch']::after,
+.eventArtwork[data-motif='rings']::after,
+.eventArtwork[data-motif='sun']::after,
+.eventArtwork[data-motif='bloom']::after,
 .eventArtwork[data-motif='balloons']::after,
+.eventArtwork[data-motif='coupe']::after,
+.eventArtwork[data-motif='stars']::after,
+.eventArtwork[data-motif='fireworks']::after,
+.eventArtwork[data-motif='tree']::after,
+.eventArtwork[data-motif='fir']::after,
+.eventArtwork[data-motif='forest']::after,
+.eventArtwork[data-motif='key']::after,
+.eventArtwork[data-motif='wheat']::after,
+.eventArtwork[data-motif='field']::after {
+  display: block;
+}
+
+.eventArtwork[data-motif='arch']::after {
+  width: 70px;
+  height: 92px;
+  border: 1px solid color-mix(in srgb, var(--event-design-accent) 21%, transparent);
+  border-radius: 50% 50% 2px 2px;
+}
+
+.eventArtwork[data-motif='rings']::after {
+  width: 84px;
+  height: 84px;
+  border: 1px solid color-mix(in srgb, var(--event-design-accent) 48%, transparent);
+  border-radius: 50%;
+  box-shadow: 0 0 0 10px color-mix(in srgb, var(--event-design-accent) 12%, transparent), 0 0 0 20px color-mix(in srgb, var(--event-design-accent) 8%, transparent);
+}
+
+.eventArtwork[data-motif='sun']::after {
+  align-self: flex-end;
+  width: 48px;
+  height: 48px;
+  margin: 16px 22px 0 0;
+  border-radius: 50%;
+  background: var(--event-design-accent);
+}
+
+.eventArtwork[data-motif='bloom']::after {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--event-design-accent);
+  box-shadow: 0 -19px 0 -3px var(--event-design-accent), 0 19px 0 -3px var(--event-design-accent), 19px 0 0 -3px var(--event-design-accent), -19px 0 0 -3px var(--event-design-accent), 13px 13px 0 -3px var(--event-design-accent), -13px 13px 0 -3px var(--event-design-accent), 13px -13px 0 -3px var(--event-design-accent), -13px -13px 0 -3px var(--event-design-accent);
+}
+
+.eventArtwork[data-motif='balloons']::after {
+  width: 28px;
+  height: 40px;
+  margin-top: -35px;
+  border-radius: 50%;
+  border: 1px solid var(--event-design-accent);
+  box-shadow: -38px 20px 0 -2px var(--event-design-bg), -38px 20px 0 -1px var(--event-design-accent), 38px 17px 0 -2px var(--event-design-bg), 38px 17px 0 -1px var(--event-design-accent);
+}
+
 .eventArtwork[data-motif='coupe']::after {
+  width: 44px;
+  height: 52px;
+  border: 1px solid var(--event-design-accent);
+  clip-path: polygon(0 0, 100% 0, 82% 42%, 56% 60%, 56% 88%, 78% 88%, 78% 100%, 22% 100%, 22% 88%, 44% 88%, 44% 60%, 18% 42%);
+}
+
+.eventArtwork[data-motif='stars']::after,
+.eventArtwork[data-motif='fireworks']::after {
+  width: 56px;
+  height: 56px;
+  background: radial-gradient(circle, var(--event-design-accent) 0 2px, transparent 3px), linear-gradient(0deg, transparent 47%, color-mix(in srgb, var(--event-design-accent) 60%, transparent) 49% 51%, transparent 53%), linear-gradient(45deg, transparent 47%, color-mix(in srgb, var(--event-design-accent) 60%, transparent) 49% 51%, transparent 53%), linear-gradient(90deg, transparent 47%, color-mix(in srgb, var(--event-design-accent) 60%, transparent) 49% 51%, transparent 53%), linear-gradient(135deg, transparent 47%, color-mix(in srgb, var(--event-design-accent) 60%, transparent) 49% 51%, transparent 53%);
+}
+
+.eventArtwork[data-motif='tree']::after,
+.eventArtwork[data-motif='fir']::after,
+.eventArtwork[data-motif='forest']::after {
+  width: 60px;
+  height: 80px;
+  background: var(--event-design-accent);
+  clip-path: polygon(50% 0, 96% 60%, 69% 60%, 100% 91%, 59% 91%, 59% 100%, 41% 100%, 41% 91%, 0 91%, 31% 60%, 4% 60%);
+}
+
+.eventArtwork[data-motif='key']::after {
+  width: 30px;
+  height: 30px;
+  border: 6px solid var(--event-design-accent);
+  border-radius: 50%;
+  box-shadow: 35px 12px 0 -10px var(--event-design-accent), 50px 12px 0 -10px var(--event-design-accent);
+}
+
+.eventArtwork[data-motif='wheat']::after,
+.eventArtwork[data-motif='field']::after {
   width: 72px;
   height: 72px;
-  border-radius: 50%;
-  box-shadow: -45px 22px 0 -28px var(--event-design-accent), 45px 22px 0 -28px var(--event-design-accent);
-}
-
-.artKicker {
-  color: color-mix(in srgb, var(--event-design-ink) 72%, var(--event-design-accent));
-  font-size: 9px;
-  font-weight: 600;
-  letter-spacing: .19em;
-  line-height: 1.4;
-  text-align: center;
-  text-transform: uppercase;
+  border-left: 1px solid var(--event-design-accent);
+  background: repeating-linear-gradient(68deg, transparent 0 13px, color-mix(in srgb, var(--event-design-accent) 68%, transparent) 14px 15px, transparent 16px 22px);
+  clip-path: polygon(50% 0, 100% 100%, 50% 82%, 0 100%);
 }
 
 .artTitle {
@@ -189,7 +311,7 @@
   display: grid;
   width: 100%;
   gap: 9px;
-  padding: 12px 5px 3px;
+  padding: 12px 0 3px;
 }
 
 .eventDetails p {
@@ -216,7 +338,9 @@
 }
 
 @media (max-width: 720px) {
-  .eventArtwork { min-height: 132px; }
+  .eventArtwork { min-height: 152px; }
+  .skeletonArtwork { min-height: 152px; }
+  .skeletonCard { min-height: 210px; }
   .artTitle { font-size: 25px !important; }
   .controls { align-items: stretch; }
   .mobileFilterToggle {
@@ -244,23 +368,12 @@
   .emptyState > :global(.btn) { min-height: 44px; }
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  .resultCard {
-    animation: discover-result-enter 300ms cubic-bezier(.2, .75, .25, 1) both;
-    animation-delay: calc(var(--result-index, 0) * 28ms);
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .skeletonCard > span::after { animation: none; display: none; }
-  .resultCard { animation: none; }
+  .skeletonArtwork::after,
+  .skeletonMeta::after,
+  .skeletonArea::after { animation: none; display: none; }
 }
 
 @keyframes discover-skeleton-shimmer {
   to { transform: translateX(110%); }
-}
-
-@keyframes discover-result-enter {
-  from { opacity: 0; transform: translateY(7px); }
-  to { opacity: 1; transform: translateY(0); }
 }

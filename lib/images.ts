@@ -4,14 +4,16 @@ import { isImageReferenced, listImageUrls } from './store';
 type WithImages = {
   card?: { photo?: string | null; portrait?: string | null } | null;
   backdrop?: { image?: string | null } | null;
+  event?: { guestInfo?: { registryImage?: string | null } | null } | null;
 };
 
-/** The three spots an invitation keeps an uploaded image. */
+/** The image slots an invitation keeps an uploaded image in. */
 export function imageUrls(invitation: WithImages | null): string[] {
   const candidates = [
     invitation?.card?.photo,
     invitation?.card?.portrait,
     invitation?.backdrop?.image,
+    invitation?.event?.guestInfo?.registryImage,
   ];
   return candidates.filter((url): url is string => typeof url === 'string' && url.length > 0);
 }

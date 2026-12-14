@@ -137,14 +137,16 @@ export default function AppTabs({ always = false, desktop = false }: { always?: 
             </svg>
           </span>
         </Link>
-        <Link className="m-more-item m-more-item-primary" href="/app/create" onClick={closeMore}>
-          <span className="m-more-label">New invitation</span>
-          <span className="m-more-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" width="27" height="27">
-              <path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-            </svg>
-          </span>
-        </Link>
+        {pathname !== '/app' ? (
+          <Link className="m-more-item m-more-item-primary" href="/app/create" onClick={closeMore}>
+            <span className="m-more-label">New invitation</span>
+            <span className="m-more-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="27" height="27">
+                <path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+              </svg>
+            </span>
+          </Link>
+        ) : null}
       </nav>
     </details>
   );

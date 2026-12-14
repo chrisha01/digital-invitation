@@ -1,12 +1,14 @@
 import { Suspense } from 'react';
 import Link from 'next/link';
 import BrandMark from '@/components/BrandMark';
+import InvitationCard from '@/components/InvitationCard';
 import InvitationListSkeleton from '@/components/app/InvitationListSkeleton';
 import DeleteInvitationButton from '@/components/DeleteInvitationButton';
 import RefreshDraftList from '@/components/app/RefreshDraftList';
 import { requireUser } from '@/lib/auth';
 import { myInvitations, type MyInvitation } from '@/lib/my-invitations';
 import { formatWhen } from '@/lib/dates';
+import { buildInvitation } from '@/lib/defaults';
 
 export const dynamic = 'force-dynamic';
 
@@ -15,17 +17,15 @@ export default async function AppHomePage() {
 
   return (
     <main className="m-page m-page-invitations">
-      <header className="m-head">
+      <header className="m-head m-invitations-head">
         <Link href="/" className="brand m-brand" aria-label="Gatherly home">
           <BrandMark />
         </Link>
-        <h1 className="m-title">Your invitations</h1>
-        <p className="m-sub">Signed in as {user.email}</p>
+        <div className="m-invitations-title-row">
+          <h1 className="m-title">Your invitations</h1>
+          <Link className="btn btn-primary" href="/app/create">New invitation</Link>
+        </div>
       </header>
-
-      <div className="m-invitations-actions">
-        <Link className="btn btn-primary" href="/app/create">New invitation</Link>
-      </div>
 
       <Suspense fallback={<InvitationListSkeleton />}>
         <InvitationList userId={user.id} />
@@ -57,12 +57,11 @@ async function InvitationList({ userId }: { userId: string }) {
         <div className="m-empty">
           <h2>No invitations yet</h2>
           <p>Pick a design or start with a blank card.</p>
-          <Link className="btn btn-primary" href="/app/create">Create your first invitation</Link>
         </div>
       ) : null}
       {owned.length > 0 && (
         <section className="m-panel">
-          <h2>Your invitations</h2>
+          <h2>Created by you</h2>
           <InvitationGroups items={owned} allowDelete />
         </section>
       )}
@@ -78,12 +77,16 @@ async function InvitationList({ userId }: { userId: string }) {
 
 function InvitationGroups({ items, allowDelete = false }: { items: MyInvitation[]; allowDelete?: boolean }) {
   const now = Date.now();
+  const hasDate = (item: MyInvitation) => Number.isFinite(Date.parse(item.startsAt));
+  // No scheduled date and no guests means this invitation is still being set up.
+  const isDraft = (item: MyInvitation) => !hasDate(item) && item.guestCount === 0;
   const groups = [
-    { label: 'Upcoming', items: items.filter((item) => Date.parse(item.startsAt) >= now) },
-    { label: 'Date not set', items: items.filter((item) => !Number.isFinite(Date.parse(item.startsAt))) },
+    { label: 'Upcoming', items: items.filter((item) => hasDate(item) && Date.parse(item.startsAt) >= now) },
+    { label: 'Drafts', items: items.filter(isDraft) },
+    { label: 'Date not set', items: items.filter((item) => !hasDate(item) && !isDraft(item)) },
     { label: 'Past', items: items.filter((item) => {
       const time = Date.parse(item.startsAt);
-      return Number.isFinite(time) && time < now;
+      return hasDate(item) && time < now;
     }) },
   ].filter((group) => group.items.length > 0);
 
@@ -93,32 +96,64 @@ function InvitationGroups({ items, allowDelete = false }: { items: MyInvitation[
         <section key={group.label} aria-label={group.label}>
           <h3 className="m-eyebrow">{group.label}</h3>
           <ul className="m-list">
-            {group.items.map((item) => (
-              <li key={item.id} className="m-card">
-                <Link href={`/app/i/${item.id}`} className="m-card-link">
-                  <span className="m-card-title">{item.title}</span>
-                  {item.role === 'co-host' ? <span className="m-meta">Co-host</span> : null}
-                  <span className="m-card-when">{formatWhen(item.startsAt)}</span>
-                  {item.location ? <span className="m-card-where">{item.location}</span> : null}
-                  <span className="m-counts">
-                    <span>{item.guestCount} guests</span>
-                    <span className="m-dot">·</span>
-                    <span>{item.yesCount} attending</span>
-                    {item.checkedIn ? (
-                      <>
-                        <span className="m-dot">·</span>
-                        <span>{item.checkedIn} checked in</span>
-                      </>
-                    ) : null}
-                  </span>
-                </Link>
-                {allowDelete ? (
-                  <div className="m-card-tools">
-                    <DeleteInvitationButton id={item.id} title={item.title} label="Delete invitation" />
-                  </div>
-                ) : null}
-              </li>
-            ))}
+            {group.items.map((item) => {
+              const draft = isDraft(item);
+              const awaitingReply = Math.max(0, item.guestCount - item.repliedCount);
+              const artwork = buildInvitation(item.designSlug);
+              artwork.card.drift = null;
+              const updated = new Date(item.updatedAt);
+              const updatedLabel = Number.isNaN(updated.getTime())
+                ? 'Recently saved'
+                : `Updated ${updated.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })}`;
+
+              return (
+                <li key={item.id} className="m-card">
+                  <Link href={`/app/i/${item.id}`} className="m-card-link">
+                    <span
+                      className="m-card-thumb"
+                      aria-hidden="true"
+                    >
+                      <InvitationCard inv={{ designSlug: item.designSlug, card: artwork.card }} />
+                    </span>
+                    <span className="m-card-content">
+                      <span className="m-card-title">{item.title}</span>
+                      {item.role === 'co-host' ? <span className="m-meta">Co-host</span> : null}
+                      <span className={draft ? 'm-card-draft-status' : 'm-card-when'}>
+                        {draft ? `Draft · ${updatedLabel}` : formatWhen(item.startsAt)}
+                      </span>
+                      {item.location ? <span className="m-card-where">{item.location}</span> : null}
+                      <span className="m-counts">
+                        {item.guestCount ? (
+                          <>
+                            <span>{item.guestCount} {item.guestCount === 1 ? 'guest' : 'guests'}</span>
+                            <span className="m-dot">·</span>
+                            <span>{item.yesCount} attending</span>
+                            {awaitingReply ? (
+                              <>
+                                <span className="m-dot">·</span>
+                                <span className="m-counts-pending">{awaitingReply} {awaitingReply === 1 ? 'reply' : 'replies'} needed</span>
+                              </>
+                            ) : null}
+                            {item.checkedIn ? (
+                              <>
+                                <span className="m-dot">·</span>
+                                <span>{item.checkedIn} checked in</span>
+                              </>
+                            ) : null}
+                          </>
+                        ) : <span>No guests yet</span>}
+                      </span>
+                      {draft ? <span className="m-card-action">Continue draft</span> : null}
+                    </span>
+                  </Link>
+                  {allowDelete ? (
+                    <div className="m-card-tools">
+                      <DeleteInvitationButton id={item.id} title={item.title} label="Delete invitation" />
+                    </div>
+                  ) : null}
+                </li>
+              );
+            })}
           </ul>
         </section>
       ))}

@@ -38,6 +38,7 @@ export async function GET(
       invitation.card.photo,
       invitation.card.portrait,
       invitation.backdrop?.image,
+      invitation.event.guestInfo?.registryImage,
     ].some((url) => typeof url === 'string' && url.includes(keySuffix));
     if (!referencesImage) return new Response('Not found', { status: 404 });
     if (invitation.settings.visibility === 'private') {
@@ -61,6 +62,7 @@ export async function GET(
            i.document #>> '{card,photo}' like '%' || $1
            or i.document #>> '{card,portrait}' like '%' || $1
            or i.document #>> '{backdrop,image}' like '%' || $1
+           or i.document #>> '{event,guestInfo,registryImage}' like '%' || $1
          )
        limit 1`,
       [`/${key}`],
@@ -77,6 +79,7 @@ export async function GET(
             document #>> '{card,photo}' like '%' || $1
             or document #>> '{card,portrait}' like '%' || $1
             or document #>> '{backdrop,image}' like '%' || $1
+            or document #>> '{event,guestInfo,registryImage}' like '%' || $1
           )
         limit 20`,
       [`/${key}`],

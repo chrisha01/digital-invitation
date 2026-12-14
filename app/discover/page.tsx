@@ -12,8 +12,6 @@ export default function DiscoverPage() {
     <main className="discover-page">
       <header className="discover-header">
         <Link href="/" className="discover-home">← Back to Gatherly</Link>
-        <h1>Find your next gathering.</h1>
-        <p>Browse public events, then filter by city or what’s happening nearby.</p>
       </header>
       <NearbyEvents />
     </main>

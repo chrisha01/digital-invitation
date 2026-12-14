@@ -36,6 +36,17 @@ export default async function AppEditPage({ params }: { params: Promise<{ id: st
       ...inv.backdrop,
       image: inv.backdrop.image ? privateImageUrl(inv.backdrop.image) : inv.backdrop.image,
     },
+    event: {
+      ...inv.event,
+      guestInfo: inv.event.guestInfo
+        ? {
+            ...inv.event.guestInfo,
+            registryImage: inv.event.guestInfo.registryImage
+              ? privateImageUrl(inv.event.guestInfo.registryImage)
+              : inv.event.guestInfo.registryImage,
+          }
+        : undefined,
+    },
   };
   const plan = await ownerPlan(inv.ownerId);
 

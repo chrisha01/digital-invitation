@@ -70,7 +70,7 @@ function imageSource(
   invitationId: string,
   updatedAt: string | undefined,
   value: string | null | undefined,
-  slot: 'photo' | 'portrait' | 'backdrop',
+  slot: 'photo' | 'portrait' | 'backdrop' | 'registry',
   privateEvent: boolean,
   guestProof?: { guestId: string; token: string },
 ): string | null {
@@ -132,6 +132,14 @@ export function guestFacing(
     privateEvent,
     guestProof,
   );
+  const registryImage = imageSource(
+    invitation.id,
+    invitation.updatedAt,
+    invitation.event.guestInfo?.registryImage ?? null,
+    'registry',
+    privateEvent,
+    guestProof,
+  );
 
   return {
     id: invitation.id,
@@ -140,7 +148,9 @@ export function guestFacing(
     card: { ...invitation.card, photo, portrait },
     envelope: invitation.envelope,
     backdrop: { ...invitation.backdrop, image: backdropImage },
-    event: invitation.event,
+    event: invitation.event.guestInfo
+      ? { ...invitation.event, guestInfo: { ...invitation.event.guestInfo, registryImage: registryImage ?? undefined } }
+      : invitation.event,
     settings: invitation.settings,
     page: invitation.page,
     blocks: invitation.blocks,

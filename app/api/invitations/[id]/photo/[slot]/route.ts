@@ -6,7 +6,7 @@ import { hasDraftAccess } from '@/lib/draft-access';
 
 export const dynamic = 'force-dynamic';
 
-const SLOTS = ['photo', 'portrait', 'backdrop'] as const;
+const SLOTS = ['photo', 'portrait', 'backdrop', 'registry'] as const;
 type Slot = (typeof SLOTS)[number];
 
 /**
@@ -52,9 +52,13 @@ export async function GET(
   if (!parsed) return new Response('Not found', { status: 404 });
 
   const [, contentType, base64, payload] = parsed;
+  if (!['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/avif'].includes(contentType)) {
+    return new Response('Not found', { status: 404 });
+  }
   const bytes = base64
     ? Buffer.from(payload, 'base64')
     : Buffer.from(decodeURIComponent(payload), 'utf8');
+  if (bytes.byteLength > 3_500_000) return new Response('Not found', { status: 404 });
 
   return new Response(new Uint8Array(bytes), {
     headers: {

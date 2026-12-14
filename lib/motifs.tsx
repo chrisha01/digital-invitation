@@ -23,7 +23,9 @@ export type MotifId =
   | 'coupe'
   | 'branch'
   | 'wheat'
-  | 'key';
+  | 'key'
+  | 'dove'
+  | 'hearts';
 
 /** A four-point star, used from a handful of places in the birthday artwork. */
 const STAR = 'M0 -1 L0.22 -0.22 L1 0 L0.22 0.22 L0 1 L-0.22 0.22 L-1 0 L-0.22 -0.22 Z';
@@ -497,6 +499,31 @@ export function Motif({ id, ink, accent }: { id: string; ink: string; accent: st
           </g>
         </svg>
       );
+    case 'dove':
+      return (
+        <svg style={svgStyle} viewBox="0 0 500 700" preserveAspectRatio="xMidYMid meet" aria-hidden>
+          <g fill="none" stroke={ink} strokeWidth={1.2} strokeLinecap="round" strokeLinejoin="round" opacity={0.52}>
+            <path d="M76 222c57-17 111-5 163 32 43-30 94-37 152-20-36 13-65 34-90 63 45-13 88-9 132 9-72 8-132 32-184 76-27 23-61 30-95 19 33-9 58-28 71-55-53 13-104 7-156-15 31 2 58-5 82-20-35-19-59-47-75-89Z" />
+            <path d="M244 254c-8 29-10 57-5 82m-21 33c-14 22-30 37-49 48m56-43c-4 22-11 41-22 57" />
+          </g>
+          <path d="M392 252l26-22-4 30" fill={accent} opacity={0.65} />
+          <circle cx="382" cy="244" r="2.5" fill={accent} />
+          <g fill="none" stroke={accent} strokeWidth={1} opacity={0.58}>
+            <path d="M94 602h110m-94-13 15 13-15 13m78-13-15 13 15-13" />
+          </g>
+        </svg>
+      );
+    case 'hearts':
+      return (
+        <svg style={svgStyle} viewBox="0 0 500 700" preserveAspectRatio="xMidYMid meet" aria-hidden>
+          <g fill="none" stroke={accent} strokeWidth={1.3} opacity={0.72}>
+            <path d="M82 568c-26-20-42-39-42-60 0-31 42-39 59-9 16-30 59-22 59 9 0 22-19 42-76 82Z" />
+            <path d="M358 112c-19-16-31-30-31-47 0-25 34-32 47-7 13-25 47-18 47 7 0 18-15 34-63 66Z" />
+            <path d="M184 624h132m-110-10h88" stroke={ink} opacity={0.42} />
+          </g>
+          <path d={STAR} transform="translate(252 132) scale(4)" fill={accent} opacity={0.76} />
+        </svg>
+      );
     default:
       return null;
   }
@@ -527,4 +554,6 @@ export const MOTIFS: { id: MotifId | 'none'; label: string }[] = [
   { id: 'branch', label: 'Branch' },
   { id: 'wheat', label: 'Wheat' },
   { id: 'key', label: 'Key' },
+  { id: 'dove', label: 'Dove' },
+  { id: 'hearts', label: 'Hearts' },
 ];

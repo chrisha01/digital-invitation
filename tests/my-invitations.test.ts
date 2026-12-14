@@ -10,6 +10,7 @@ const summary = (id: string, over: Partial<InvitationSummary> = {}): InvitationS
   startsAt: '2026-12-01T19:00:00.000Z',
   location: 'The Old Fig House',
   guestCount: 0,
+  repliedCount: 0,
   yesCount: 0,
   maybeCount: 0,
   checkedIn: 0,
