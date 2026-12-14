@@ -192,8 +192,7 @@ export default function AuthForm({
       <p className="muted small">{intro.sub}</p>
 
       {google ? (
-        <>
-          <a className="btn btn-ghost btn-wide" href={`/api/auth/google?${new URLSearchParams({ next })}`}>
+        <a className="btn btn-ghost btn-wide auth-google" href={`/api/auth/google?${new URLSearchParams({ next })}`}>
             <svg
               className="google-mark"
               viewBox="0 0 18 18"
@@ -221,8 +220,6 @@ export default function AuthForm({
             </svg>
             Continue with Google
           </a>
-          <p className="muted small">or use your email and password</p>
-        </>
       ) : null}
 
       {googleFailed ? (
@@ -235,30 +232,9 @@ export default function AuthForm({
         </p>
       ) : null}
 
-      <div className="seg seg-wrap auth-tabs">
-        <button
-          type="button"
-          className={mode === 'signin' ? 'is-on' : ''}
-          onClick={() => {
-            setMode('signin');
-            setConfirm('');
-            setError(null);
-          }}
-        >
-          Sign in
-        </button>
-        <button
-          type="button"
-          className={mode === 'signup' ? 'is-on' : ''}
-          onClick={() => {
-            setMode('signup');
-            setConfirm('');
-            setError(null);
-          }}
-        >
-          Create account
-        </button>
-      </div>
+      {google ? (
+        <div className="auth-divider" aria-hidden="true"><span>or continue with email</span></div>
+      ) : null}
 
       {mode === 'signup' ? (
         <label className="field">
@@ -288,7 +264,14 @@ export default function AuthForm({
       </label>
 
       <label className="field">
-        <span className="field-label">Password</span>
+        <span className="auth-password-heading">
+          <span className="field-label">Password</span>
+          {mode === 'signin' ? (
+            <a className="muted small auth-forgot" href={authPageHref('/reset', next)}>
+              Forgot password?
+            </a>
+          ) : null}
+        </span>
         <input
           className="input"
           type="password"
@@ -335,15 +318,23 @@ export default function AuthForm({
         </p>
       ) : null}
 
-      {mode === 'signin' ? (
-        <a className="muted small auth-forgot" href={authPageHref('/reset', next)}>
-          Forgot your password?
-        </a>
-      ) : null}
-
       <button className="btn btn-primary btn-wide" disabled={busy}>
         {busy ? 'Continuing…' : mode === 'signin' ? 'Sign in' : 'Create account'}
       </button>
+
+      <p className="auth-mode-switch">
+        {mode === 'signin' ? 'New to Gatherly?' : 'Already have an account?'}{' '}
+        <button
+          type="button"
+          onClick={() => {
+            setMode(mode === 'signin' ? 'signup' : 'signin');
+            setConfirm('');
+            setError(null);
+          }}
+        >
+          {mode === 'signin' ? 'Create an account' : 'Sign in'}
+        </button>
+      </p>
     </form>
   );
 }

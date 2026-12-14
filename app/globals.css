@@ -5269,14 +5269,62 @@ html:has(.home) {
 .auth-card p {
   margin: 0;
 }
-.auth-tabs {
-  margin: 2px 0 4px;
+.auth-google {
+  gap: 10px;
+  min-height: 48px;
+}
+.auth-divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.4;
+  text-align: center;
+}
+.auth-divider::before,
+.auth-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--line);
+}
+.auth-password-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
 }
 
 /* password reset and co-hosts */
 .auth-forgot {
-  align-self: flex-start;
   text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.auth-mode-switch {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.4;
+  text-align: center;
+}
+.auth-mode-switch button {
+  min-height: 40px;
+  margin: -8px -4px;
+  padding: 8px 4px;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.auth-card a:focus-visible,
+.auth-mode-switch button:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 3px;
+  border-radius: 4px;
 }
 .reset-link {
   display: flex;
