@@ -53,7 +53,7 @@ export type Card = {
 /** Starting typography composition applied to a newly created template. */
 export type CardLayout = 'classic' | 'editorial' | 'poster' | 'program' | 'letter';
 
-export type LinerPattern = 'none' | 'solid' | 'stripe' | 'dots' | 'scallop' | 'bloom';
+export type LinerPattern = 'none' | 'solid' | 'stripe' | 'dots' | 'scallop' | 'bloom' | 'herringbone' | 'gingham' | 'stars' | 'vine' | 'waves' | 'marble';
 
 /** Silhouette of the closing flap. */
 export type FlapShape = 'pointed' | 'rounded' | 'flat';
@@ -62,10 +62,10 @@ export type FlapShape = 'pointed' | 'rounded' | 'flat';
 export type EnvelopeForm = 'classic' | 'gatefold' | 'belly-band' | 'square' | 'folio' | 'slipcase' | 'ribbon-wrap';
 
 /** Surface of the paper stock. */
-export type PaperTexture = 'smooth' | 'laid' | 'grain';
+export type PaperTexture = 'smooth' | 'laid' | 'grain' | 'cotton' | 'linen' | 'hammered' | 'speckled' | 'vellum';
 
 /** What holds the flap shut. */
-export type SealStyle = 'none' | 'monogram' | 'rosette';
+export type SealStyle = 'none' | 'monogram' | 'rosette' | 'floral' | 'crest' | 'heart' | 'star';
 
 /** How the envelope opens when a guest taps it. */
 export type EnvelopeAnimation = 'classic' | 'quick' | 'slow' | 'wide' | 'gatefold' | 'band' | 'pop' | 'folio' | 'slide' | 'untie';
@@ -89,7 +89,7 @@ export type Envelope = {
   returnAddress: string;
 };
 
-export type BackdropPattern = 'plain' | 'paper' | 'linen' | 'gradient' | 'confetti' | 'sunburst' | 'upload';
+export type BackdropPattern = 'plain' | 'paper' | 'linen' | 'gradient' | 'confetti' | 'sunburst' | 'botanical' | 'stars' | 'marble' | 'gingham' | 'arches' | 'ribbons' | 'upload';
 
 export type Backdrop = {
   pattern: BackdropPattern;

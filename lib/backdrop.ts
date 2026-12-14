@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react';
-import { luminance, shade } from './color';
+import { luminance, shade, withAlpha } from './color';
 import type { Backdrop } from './types';
 
 /** x, y, width, height, rotation, fill, opacity */
@@ -79,6 +79,41 @@ export function backdropStyle(backdrop: Backdrop): CSSProperties {
     case 'sunburst':
       return {
         background: `conic-gradient(from 200deg at 50% -20%, ${color2} 0 6deg, ${color1} 6deg 14deg)`,
+      };
+    case 'botanical':
+      return {
+        backgroundColor: color1,
+        backgroundImage: `radial-gradient(ellipse at 12% 18%, ${withAlpha(color2, 0.18)} 0 1px, transparent 1.5px), radial-gradient(ellipse at 18% 24%, ${withAlpha(color2, 0.14)} 0 2px, transparent 2.5px), repeating-linear-gradient(58deg, transparent 0 38px, ${withAlpha(color2, 0.1)} 39px 40px, transparent 41px 78px)`,
+        backgroundSize: '74px 82px, 92px 96px, 120px 120px',
+      };
+    case 'stars':
+      return {
+        backgroundColor: color1,
+        backgroundImage: `radial-gradient(${withAlpha(color2, 0.7)} 1px, transparent 1.5px), radial-gradient(${withAlpha(color2, 0.38)} 1.5px, transparent 2px), linear-gradient(155deg, ${color1}, ${shade(color1, -0.08)})`,
+        backgroundSize: '31px 31px, 67px 67px, cover',
+        backgroundPosition: '0 0, 13px 19px, center',
+      };
+    case 'marble':
+      return {
+        backgroundColor: color1,
+        backgroundImage: `radial-gradient(ellipse at 20% 25%, ${withAlpha(color2, 0.19)}, transparent 45%), radial-gradient(ellipse at 82% 70%, ${withAlpha(color2, 0.14)}, transparent 42%), repeating-linear-gradient(147deg, transparent 0 46px, ${withAlpha(color2, 0.09)} 47px, transparent 49px 88px)`,
+      };
+    case 'gingham':
+      return {
+        backgroundColor: color1,
+        backgroundImage: `repeating-linear-gradient(0deg, transparent 0 16px, ${withAlpha(color2, 0.14)} 16px 32px), repeating-linear-gradient(90deg, transparent 0 16px, ${withAlpha(color2, 0.14)} 16px 32px)`,
+      };
+    case 'arches':
+      return {
+        backgroundColor: color1,
+        backgroundImage: `repeating-radial-gradient(ellipse 48px 68px at 50% 100%, transparent 0 16px, ${withAlpha(color2, 0.22)} 17px 18px, transparent 19px 29px)`,
+        backgroundSize: '96px 86px',
+      };
+    case 'ribbons':
+      return {
+        backgroundColor: color1,
+        backgroundImage: `repeating-linear-gradient(145deg, transparent 0 23px, ${withAlpha(color2, 0.16)} 24px 28px, transparent 29px 48px), linear-gradient(160deg, ${color1}, ${shade(color1, -0.04)})`,
+        backgroundSize: 'auto, cover',
       };
     case 'gradient':
       return { background: `linear-gradient(165deg, ${color1}, ${color2})` };

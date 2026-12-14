@@ -46,6 +46,18 @@ function linerStyle(env: Envelope): CSSProperties {
     case 'none':
     default:
       return base;
+    case 'herringbone':
+      return { ...base, backgroundImage: `repeating-linear-gradient(135deg, transparent 0 9px, ${b} 9px 11px, transparent 11px 19px), repeating-linear-gradient(45deg, transparent 0 9px, ${withAlpha(b, 0.55)} 9px 11px, transparent 11px 19px)`, backgroundSize: '28px 28px' };
+    case 'gingham':
+      return { ...base, backgroundImage: `repeating-linear-gradient(0deg, transparent 0 12px, ${withAlpha(b, 0.38)} 12px 24px), repeating-linear-gradient(90deg, transparent 0 12px, ${withAlpha(b, 0.38)} 12px 24px)` };
+    case 'stars':
+      return { ...base, backgroundImage: `radial-gradient(${b} 1.4px, transparent 1.8px), radial-gradient(${withAlpha(b, 0.7)} 1px, transparent 1.4px)`, backgroundSize: '25px 25px, 39px 39px', backgroundPosition: '0 0, 12px 15px' };
+    case 'vine':
+      return { ...base, backgroundImage: `radial-gradient(ellipse at 50% 50%, transparent 0 5px, ${withAlpha(b, 0.82)} 5.5px 6.5px, transparent 7px), repeating-linear-gradient(55deg, transparent 0 17px, ${withAlpha(b, 0.5)} 18px 19px, transparent 20px 36px)`, backgroundSize: '34px 34px, 36px 36px' };
+    case 'waves':
+      return { ...base, backgroundImage: `repeating-radial-gradient(ellipse at 0 50%, transparent 0 8px, ${withAlpha(b, 0.65)} 9px 10px, transparent 11px 19px)`, backgroundSize: '42px 42px' };
+    case 'marble':
+      return { ...base, backgroundImage: `radial-gradient(ellipse at 20% 25%, ${withAlpha(b, 0.48)}, transparent 55%), radial-gradient(ellipse at 80% 70%, ${withAlpha(b, 0.4)}, transparent 52%), repeating-linear-gradient(145deg, transparent 0 18px, ${withAlpha(b, 0.28)} 19px, transparent 21px 38px)` };
   }
 }
 
@@ -149,6 +161,32 @@ function Seal({ style, initial }: { style: string; initial: string }) {
     <svg viewBox="0 0 40 40" width="78%" height="78%" aria-hidden className="seal-rosette">
       <circle cx="20" cy="20" r="15.5" fill="none" stroke={ink} strokeWidth="0.9" opacity="0.45" />
       <g fill={ink} opacity="0.72">
+  if (style === 'floral') {
+    return (
+      <svg viewBox="0 0 40 40" width="78%" height="78%" aria-hidden>
+        <g fill="none" stroke={ink} strokeWidth="1.15" strokeLinecap="round" strokeLinejoin="round" opacity="0.86">
+          <path d="M20 32V14m0 12c-5 0-8-2-9-7 5 0 8 2 9 7Zm0-5c5 0 8-2 9-7-5 0-8 2-9 7Z" />
+          <circle cx="20" cy="10" r="3.2" /><path d="M20 5.3v1.2m-4-1 1 1m7-1-1 1" />
+        </g>
+      </svg>
+    );
+  }
+  if (style === 'crest') {
+    return (
+      <svg viewBox="0 0 40 40" width="78%" height="78%" aria-hidden>
+        <path d="M8 8h24v12c0 7-5.1 11-12 14-6.9-3-12-7-12-14V8Z" fill="none" stroke={ink} strokeWidth="1.25" opacity="0.85" />
+        <path d="m20 12 1.7 4.2 4.5.3-3.5 2.9 1.1 4.4-3.8-2.4-3.8 2.4 1.1-4.4-3.5-2.9 4.5-.3L20 12Z" fill={ink} opacity="0.75" />
+        <text x="20" y="31" textAnchor="middle" fontFamily="Georgia, serif" fontSize="6" fill={ink}>{initial}</text>
+      </svg>
+    );
+  }
+  if (style === 'heart' || style === 'star') {
+    return (
+      <svg viewBox="0 0 40 40" width="78%" height="78%" aria-hidden>
+        {style === 'heart' ? <path d="M20 31 8.8 20.5C2 13.6 12.5 5.4 20 13.1c7.5-7.7 18-0.5 11.2 7.4L20 31Z" fill="none" stroke={ink} strokeWidth="1.7" strokeLinejoin="round" /> : <path d="m20 5 3.7 10.6L35 20l-11.3 3.9L20 35l-3.7-11.1L5 20l11.3-4.4L20 5Z" fill="none" stroke={ink} strokeWidth="1.4" strokeLinejoin="round" />}
+      </svg>
+    );
+  }
         {Array.from({ length: 8 }, (_, i) => {
           const angle = (i * Math.PI) / 4 - Math.PI / 2;
           // Rounded, so the server and browser agree to the digit and hydration is clean.

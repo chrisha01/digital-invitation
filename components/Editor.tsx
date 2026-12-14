@@ -55,6 +55,12 @@ const LINERS: { id: LinerPattern; label: string }[] = [
   { id: 'bloom', label: 'Sprig' },
 ];
 
+  { id: 'herringbone', label: 'Herringbone' },
+  { id: 'gingham', label: 'Gingham' },
+  { id: 'stars', label: 'Star scatter' },
+  { id: 'vine', label: 'Trailing vine' },
+  { id: 'waves', label: 'Silk waves' },
+  { id: 'marble', label: 'Marbled' },
 const STAMPS = [
   { id: 'arch', label: 'Arch' },
   { id: 'bloom', label: 'Bloom' },
@@ -96,12 +102,21 @@ const BACKDROPS: { id: BackdropPattern; label: string }[] = [
 const PALETTES: { name: string; bg: string; ink: string; accent: string }[] = [
   { name: 'Ivory & brass', bg: '#fbf7ef', ink: '#2c2620', accent: '#b08d57' },
   { name: 'Sage & fern', bg: '#eef1e7', ink: '#28332a', accent: '#6f8a63' },
+  { id: 'cotton', label: 'Cotton rag' },
+  { id: 'linen', label: 'Fine linen' },
+  { id: 'hammered', label: 'Hammered' },
+  { id: 'speckled', label: 'Seeded fleck' },
+  { id: 'vellum', label: 'Vellum' },
   { name: 'Ink & gold', bg: '#141a26', ink: '#f3ead8', accent: '#c9a227' },
   { name: 'Blush & rose', bg: '#f9ece7', ink: '#3a2b2b', accent: '#a86b6b' },
   { name: 'Porcelain & sea', bg: '#ffffff', ink: '#1c2b33', accent: '#4a7c8c' },
   { name: 'Clay & citrus', bg: '#fdf6ee', ink: '#2f2b26', accent: '#e0805c' },
 ];
 
+  { id: 'floral', label: 'Wildflower' },
+  { id: 'crest', label: 'Heritage crest' },
+  { id: 'heart', label: 'Heart' },
+  { id: 'star', label: 'Starburst' },
 const toInput = (value: string) => (value ? value.slice(0, 16) : '');
 
 /** Seats a portrait in the clear strip above the first line of text. */
@@ -111,6 +126,12 @@ function seatPortrait(draft: Invitation) {
   const aspect = shape === 'arch' ? 1.16 : shape === 'oval' ? 4 / 3 : 1;
   const height = (size * aspect) / 1.4;
   const topLine =
+  { id: 'botanical', label: 'Botanical sketch' },
+  { id: 'stars', label: 'Starlight' },
+  { id: 'marble', label: 'Marble wash' },
+  { id: 'gingham', label: 'Gingham' },
+  { id: 'arches', label: 'Arch print' },
+  { id: 'ribbons', label: 'Ribbon waves' },
     draft.card.layers
       .filter((layer) => layer.visible)
       .reduce<number | null>((min, layer) => (min === null || layer.y < min ? layer.y : min), null) ?? 14;
