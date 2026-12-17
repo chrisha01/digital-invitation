@@ -31,8 +31,9 @@ import type {
   TextLayer,
 } from '@/lib/types';
 import ClaimDraftAction from '@/components/app/ClaimDraftAction';
-import EventVisibilityToggle from '@/components/app/EventVisibilityToggle';
 import GuestDetailsFields from '@/components/app/GuestDetailsFields';
+import { localTimeToIso, zonedInputValue } from '@/lib/zoned-time';
+import GatherlyIcon, { type GatherlyIconName } from '@/components/GatherlyIcon';
 
 const SECTIONS = [
   ['design', 'Design'],
@@ -47,6 +48,7 @@ const SECTIONS = [
 ] as const;
 
 type Section = (typeof SECTIONS)[number][0];
+const SECTION_ICONS: Record<Section, GatherlyIconName> = { design: 'design', text: 'text', color: 'palette', envelope: 'mail', backdrop: 'image', blocks: 'layers', details: 'calendar', settings: 'users', page: 'sliders' };
 
 const LINERS: { id: LinerPattern; label: string }[] = [
   { id: 'none', label: 'Blank' },
@@ -346,7 +348,6 @@ export default function Editor({
   const [designCategory, setDesignCategory] = useState('all');
   const [guides, setGuides] = useState(true);
   const [imageNotice, setImageNotice] = useState<string | null>(null);
-  const [locationNotice, setLocationNotice] = useState('');
   const [registryUploading, setRegistryUploading] = useState(false);
   const [registryImageError, setRegistryImageError] = useState('');
   const portraitAnchor = useRef<HTMLDivElement>(null);
@@ -354,27 +355,13 @@ export default function Editor({
   const photoAnchor = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLElement>(null);
 
-  function useVenueLocation() {
-    setLocationNotice('');
-    if (!navigator.geolocation) {
-      setLocationNotice('Location is not available in this browser.');
-      return;
+  function updateEventTime(field: 'startsAt' | 'endsAt', value: string) {
+    try {
+      const next = inv.event.timeZone ? localTimeToIso(value, inv.event.timeZone) : value;
+      set((draft) => { draft.event[field] = next; });
+    } catch (error) {
+      setImageNotice(error instanceof Error ? error.message : 'Choose a valid time.');
     }
-    navigator.geolocation.getCurrentPosition(
-      ({ coords }) => {
-        set((draft) => {
-          draft.discoverability = {
-            ...draft.discoverability,
-            area: draft.discoverability?.area ?? '',
-            latitude: Math.round(coords.latitude * 100) / 100,
-            longitude: Math.round(coords.longitude * 100) / 100,
-          };
-        });
-        setLocationNotice('Approximate venue location saved.');
-      },
-      () => setLocationNotice('Could not get your location. Allow access or try again at the venue.'),
-      { enableHighAccuracy: false, maximumAge: 60_000, timeout: 12_000 },
-    );
   }
 
   // Keep the stage in step when a section is chosen programmatically (for
@@ -653,6 +640,7 @@ export default function Editor({
             <button
               key={id}
               className={`nav-item ${section === id ? 'is-active' : ''}`}
+              aria-pressed={section === id}
               onClick={() => {
                 setSection(id);
                 // Re-selecting Envelope must restore its preview even when the
@@ -660,10 +648,11 @@ export default function Editor({
                 setView(id === 'envelope' ? 'envelope' : 'card');
               }}
             >
-              {label}
+              <GatherlyIcon name={SECTION_ICONS[id]} /> {label}
             </button>
           ))}
         </nav>
+        <p className="editor-nav-hint" aria-hidden="true">Swipe for more tools</p>
 
         <section className="panel" ref={panelRef}>
           {section === 'design' && (
@@ -1526,24 +1515,16 @@ export default function Editor({
                   <input
                     className="input"
                     type="datetime-local"
-                    value={toInput(inv.event.startsAt)}
-                    onChange={(e) =>
-                      set((draft) => {
-                        draft.event.startsAt = e.target.value;
-                      })
-                    }
+                    value={inv.event.timeZone ? zonedInputValue(inv.event.startsAt, inv.event.timeZone) : toInput(inv.event.startsAt)}
+                    onChange={(e) => updateEventTime('startsAt', e.target.value)}
                   />
                 </Field>
                 <Field label="Ends">
                   <input
                     className="input"
                     type="datetime-local"
-                    value={toInput(inv.event.endsAt)}
-                    onChange={(e) =>
-                      set((draft) => {
-                        draft.event.endsAt = e.target.value;
-                      })
-                    }
+                    value={inv.event.timeZone ? zonedInputValue(inv.event.endsAt, inv.event.timeZone) : toInput(inv.event.endsAt)}
+                    onChange={(e) => updateEventTime('endsAt', e.target.value)}
                   />
                 </Field>
               </div>
@@ -1597,37 +1578,7 @@ export default function Editor({
           {section === 'settings' && (
             <div className="panel-body">
               <h2 className="panel-title">RSVPs &amp; guest list</h2>
-              <EventVisibilityToggle
-                value={inv.settings.visibility ?? 'link-only'}
-                idPrefix={`full-editor-visibility-${inv.id}`}
-                onChange={(visibility) => set((draft) => { draft.settings.visibility = visibility; })}
-              />
-              {inv.settings.visibility === 'private' ? (
-                <p className="panel-note">Add guests and share only their signed personal invitation links. The general invitation link will not show event details.</p>
-              ) : inv.settings.visibility === 'public' ? (
-                <div className="event-discovery-settings">
-                  <p className="panel-note">Anyone can discover and open a public event. Search shows only its title, date, host and approximate area, but the invitation page shows the full Address field. Leave Address blank or use a venue you are comfortable sharing publicly.</p>
-                  <Field label="Public area" hint="Use a neighborhood or city, not a street address.">
-                    <input
-                      className="input"
-                      maxLength={100}
-                      value={inv.discoverability?.area ?? ''}
-                      placeholder="e.g. East Village, New York"
-                      onChange={(event) => set((draft) => {
-                        draft.discoverability = {
-                          ...draft.discoverability,
-                          area: event.target.value.slice(0, 100),
-                        };
-                      })}
-                    />
-                  </Field>
-                  <button type="button" className="btn btn-ghost btn-small" onClick={useVenueLocation}>Set approximate venue location</button>
-                  {locationNotice ? <p className="panel-note" role="status">{locationNotice}</p> : null}
-                  {typeof inv.discoverability?.latitude !== 'number' || typeof inv.discoverability?.longitude !== 'number' ? (
-                    <p className="panel-note">To be discoverable, set this while you are at the venue. Gatherly rounds the location and never shows its coordinates.</p>
-                  ) : null}
-                </div>
-              ) : null}
+              <p className="panel-note">Invitations are private. Share signed personal links with guests. Public discovery is managed in the Event Page editor.</p>
               <Toggle
                 label="Collect RSVPs"
                 checked={inv.settings.collectRsvp}

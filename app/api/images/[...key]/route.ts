@@ -1,4 +1,5 @@
-import { getStoredImage } from '@/lib/storage';
+import { getStoredImage, objectKey } from '@/lib/storage';
+import { imageUrls } from '@/lib/images';
 import { canManage } from '@/lib/access';
 import { currentUserFromRequest } from '@/lib/auth';
 import { verifiedInvitationGuest } from '@/lib/private-guest-access';
@@ -33,13 +34,13 @@ export async function GET(
     if (!invitation) return new Response('Not found', { status: 404 });
     // Image keys are account-scoped. Confirm that this specific invitation
     // actually references the requested object before accepting its proof.
-    const keySuffix = `/${key}`;
     const referencesImage = [
       invitation.card.photo,
       invitation.card.portrait,
       invitation.backdrop?.image,
       invitation.event.guestInfo?.registryImage,
-    ].some((url) => typeof url === 'string' && url.includes(keySuffix));
+      ...(invitation.event.guestInfo?.gifts?.map(gift => gift.image) ?? []),
+    ].some((url) => typeof url === 'string' && objectKey(url) === key);
     if (!referencesImage) return new Response('Not found', { status: 404 });
     if (invitation.settings.visibility === 'private') {
       privateEvent = true;
@@ -63,6 +64,19 @@ export async function GET(
            or i.document #>> '{card,portrait}' like '%' || $1
            or i.document #>> '{backdrop,image}' like '%' || $1
            or i.document #>> '{event,guestInfo,registryImage}' like '%' || $1
+           or i.document #> '{event,guestInfo,gifts}' @> jsonb_build_array(jsonb_build_object('image', '/api/images' || $1::text))
+           or i.document #>> '{eventPage,draft,customBackground,image}' like '%' || $1
+           or i.document #>> '{eventPage,published,customBackground,image}' like '%' || $1
+           or i.document #> '{eventPage,draft,registry,links}' @> jsonb_build_array(jsonb_build_object('image', '/api/images' || $1::text))
+           or i.document #> '{eventPage,published,registry,links}' @> jsonb_build_array(jsonb_build_object('image', '/api/images' || $1::text))
+           or i.document #> '{eventPage,draft,gallery}' @> jsonb_build_array(jsonb_build_object('image', '/api/images' || $1::text))
+           or i.document #> '{eventPage,published,gallery}' @> jsonb_build_array(jsonb_build_object('image', '/api/images' || $1::text))
+           or exists (
+             select 1 from jsonb_array_elements(
+               case when jsonb_typeof(i.document #> '{eventPage,retainedImages}') = 'array'
+                 then i.document #> '{eventPage,retainedImages}' else '[]'::jsonb end) item
+             where item->>'url' = '/api/images' || $1::text
+           )
          )
        limit 1`,
       [`/${key}`],
@@ -74,23 +88,37 @@ export async function GET(
     // immutable asset.
     const { rows } = await getPool().query<{ id: string }>(
       `select id from invitations
-        where document->'settings'->>'visibility' = 'private'
-          and (
+        where (
             document #>> '{card,photo}' like '%' || $1
             or document #>> '{card,portrait}' like '%' || $1
             or document #>> '{backdrop,image}' like '%' || $1
             or document #>> '{event,guestInfo,registryImage}' like '%' || $1
+            or document #> '{event,guestInfo,gifts}' @> jsonb_build_array(jsonb_build_object('image', '/api/images' || $1::text))
+            or document #>> '{eventPage,draft,customBackground,image}' like '%' || $1
+            or document #>> '{eventPage,published,customBackground,image}' like '%' || $1
+            or document #> '{eventPage,draft,registry,links}' @> jsonb_build_array(jsonb_build_object('image', '/api/images' || $1::text))
+            or document #> '{eventPage,published,registry,links}' @> jsonb_build_array(jsonb_build_object('image', '/api/images' || $1::text))
+            or document #> '{eventPage,draft,gallery}' @> jsonb_build_array(jsonb_build_object('image', '/api/images' || $1::text))
+            or document #> '{eventPage,published,gallery}' @> jsonb_build_array(jsonb_build_object('image', '/api/images' || $1::text))
+            or exists (
+              select 1 from jsonb_array_elements(
+                case when jsonb_typeof(document #> '{eventPage,retainedImages}') = 'array'
+                  then document #> '{eventPage,retainedImages}' else '[]'::jsonb end) item
+              where item->>'url' = '/api/images' || $1::text
+            )
           )
         limit 20`,
       [`/${key}`],
     );
+    const user = await currentUserFromRequest(request);
     if (rows[0]?.id) {
-      const user = await currentUserFromRequest(request);
       const ownedInvitations = await Promise.all(rows.map(({ id }) => getInvitation(id)));
-      const canManageOne = ownedInvitations.some((invitation) => invitation && canManage(invitation, user));
+    const canManageOne = ownedInvitations.some((invitation) => invitation && canManage(invitation, user) &&
+      imageUrls(invitation).some(url => objectKey(url) === key));
       if (!canManageOne) return new Response('Not found', { status: 404 });
-      privateEvent = true;
-    }
+    } else if (!user || key.split('/')[1] !== user.id) return new Response('Not found', { status: 404 });
+    // Raw upload URLs are for the editor. Never cache them as public assets.
+    privateEvent = true;
   }
 
   try {

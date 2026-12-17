@@ -4,27 +4,18 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import BrandMark from '@/components/BrandMark';
+import GatherlyIcon from '@/components/GatherlyIcon';
 
 const TABS = [
   {
     href: '/app',
     label: 'Invitations',
-    icon: (
-      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden>
-        <rect x="3.2" y="5.4" width="17.6" height="13.2" rx="2.2" fill="none" stroke="currentColor" strokeWidth="1.6" />
-        <path d="M4.2 6.6 12 12.6l7.8-6" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" />
-      </svg>
-    ),
+    icon: <GatherlyIcon name="mail" size={22} />,
   },
   {
     href: '/app/designs',
     label: 'Designs',
-    icon: (
-      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden>
-        <path d="M12 3.8 20.2 12 12 20.2 3.8 12z" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" />
-        <circle cx="12" cy="12" r="2.4" fill="currentColor" />
-      </svg>
-    ),
+    icon: <GatherlyIcon name="design" size={22} />,
   },
 ];
 
@@ -106,11 +97,7 @@ export default function AppTabs({ always = false, desktop = false }: { always?: 
         setMoreOpen(true);
       }}>
         <span className="m-more-toggle-icon" aria-hidden="true">
-          <svg className="m-more-dots" viewBox="0 0 24 24" width="22" height="22">
-            <circle cx="5" cy="12" r="1.5" fill="currentColor" />
-            <circle cx="12" cy="12" r="1.5" fill="currentColor" />
-            <circle cx="19" cy="12" r="1.5" fill="currentColor" />
-          </svg>
+          <GatherlyIcon name="more" size={22} className="m-more-dots" />
           <svg className="m-more-close" viewBox="0 0 24 24" width="22" height="22">
             <path d="m6 6 12 12M18 6 6 18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
           </svg>
@@ -121,29 +108,20 @@ export default function AppTabs({ always = false, desktop = false }: { always?: 
         <Link className="m-more-item" href="/app/account" onClick={closeMore}>
           <span className="m-more-label">Account</span>
           <span className="m-more-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" width="24" height="24">
-              <circle cx="12" cy="8" r="3.2" fill="none" stroke="currentColor" strokeWidth="1.7" />
-              <path d="M5.5 20c.8-3.4 3.1-5.2 6.5-5.2s5.7 1.8 6.5 5.2" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
-            </svg>
+            <GatherlyIcon name="user" size={24} />
           </span>
         </Link>
         <Link className="m-more-item" href="/#faq" onClick={closeMore}>
           <span className="m-more-label">Help and FAQ</span>
           <span className="m-more-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" width="24" height="24">
-              <circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" strokeWidth="1.7" />
-              <path d="M9.7 9.3a2.4 2.4 0 1 1 4.2 1.6c-1.1 1.1-1.9 1.5-1.9 3" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
-              <circle cx="12" cy="17.2" r=".8" fill="currentColor" />
-            </svg>
+            <GatherlyIcon name="help" size={24} />
           </span>
         </Link>
         {pathname !== '/app' ? (
           <Link className="m-more-item m-more-item-primary" href="/app/create" onClick={closeMore}>
             <span className="m-more-label">New invitation</span>
             <span className="m-more-icon" aria-hidden="true">
-              <svg viewBox="0 0 24 24" width="27" height="27">
-                <path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-              </svg>
+            <GatherlyIcon name="plus" size={24} />
             </span>
           </Link>
         ) : null}

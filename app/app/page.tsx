@@ -1,6 +1,7 @@
 import { Suspense } from 'react';
 import Link from 'next/link';
 import BrandMark from '@/components/BrandMark';
+import { IconLabel } from '@/components/GatherlyIcon';
 import InvitationCard from '@/components/InvitationCard';
 import InvitationListSkeleton from '@/components/app/InvitationListSkeleton';
 import DeleteInvitationButton from '@/components/DeleteInvitationButton';
@@ -23,7 +24,7 @@ export default async function AppHomePage() {
         </Link>
         <div className="m-invitations-title-row">
           <h1 className="m-title">Your invitations</h1>
-          <Link className="btn btn-primary" href="/app/create">New invitation</Link>
+          <Link className="btn btn-primary" href="/app/create"><IconLabel name="plus">New invitation</IconLabel></Link>
         </div>
       </header>
 
@@ -117,7 +118,9 @@ function InvitationGroups({ items, allowDelete = false }: { items: MyInvitation[
                     </span>
                     <span className="m-card-content">
                       <span className="m-card-title">{item.title}</span>
-                      {item.role === 'co-host' ? <span className="m-meta">Co-host</span> : null}
+                      {item.role === 'co-host' ? (
+                        <span className="m-meta">{item.ownerName ? `Co-host · Owner: ${item.ownerName}` : 'Co-host · Owner name unavailable'}</span>
+                      ) : null}
                       <span className={draft ? 'm-card-draft-status' : 'm-card-when'}>
                         {draft ? `Draft · ${updatedLabel}` : formatWhen(item.startsAt)}
                       </span>

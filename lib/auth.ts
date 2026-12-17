@@ -180,7 +180,7 @@ export async function resetPassword(token: string, password: string): Promise<Se
        select id, reset_expires from users where reset_hash = $1 for update
      )
      update users as u
-        set salt = $2, hash = $3,
+        set salt = $2, hash = $3, password_enabled = true,
             email_verified_at = coalesce(u.email_verified_at, clock_timestamp()),
             password_changed_at = greatest(
               clock_timestamp(), date_trunc('milliseconds', u.password_changed_at) + interval '1 millisecond'
@@ -278,8 +278,8 @@ export async function signInWithGoogle(profile: {
   const salt = randomBytes(16).toString('hex');
   const now = new Date();
   const inserted = await pool.query<UserRow>(
-    `insert into users (id, name, email, salt, hash, created_at, password_changed_at, email_verified_at, google_sub)
-     values ($1, $2, $3, $4, $5, $6, $6, $6, $7)
+    `insert into users (id, name, email, salt, hash, created_at, password_changed_at, email_verified_at, google_sub, password_enabled)
+     values ($1, $2, $3, $4, $5, $6, $6, $6, $7, false)
      on conflict (email) do nothing
      returning *`,
     [id, name, email, salt, digest(randomBytes(32).toString('hex'), salt), now, profile.sub],

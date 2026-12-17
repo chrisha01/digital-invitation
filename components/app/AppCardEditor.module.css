@@ -242,7 +242,7 @@
   font-size: 12px;
 }
 
-.canvasTools button span { font-size: 18px; }
+.canvasTools button svg { display: block; }
 .canvasTools .toolActive { background: color-mix(in srgb, var(--accent) 12%, var(--surface)); border-color: var(--accent); }
 
 .contextPanel {

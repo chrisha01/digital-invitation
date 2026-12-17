@@ -20,6 +20,9 @@ function withCoHosts({ document, co_host_grants }: DocumentRow): Invitation {
   const grants = co_host_grants ?? [];
   return {
     ...document,
+    // Invitation cards are personal-link only. Apply this to legacy documents
+    // as well, so an old public setting cannot expose the card on read.
+    settings: { ...document.settings, visibility: 'private' },
     collaborators: grants.map(({ email }) => email),
     pendingCollaborators: grants.filter(({ accountId }) => !accountId).map(({ email }) => email),
     collaboratorAccountIds: grants.flatMap(({ accountId }) => accountId ? [accountId] : []),
@@ -78,6 +81,7 @@ const SUMMARY_GUESTS = `
 
 type SummaryRow = {
   id: string;
+  owner_name?: string | null;
   title: string;
   design_slug: string;
   updated_at: string;
@@ -95,6 +99,7 @@ type SummaryRow = {
 function toSummary(row: SummaryRow): InvitationSummary {
   return {
     id: row.id,
+    ...(row.owner_name ? { ownerName: row.owner_name } : {}),
     title: row.title,
     designSlug: row.design_slug,
     updatedAt: row.updated_at,
@@ -181,7 +186,7 @@ export type NearbyPublicEvent = {
   host: string;
   startsAt: string;
   area: string;
-  designSlug: string;
+  background: string;
   distanceKm?: number;
 };
 
@@ -190,45 +195,50 @@ export type PublicEventPage = {
   hasMore: boolean;
 };
 
-/** Browse upcoming, explicitly public events without revealing invitation documents. */
+/** Browse published, explicitly public Suite Event Pages without exposing invitation documents. */
 export async function listPublicEvents(city?: string, offset = 0): Promise<PublicEventPage> {
   const pageSize = 60;
   const query = `
     select id,
-           coalesce(nullif(document->'event'->>'title', ''), nullif(title, ''), 'Gathering') as event_title,
-           coalesce(document->'event'->>'host', '') as host,
+           coalesce(nullif(document #>> '{eventPage,published,title}', ''), 'Gathering') as event_title,
+           coalesce(document #>> '{eventPage,published,publicHost}', '') as host,
            starts_at,
-           coalesce(discovery_area, '') as area,
-           coalesce(nullif(design_slug, ''), 'gilded-arch') as design_slug
+           case when coalesce(document #> '{eventPage,published,hiddenSections}', '[]'::jsonb) ? 'location'
+                  or document #>> '{eventPage,published,sectionAudience,location}' = 'invited'
+                then '' else coalesce(document #>> '{eventPage,published,publicArea}', '') end as area,
+           coalesce(document #>> '{eventPage,published,background}', 'default') as background
       from invitations
-     where event_visibility = 'public'
-       and owner_id is not null
-       and starts_at > now()
-       and ($1::text is null or strpos(lower(coalesce(discovery_area, '')), lower($1)) > 0)
+     where document #>> '{eventPage,published,visibility}' = 'public'
+       and exists (select 1 from users u where u.id = invitations.owner_id and u.plan = 'suite')
+         and (starts_at is null or starts_at > now())
+       and ($1::text is null or (
+         not (coalesce(document #> '{eventPage,published,hiddenSections}', '[]'::jsonb) ? 'location')
+         and coalesce(document #>> '{eventPage,published,sectionAudience,location}', 'all') <> 'invited'
+         and strpos(lower(coalesce(document #>> '{eventPage,published,publicArea}', '')), lower($1)) > 0))
        and not exists (
          select 1 from invitation_draft_claims expired_draft
           where expired_draft.invitation_id = invitations.id
             and expired_draft.expires_at <= now()
             and invitations.owner_id is null
        )
-     order by starts_at asc, id asc
+       order by starts_at asc nulls last, id asc
      limit ${pageSize + 1} offset $2`;
   const { rows } = await getPool().query<{
     id: string;
     event_title: string;
     host: string;
-    starts_at: Date | string;
+    starts_at: Date | string | null;
     area: string;
-    design_slug: string;
+    background: string;
   }>(query, [city?.trim() || null, offset]);
   const hasMore = rows.length > pageSize;
   const events = rows.slice(0, pageSize).map((row) => ({
     id: row.id,
     title: row.event_title,
     host: row.host,
-    startsAt: row.starts_at instanceof Date ? row.starts_at.toISOString() : new Date(row.starts_at).toISOString(),
+    startsAt: row.starts_at ? new Date(row.starts_at).toISOString() : '',
     area: row.area,
-    designSlug: row.design_slug || 'gilded-arch',
+    background: row.background,
   }));
   return { events, hasMore };
 }
@@ -248,33 +258,38 @@ export async function listNearbyPublicEvents(
   const query = `
     with candidates as (
     select id,
-           coalesce(nullif(document->'event'->>'title', ''), nullif(title, ''), 'Gathering') as event_title,
-           coalesce(document->'event'->>'host', '') as host,
+           coalesce(nullif(document #>> '{eventPage,published,title}', ''), 'Gathering') as event_title,
+           coalesce(document #>> '{eventPage,published,publicHost}', '') as host,
            starts_at,
-           discovery_area as area,
-           coalesce(nullif(design_slug, ''), 'gilded-arch') as design_slug,
+           coalesce(document #>> '{eventPage,published,publicArea}', '') as area,
+           coalesce(document #>> '{eventPage,published,background}', 'default') as background,
            6371 * 2 * asin(sqrt(least(1,
-             power(sin(radians(discovery_latitude - $1) / 2), 2) +
-             cos(radians($1)) * cos(radians(discovery_latitude)) *
-             power(sin(radians(discovery_longitude - $2) / 2), 2)
+             power(sin(radians(point.latitude - $1) / 2), 2) +
+             cos(radians($1)) * cos(radians(point.latitude)) *
+             power(sin(radians(point.longitude - $2) / 2), 2)
            ))) as distance_km
       from invitations
-     where event_visibility = 'public'
-       and owner_id is not null
-       and starts_at > now()
+      cross join lateral (
+        select (document #>> '{eventPage,published,publicLocation,latitude}')::double precision as latitude,
+               (document #>> '{eventPage,published,publicLocation,longitude}')::double precision as longitude
+      ) point
+     where document #>> '{eventPage,published,visibility}' = 'public'
+       and not (coalesce(document #> '{eventPage,published,hiddenSections}', '[]'::jsonb) ? 'location')
+       and coalesce(document #>> '{eventPage,published,sectionAudience,location}', 'all') <> 'invited'
+       and exists (select 1 from users u where u.id = invitations.owner_id and u.plan = 'suite')
+         and (starts_at is null or starts_at > now())
        and not exists (
          select 1 from invitation_draft_claims expired_draft
           where expired_draft.invitation_id = invitations.id
             and expired_draft.expires_at <= now()
             and invitations.owner_id is null
        )
-       and discovery_area is not null
-       and discovery_latitude is not null
-       and discovery_longitude is not null
-       and discovery_latitude between $3 and $4
-       and (($5 < -180 or $6 > 180) or discovery_longitude between $5 and $6)
+       and point.latitude is not null
+       and point.longitude is not null
+       and point.latitude between $3 and $4
+       and (($5 < -180 or $6 > 180) or point.longitude between $5 and $6)
     )
-    select id, event_title, host, starts_at, area, design_slug, distance_km
+    select id, event_title, host, starts_at, area, background, distance_km
       from candidates
      where distance_km <= $7
      order by distance_km asc, starts_at asc
@@ -283,18 +298,18 @@ export async function listNearbyPublicEvents(
     id: string;
     event_title: string;
     host: string;
-    starts_at: Date | string;
+    starts_at: Date | string | null;
     area: string;
-    design_slug: string;
+    background: string;
     distance_km: number | string;
   }>(query, [latitude, longitude, latMin, latMax, lonMin, lonMax, radiusKm]);
   return rows.map((row) => ({
     id: row.id,
     title: row.event_title,
     host: row.host,
-    startsAt: row.starts_at instanceof Date ? row.starts_at.toISOString() : new Date(row.starts_at).toISOString(),
+    startsAt: row.starts_at ? new Date(row.starts_at).toISOString() : '',
     area: row.area,
-    designSlug: row.design_slug || 'gilded-arch',
+    background: row.background,
     distanceKm: Number(row.distance_km),
   }));
 }
@@ -363,6 +378,13 @@ export async function createInvitationDraft(
       document.card?.portrait,
       document.backdrop?.image,
       document.event?.guestInfo?.registryImage,
+      document.eventPage?.draft?.customBackground?.image,
+      document.eventPage?.published?.customBackground?.image,
+      ...(document.eventPage?.retainedImages?.map(item => item.url) ?? []),
+      ...(document.eventPage?.draft?.registry?.links.flatMap(link => link.image ? [link.image] : []) ?? []),
+      ...(document.eventPage?.published?.registry?.links.flatMap(link => link.image ? [link.image] : []) ?? []),
+      ...(document.eventPage?.draft?.gallery?.map(item => item.image) ?? []),
+      ...(document.eventPage?.published?.gallery?.map(item => item.image) ?? []),
     ].filter((url): url is string => typeof url === 'string' && url.length > 0));
   } catch (error) {
     await client.query('rollback').catch(() => undefined);
@@ -485,7 +507,11 @@ export async function putInvitationWithinCap(
   const client = await getPool().connect();
   try {
     await client.query('begin');
-    await client.query('select 1 from users where id = $1 for update', [ownerId]);
+    const account = await client.query('select 1 from users where id = $1 for update', [ownerId]);
+    if (!account.rowCount) {
+      await client.query('rollback');
+      return false;
+    }
     const { rows } = await client.query<{ total: number }>(
       'select count(*)::int as total from invitations where owner_id = $1',
       [ownerId],
@@ -644,8 +670,20 @@ export async function settleTextSlot(id: string, slot: number, result: SmsResult
  */
 export async function getInvitationImage(
   id: string,
-  slot: 'photo' | 'portrait' | 'backdrop' | 'registry',
+  slot: 'photo' | 'portrait' | 'backdrop' | 'registry' | `gift-${string}`,
 ): Promise<string | null> {
+  if (slot.startsWith('gift-')) {
+    const giftId = slot.slice(5);
+    if (!/^[A-Za-z0-9_-]{1,80}$/.test(giftId)) return null;
+    const { rows } = await getPool().query<{ value: string | null }>(
+      `select gift->>'image' as value from invitations
+       cross join lateral jsonb_array_elements(
+         case when jsonb_typeof(document #> '{event,guestInfo,gifts}') = 'array'
+           then document #> '{event,guestInfo,gifts}' else '[]'::jsonb end) gift
+       where id = $1 and gift->>'id' = $2 limit 1`, [id, giftId],
+    );
+    return typeof rows[0]?.value === 'string' ? rows[0].value : null;
+  }
   const path = slot === 'photo' ? ['card', 'photo']
     : slot === 'portrait' ? ['card', 'portrait']
       : slot === 'registry' ? ['event', 'guestInfo', 'registryImage']
@@ -666,6 +704,27 @@ export async function listImageUrls(): Promise<string[]> {
        union all select document->'card'->>'portrait' from invitations
        union all select document->'backdrop'->>'image' from invitations
        union all select document #>> '{event,guestInfo,registryImage}' from invitations
+       union all select gift->>'image' from invitations cross join lateral jsonb_array_elements(
+         case when jsonb_typeof(document #> '{event,guestInfo,gifts}') = 'array'
+           then document #> '{event,guestInfo,gifts}' else '[]'::jsonb end) gift
+       union all select document #>> '{eventPage,draft,customBackground,image}' from invitations
+       union all select document #>> '{eventPage,published,customBackground,image}' from invitations
+       union all select item->>'image' from invitations cross join lateral jsonb_array_elements(
+         case when jsonb_typeof(document #> '{eventPage,draft,registry,links}') = 'array'
+           then document #> '{eventPage,draft,registry,links}' else '[]'::jsonb end) item
+       union all select item->>'image' from invitations cross join lateral jsonb_array_elements(
+         case when jsonb_typeof(document #> '{eventPage,published,registry,links}') = 'array'
+           then document #> '{eventPage,published,registry,links}' else '[]'::jsonb end) item
+       union all select item->>'image' from invitations cross join lateral jsonb_array_elements(
+         case when jsonb_typeof(document #> '{eventPage,draft,gallery}') = 'array'
+           then document #> '{eventPage,draft,gallery}' else '[]'::jsonb end) item
+       union all select item->>'image' from invitations cross join lateral jsonb_array_elements(
+         case when jsonb_typeof(document #> '{eventPage,published,gallery}') = 'array'
+           then document #> '{eventPage,published,gallery}' else '[]'::jsonb end) item
+       union all select item->>'url' from invitations cross join lateral jsonb_array_elements(
+         case when jsonb_typeof(document #> '{eventPage,retainedImages}') = 'array'
+           then document #> '{eventPage,retainedImages}' else '[]'::jsonb end) item
+         where item->>'expiresAt' > to_char(now() at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
      ) urls
      where url is not null`,
   );
@@ -680,6 +739,20 @@ export async function isImageReferenced(url: string): Promise<boolean> {
          or document->'card'->>'portrait' = $1
          or document->'backdrop'->>'image' = $1
          or document #>> '{event,guestInfo,registryImage}' = $1
+         or document #> '{event,guestInfo,gifts}' @> jsonb_build_array(jsonb_build_object('image', $1::text))
+         or document #>> '{eventPage,draft,customBackground,image}' = $1
+         or document #>> '{eventPage,published,customBackground,image}' = $1
+         or document #> '{eventPage,draft,registry,links}' @> jsonb_build_array(jsonb_build_object('image', $1::text))
+         or document #> '{eventPage,published,registry,links}' @> jsonb_build_array(jsonb_build_object('image', $1::text))
+         or document #> '{eventPage,draft,gallery}' @> jsonb_build_array(jsonb_build_object('image', $1::text))
+         or document #> '{eventPage,published,gallery}' @> jsonb_build_array(jsonb_build_object('image', $1::text))
+         or exists (
+           select 1 from jsonb_array_elements(
+             case when jsonb_typeof(document #> '{eventPage,retainedImages}') = 'array'
+               then document #> '{eventPage,retainedImages}' else '[]'::jsonb end) item
+           where item->>'url' = $1
+             and item->>'expiresAt' > to_char(now() at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
+         )
       limit 1`,
     [url],
   );
@@ -689,7 +762,9 @@ export async function isImageReferenced(url: string): Promise<boolean> {
 /** Invitations with an accepted co-host grant for this account. */
 export async function listSharedInvitations(accountId: string): Promise<InvitationSummary[]> {
   const { rows } = await getPool().query<SummaryRow>(
-    `select ${SUMMARY_COLUMNS} from invitations ${SUMMARY_GUESTS}
+    `select ${SUMMARY_COLUMNS},
+        (select nullif(trim(u.name), '') from users u where u.id = invitations.owner_id) as owner_name
+       from invitations ${SUMMARY_GUESTS}
       where owner_id is not null
         and co_host_grants @> $1::jsonb
       order by updated_at desc`,

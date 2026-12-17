@@ -1,0 +1,10 @@
+.label {
+  display: inline-flex;
+  align-items: center;
+  gap: .55em;
+  min-width: 0;
+}
+
+.label > svg {
+  flex: none;
+}

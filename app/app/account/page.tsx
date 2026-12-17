@@ -1,6 +1,10 @@
 import Link from 'next/link';
 import PlanUpgrade from '@/components/app/PlanUpgrade';
 import SignOutButton from '@/components/SignOutButton';
+import type { Metadata } from 'next';
+import { IconLabel } from '@/components/GatherlyIcon';
+import { AccountConfirmations, AccountIdentity, AccountPreferences, AccountPrivacy } from '@/components/app/AccountSettings';
+import { getAccountSettings } from '@/lib/account-settings';
 import { forgetUser, getUserById, requireUser } from '@/lib/auth';
 import { checkoutConfigured, polarConfig } from '@/lib/billing';
 import { accountCheckoutStatus } from '@/lib/polar-checkout';
@@ -17,15 +21,23 @@ import {
 import { myInvitations } from '@/lib/my-invitations';
 
 export const dynamic = 'force-dynamic';
+export const metadata: Metadata = { referrer: 'no-referrer', robots: { index: false, follow: false } };
 
 export default async function AppAccountPage({
   searchParams,
 }: {
-  searchParams: Promise<{ paid?: string; cancelled?: string; checkout_id?: string }>;
+  searchParams: Promise<{ paid?: string; cancelled?: string; checkout_id?: string; email_token?: string; delete_token?: string }>;
 }) {
-  const { paid, cancelled, checkout_id: checkoutId } = await searchParams;
+  const { paid, cancelled, checkout_id: checkoutId, email_token: emailToken, delete_token: deleteToken } = await searchParams;
+  const validEmailToken = typeof emailToken === 'string' && /^[A-Za-z0-9_-]{43}$/.test(emailToken) ? emailToken : undefined;
+  const validDeleteToken = typeof deleteToken === 'string' && /^[A-Za-z0-9_-]{43}$/.test(deleteToken) ? deleteToken : undefined;
+  const confirmationQuery = new URLSearchParams();
+  if (validEmailToken) confirmationQuery.set('email_token', validEmailToken);
+  else if (validDeleteToken) confirmationQuery.set('delete_token', validDeleteToken);
   const paymentId = paid === '1' && isPolarCheckoutId(checkoutId) ? checkoutId : undefined;
-  let user = await requireUser(paymentId ? `/app/account?paid=1&checkout_id=${paymentId}` : '/app/account');
+  const destination = confirmationQuery.size ? '/app/account?' + confirmationQuery.toString()
+    : paymentId ? `/app/account?paid=1&checkout_id=${paymentId}` : '/app/account';
+  let user = await requireUser(destination);
   // The plan counts only what this account owns: co-hosting somebody else's
   // invitation does not spend a slot of your own.
   const saved = (await myInvitations(user.id)).filter(
@@ -54,12 +66,15 @@ export default async function AppAccountPage({
   const upgrades = paidPlansAbove(plan);
   const checkoutReady = checkoutConfigured();
   const pendingCheckout = checkoutReady ? await accountCheckoutStatus(user.id, polarConfig()) : null;
+  const settings = await getAccountSettings(user.id);
 
   return (
     <main className="m-page m-page-account">
       <header className="m-head">
         <h1 className="m-title">Account</h1>
       </header>
+      <AccountConfirmations key={validEmailToken || validDeleteToken || 'none'} emailToken={validEmailToken} deleteToken={validDeleteToken} />
+      {settings && <AccountIdentity user={settings} />}
 
       {paid === '1' ? (
         <div className="m-panel">
@@ -93,8 +108,7 @@ export default async function AppAccountPage({
 
       <div className="m-panel">
         <p className="plan-badge">{PLAN_LABELS[plan]} plan</p>
-        <h2>{user.name}</h2>
-        <p>{user.email}</p>
+        <h2><IconLabel name="layers">Plan and usage</IconLabel></h2>
         <div className="m-account-usage">
           <div className="m-account-usage-copy">
             <span>{saved.length} of {cap} {cap === 1 ? 'invitation' : 'invitations'} used</span>
@@ -170,9 +184,12 @@ export default async function AppAccountPage({
         </div>
       ) : null}
 
+      {settings && <AccountPreferences timeZone={settings.timeZone} zones={['UTC', ...Intl.supportedValuesOf('timeZone')]} />}
+      <AccountPrivacy />
+
       <section className="m-account-actions" aria-label="Account actions">
         <div>
-          <h2>Sign out</h2>
+          <h2><IconLabel name="logout">Sign out</IconLabel></h2>
           <p>You will need to sign in again to see your invitations.</p>
         </div>
         <div className="m-account-signout">

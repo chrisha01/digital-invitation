@@ -11,6 +11,7 @@ import { canManage } from '@/lib/access';
 import { currentUserFromRequest } from '@/lib/auth';
 import { hasDraftAccess } from '@/lib/draft-access';
 import type { Invitation } from '@/lib/types';
+import { ownerPlan } from '@/lib/store';
 
 /**
  * The guest card for one invitation, with whatever its link proves.
@@ -50,6 +51,9 @@ export async function GuestCard({
     if (!canManage(invitation, user) && !draftOwner) notFound();
   }
   const proofToken = guest ? await guestToken(id, guest.id) : null;
+  const eventPageHref = invitation.eventPage?.published && await ownerPlan(invitation.ownerId) === 'suite'
+    ? `/event-page/${encodeURIComponent(id)}${guest && proofToken ? '?' + new URLSearchParams({ g: guest.id, t: proofToken }) : ''}`
+    : undefined;
   const cameraUrl = await guestCameraUrl(id);
 
   // The door team scans this pass; the code also works typed in by hand.
@@ -80,6 +84,7 @@ export async function GuestCard({
       // Moments links are independent bearer links. Don't publish one from an
       // invite-only event until camera access can use the same guest proof.
       cameraUrl={invitation.settings.visibility === 'private' ? null : cameraUrl}
+      eventPageHref={eventPageHref}
       startAtDetails={startAtDetails}
       viewer={{
         guest,

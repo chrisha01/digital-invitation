@@ -89,7 +89,7 @@
   .mobileChapter { display: block; padding: 5px 3px 13px; color: #53493d; }
   .mobileProgress { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 4px; color: #685d4f; font-size: .78rem; }
   .mobileDots { display: flex; align-items: center; }
-  .mobileDot { display: grid; place-items: center; width: 30px; height: 32px; padding: 0; border: 0; background: transparent; cursor: pointer; }
+  .mobileDot { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; background: transparent; cursor: pointer; }
   .mobileDot > span { width: 7px; height: 7px; border-radius: 999px; background: #c8bca8; transition: width 160ms ease, background-color 160ms ease; }
   .mobileDot[aria-current='step'] > span { width: 20px; background: var(--tour-ink); }
   .mobileDot:focus-visible { outline: 2px solid #725022; outline-offset: -2px; border-radius: 999px; }
@@ -123,6 +123,21 @@
 .art :global(.inv-card) { width: 100%; }
 .swatches { display: grid; gap: 6px; width: min(100%, 150px); }
 .swatches button { border-color: var(--line); background: #f7efe3; }
+
+@media (max-width: 600px) {
+  .design:not([hidden]) {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+    min-height: 0;
+    padding: 14px;
+  }
+  .art { width: min(100%, 170px); }
+  .swatches {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 100%;
+  }
+  .swatches p { grid-column: 1 / -1; }
+}
 
 .guest:not([hidden]) { padding: 0; }
 .guest :global(.is-embedded-sample) {

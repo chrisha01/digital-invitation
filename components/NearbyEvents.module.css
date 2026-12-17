@@ -134,7 +134,7 @@
   padding: 22px 18px;
   border: 1px solid color-mix(in srgb, var(--event-design-border) 45%, transparent);
   border-radius: 6px;
-  background: var(--event-design-bg, #fbf7ef);
+  background: var(--event-design-pattern, none), var(--event-design-bg, #fbf7ef);
   color: var(--event-design-ink, #2c2620);
   isolation: isolate;
 }

@@ -1,13 +1,12 @@
 'use client';
 
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import EditorSaveFeedback from '@/components/EditorSaveFeedback';
 import { useInvitationEditor } from '@/components/useInvitationEditor';
 import type { Invitation } from '@/lib/types';
-import EventVisibilityToggle from './EventVisibilityToggle';
+import { localTimeToIso, zonedInputValue } from '@/lib/zoned-time';
 import styles from './QuickInvitationSetup.module.css';
 
-type Visibility = NonNullable<Invitation['settings']['visibility']>;
 
 function toLocalInput(value: string): string {
   if (!value) return '';
@@ -25,8 +24,10 @@ export default function QuickInvitationSetup({
   fullHref: string;
 }) {
   const { inv, update, status, retry, leaving, afterSave } = useInvitationEditor(initial, 700);
-  const localDate = useMemo(() => toLocalInput(inv.event.startsAt), [inv.event.startsAt]);
-  const visibility: Visibility = inv.settings.visibility ?? 'link-only';
+  const [dateError, setDateError] = useState('');
+  const localDate = useMemo(() => inv.event.timeZone
+    ? zonedInputValue(inv.event.startsAt, inv.event.timeZone) : toLocalInput(inv.event.startsAt),
+  [inv.event.startsAt, inv.event.timeZone]);
   const invitationHref = `/app/i/${encodeURIComponent(inv.id)}`;
 
   function setTitle(value: string) {
@@ -52,6 +53,15 @@ export default function QuickInvitationSetup({
   }
 
   function setDateTime(value: string) {
+    let instant: string;
+    try {
+      instant = inv.event.timeZone ? localTimeToIso(value, inv.event.timeZone)
+        : value ? new Date(value).toISOString() : '';
+      setDateError('');
+    } catch (error) {
+      setDateError(error instanceof Error ? error.message : 'Choose a valid time.');
+      return;
+    }
     update((draft) => {
       if (!value) {
         draft.event.startsAt = '';
@@ -66,7 +76,7 @@ export default function QuickInvitationSetup({
         return;
       }
 
-      const local = new Date(value);
+      const local = new Date(instant);
       if (Number.isNaN(local.getTime())) return;
       draft.event.startsAt = local.toISOString();
       draft.event.endsAt = new Date(local.getTime() + 4 * 60 * 60 * 1000).toISOString();
@@ -74,13 +84,13 @@ export default function QuickInvitationSetup({
       const timeLayer = draft.card.layers.find((item) => item.name === 'Time');
       if (dateLayer) {
         dateLayer.text = new Intl.DateTimeFormat(undefined, {
-          weekday: 'long', year: 'numeric', month: 'long', day: 'numeric',
+          weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', timeZone: draft.event.timeZone,
         }).format(local);
         dateLayer.visible = true;
       }
       if (timeLayer) {
         timeLayer.text = new Intl.DateTimeFormat(undefined, {
-          hour: 'numeric', minute: '2-digit',
+          hour: 'numeric', minute: '2-digit', timeZone: draft.event.timeZone,
         }).format(local);
         timeLayer.visible = true;
       }
@@ -95,19 +105,6 @@ export default function QuickInvitationSetup({
         layer.text = value;
         layer.visible = Boolean(value.trim());
       }
-    });
-  }
-
-  function setVisibility(value: Visibility) {
-    update((draft) => { draft.settings.visibility = value; });
-  }
-
-  function setPublicArea(value: string) {
-    update((draft) => {
-      draft.discoverability = {
-        ...draft.discoverability,
-        area: value,
-      };
     });
   }
 
@@ -137,22 +134,13 @@ export default function QuickInvitationSetup({
         <label className={styles.field}>
           <span>Date and time</span>
           <input className="input" type="datetime-local" value={localDate} onChange={(event) => setDateTime(event.target.value)} />
+          {dateError && <span role="alert">{dateError}</span>}
         </label>
         <label className={styles.field}>
           <span>Location</span>
           <input className="input" maxLength={160} value={inv.event.location} onChange={(event) => setLocation(event.target.value)} placeholder="Venue or neighborhood" />
         </label>
-        <EventVisibilityToggle
-          value={visibility}
-          onChange={setVisibility}
-          idPrefix={`quick-edit-visibility-${inv.id}`}
-        />
-        {visibility === 'public' ? (
-          <label className={styles.field}>
-            <span>City or area</span>
-            <input className="input" maxLength={100} value={inv.discoverability?.area ?? ''} onChange={(event) => setPublicArea(event.target.value)} placeholder="City or neighborhood" />
-          </label>
-        ) : null}
+        <p className="m-meta">Invitations are private. Manage discovery from the Event Page editor.</p>
         <button type="button" className="btn btn-primary" onClick={() => void afterSave(fullHref)} disabled={leaving}>
           {leaving ? 'Saving…' : 'Open full editor'}
         </button>

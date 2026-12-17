@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { appOrigin } from '@/lib/app-origin';
 import { getPool } from '@/lib/db';
 import { guestToken } from '@/lib/guest-token';
-import { getInvitation } from '@/lib/store';
+import { getInvitation, ownerPlan } from '@/lib/store';
 
 export const dynamic = 'force-dynamic';
 
@@ -29,7 +29,11 @@ export async function GET(request: Request, context: { params: Promise<{ code: s
       ? new URL('https://withgatherly.com')
       : new URL(request.url)
   );
-  const destination = new URL(`/i/${encodeURIComponent(alias.invitation_id)}`, origin);
+  const eventPage = new URL(request.url).searchParams.get('page') === 'event';
+  if (eventPage && (!invitation.eventPage?.published || await ownerPlan(invitation.ownerId) !== 'suite')) {
+    return new Response('Event Page is unavailable.', { status: 404 });
+  }
+  const destination = new URL(`/${eventPage ? 'event-page' : 'i'}/${encodeURIComponent(alias.invitation_id)}`, origin);
   destination.searchParams.set('g', alias.guest_id);
   destination.searchParams.set('t', await guestToken(alias.invitation_id, alias.guest_id));
   return NextResponse.redirect(destination, {

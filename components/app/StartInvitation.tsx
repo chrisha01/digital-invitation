@@ -1,23 +1,23 @@
 'use client';
 
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
+import { localTimeToIso } from '@/lib/zoned-time';
 import { NEW_DRAFT_KEY } from '@/lib/workspace-draft';
-import EventVisibilityToggle from '@/components/app/EventVisibilityToggle';
-import type { Invitation } from '@/lib/types';
 
-type Visibility = NonNullable<Invitation['settings']['visibility']>;
 
 export default function StartInvitation({
   design,
   className = 'btn btn-primary',
   busyLabel = 'Starting…',
   quickSetup = false,
+  defaultTimeZone,
   children,
 }: {
   design?: string;
   className?: string;
   busyLabel?: string;
   quickSetup?: boolean;
+  defaultTimeZone?: string;
   children: ReactNode;
 }) {
   const [busy, setBusy] = useState(false);
@@ -25,19 +25,18 @@ export default function StartInvitation({
   const [eventTitle, setEventTitle] = useState('');
   const [occasion, setOccasion] = useState('');
   const [startsAt, setStartsAt] = useState('');
+  const [timeZone, setTimeZone] = useState(defaultTimeZone ?? 'UTC');
+  useEffect(() => {
+    if (!defaultTimeZone) setTimeZone(Intl.DateTimeFormat().resolvedOptions().timeZone);
+  }, [defaultTimeZone]);
   const [location, setLocation] = useState('');
-  const [discoverabilityArea, setDiscoverabilityArea] = useState('');
-  const [visibility, setVisibility] = useState<Visibility>('private');
 
   async function start() {
     if (busy) return;
     setBusy(true);
     setError(null);
     try {
-      const parsedStart = startsAt ? new Date(startsAt) : null;
-      const startsAtInstant = parsedStart && !Number.isNaN(parsedStart.getTime())
-        ? parsedStart.toISOString()
-        : '';
+      const startsAtInstant = localTimeToIso(startsAt, timeZone);
       const response = await fetch('/api/invitations', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
@@ -46,12 +45,9 @@ export default function StartInvitation({
           title: eventTitle.trim(),
           occasion,
           startsAt: startsAtInstant,
-          timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+          timeZone,
           location,
-          visibility,
-          ...(visibility === 'public' && discoverabilityArea.trim()
-            ? { discoverabilityArea: discoverabilityArea.trim() }
-            : {}),
+          visibility: 'private',
         } : {}) }),
       });
       const body = (await response.json().catch(() => null)) as
@@ -86,20 +82,14 @@ export default function StartInvitation({
           <input value={occasion} onChange={(event) => setOccasion(event.target.value)} maxLength={100} placeholder="e.g. A celebration with friends" />
         </label>
         <label>
-          Date and time <span>Optional</span>
+          Date and time <span>Optional · {timeZone.replaceAll('_', ' ')}</span>
           <input type="datetime-local" value={startsAt} onChange={(event) => setStartsAt(event.target.value)} />
         </label>
         <label>
           Location <span>Optional</span>
           <input value={location} onChange={(event) => setLocation(event.target.value)} maxLength={160} placeholder="Venue or neighborhood" />
         </label>
-        <EventVisibilityToggle value={visibility} onChange={setVisibility} idPrefix="quick-event-visibility" />
-        {visibility === 'public' ? (
-          <label>
-            Public area <span>Optional · shown in Discover</span>
-            <input value={discoverabilityArea} onChange={(event) => setDiscoverabilityArea(event.target.value)} maxLength={100} placeholder="City or neighborhood" />
-          </label>
-        ) : null}
+        <p className="m-meta">Invitations stay private. Suite hosts can publish an Event Page separately.</p>
         <button type="submit" className={className} disabled={busy}>
           {busy ? busyLabel : children}
         </button>

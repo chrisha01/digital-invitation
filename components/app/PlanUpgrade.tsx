@@ -15,7 +15,7 @@ import {
   type PlanKey,
 } from '@/lib/plan-caps';
 
-type OfferReason = 'guests' | 'invitations' | 'seating' | 'texting' | 'moments';
+type OfferReason = 'guests' | 'invitations' | 'seating' | 'texting' | 'moments' | 'eventPages';
 
 /** Suite has no guest ceiling, so it is described as such rather than with a number. */
 function guestsLine(plan: PlanKey): string {
@@ -173,6 +173,8 @@ export default function PlanUpgrade({
                 ? `The ${PLAN_LABELS[plan]} plan lists guests; seating plans start on Letter. A larger plan seats every party.`
                 : reason === 'texting'
                   ? `The ${PLAN_LABELS[plan]} plan sends by email only. Text messages start on Letter, with ${PLAN_TEXT_ALLOWANCE.letter} a month; Suite includes ${PLAN_TEXT_ALLOWANCE.suite}.`
+                  : reason === 'eventPages'
+                    ? 'Event Pages let you publish a public or private page with schedules, venue details and updates. They’re included with Suite.'
                   : reason === 'moments'
                     ? 'Gatherly Moments gives guests a shared event camera and private album. It’s included with Suite.'
                     : 'A larger plan holds more invitations at a time.'}

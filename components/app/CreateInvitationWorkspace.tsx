@@ -1,24 +1,24 @@
 'use client';
 
-import { useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { localTimeToIso } from '@/lib/zoned-time';
 import InvitationCard from '@/components/InvitationCard';
 import EnvelopeCard from '@/components/EnvelopeCard';
 import { buildInvitation } from '@/lib/defaults';
 import { NEW_DRAFT_KEY } from '@/lib/workspace-draft';
-import EventVisibilityToggle from '@/components/app/EventVisibilityToggle';
-import type { Invitation } from '@/lib/types';
 
-type Visibility = NonNullable<Invitation['settings']['visibility']>;
 type DesignChoice = { slug: string; name: string; category: string; isNew?: boolean };
 
 export default function CreateInvitationWorkspace({
   design,
   signedIn,
   designs,
+  defaultTimeZone,
 }: {
   design?: string;
   signedIn: boolean;
   designs: DesignChoice[];
+  defaultTimeZone?: string;
 }) {
   const initialDesign = designs.some((item) => item.slug === design) ? design! : designs[0]?.slug ?? 'gilded-arch';
   const [selectedDesign, setSelectedDesign] = useState(initialDesign);
@@ -43,9 +43,11 @@ export default function CreateInvitationWorkspace({
   const [eventTitle, setEventTitle] = useState('');
   const [occasion, setOccasion] = useState('');
   const [startsAt, setStartsAt] = useState('');
+  const [timeZone, setTimeZone] = useState(defaultTimeZone ?? 'UTC');
+  useEffect(() => {
+    if (!defaultTimeZone) setTimeZone(Intl.DateTimeFormat().resolvedOptions().timeZone);
+  }, [defaultTimeZone]);
   const [location, setLocation] = useState('');
-  const [discoverabilityArea, setDiscoverabilityArea] = useState('');
-  const [visibility, setVisibility] = useState<Visibility>('private');
   const [view, setView] = useState<'card' | 'envelope'>('card');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -87,10 +89,7 @@ export default function CreateInvitationWorkspace({
     setBusy(true);
     setError(null);
     try {
-      const parsedStart = startsAt ? new Date(startsAt) : null;
-      const startsAtInstant = parsedStart && !Number.isNaN(parsedStart.getTime())
-        ? parsedStart.toISOString()
-        : '';
+      const startsAtInstant = localTimeToIso(startsAt, timeZone);
       const response = await fetch('/api/invitations', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
@@ -100,12 +99,9 @@ export default function CreateInvitationWorkspace({
           title: eventTitle.trim(),
           occasion,
           startsAt: startsAtInstant,
-          timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+          timeZone,
           location,
-          visibility,
-          ...(visibility === 'public' && discoverabilityArea.trim()
-            ? { discoverabilityArea: discoverabilityArea.trim() }
-            : {}),
+          visibility: 'private',
         }),
       });
       const body = await response.json().catch(() => null) as
@@ -134,22 +130,13 @@ export default function CreateInvitationWorkspace({
           <input value={occasion} onChange={(event) => setOccasion(event.target.value)} maxLength={100} placeholder="e.g. Birthday" />
         </label>
         <label>Date and time
+          <span className="create-field-hint">Time zone · {timeZone.replaceAll('_', ' ')}</span>
           <input type="datetime-local" value={startsAt} onChange={(event) => setStartsAt(event.target.value)} />
         </label>
         <label>Location
           <input value={location} onChange={(event) => setLocation(event.target.value)} maxLength={160} placeholder="Venue or neighborhood" />
         </label>
-        <EventVisibilityToggle
-          value={visibility}
-          onChange={setVisibility}
-          publicListingPending={!signedIn}
-          idPrefix="create-event-visibility"
-        />
-        {visibility === 'public' ? (
-          <label>City or area
-            <input value={discoverabilityArea} onChange={(event) => setDiscoverabilityArea(event.target.value)} maxLength={100} placeholder="City or neighborhood" />
-          </label>
-        ) : null}
+        <p className="create-field-hint">Invitations stay private. Suite hosts can publish a public Event Page separately.</p>
         <button type="submit" className="btn btn-primary create-start" disabled={busy}>
           {busy ? 'Creating draft…' : 'Create draft'}
         </button>

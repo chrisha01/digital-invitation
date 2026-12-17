@@ -1,0 +1,11 @@
+.panel { background: var(--surface, #fffaf0); color: var(--ink, #30261d); border: 1px solid var(--line, #d5c6ad); border-radius: 16px; padding: clamp(18px, 3cqw, 30px); margin-top: 24px; }
+.panel h2 { font: 400 clamp(25px, 3cqw, 32px) Georgia, serif; margin: 0 0 8px; }
+.panel p, .manager p { line-height: 1.5; }
+.form, .form label, .manager, .request { display: grid; gap: 8px; }
+.form { max-width: 440px; gap: 14px; }
+.form input { font: inherit; font-size: 16px; min-height: 44px; padding: 8px 12px; border: 1px solid var(--line, #d5c6ad); background: var(--paper, #fff); color: var(--ink, #30261d); border-radius: 9px; }
+.form button, .manager button { justify-self: start; min-height: 42px; padding: 8px 16px; border: 1px solid var(--line, #d5c6ad); border-radius: 99px; font: inherit; color: var(--ink, #30261d); background: var(--surface, #fffaf0); cursor: pointer; }
+.form button { background: var(--ink, #30261d); color: var(--paper, #fffaf0); }
+.form button:disabled, .manager button:disabled { opacity: .55; cursor: not-allowed; }
+.request { padding: 12px 0; border-top: 1px solid var(--line, #d5c6ad); overflow-wrap: anywhere; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; }

@@ -156,7 +156,7 @@ export default function GuideSteps({ sample, viewer, alternate }: {
         </div>
         <div className={styles.mobileChapter} aria-live="polite">
           <div className={styles.mobileProgress}>
-            <span>Swipe to explore</span>
+            <span>Step {arrival.activeIndex + 1} of {chapters.length}</span>
             <div className={styles.mobileDots} role="group" aria-label="Sample steps">
               {chapters.map(({ id, label }, index) => (
                 <button

@@ -1,3 +1,5 @@
+'use client';
+
 import Link from 'next/link';
 
 const FEATURED_CATEGORIES = new Set([
@@ -60,6 +62,29 @@ export default function CategoryNav({
           </div>
         </details>
       ) : null}
+      <details className="cat-mobile">
+        <summary>
+          <span>Browse by occasion</span>
+          <strong>{active ?? 'All occasions'}</strong>
+        </summary>
+        <div className="cat-mobile-options">
+          {[null, ...categories].map((name) => (
+            <Link
+              key={name ?? 'all'}
+              className={active === name ? 'cat-chip is-on' : 'cat-chip'}
+              aria-current={active === name ? 'page' : undefined}
+              href={name ? `/?category=${encodeURIComponent(name)}#designs` : '/#designs'}
+              scroll={false}
+              onClick={(event) => {
+                const details = event.currentTarget.closest('details');
+                if (details) details.open = false;
+              }}
+            >
+              {name ?? 'All occasions'}
+            </Link>
+          ))}
+        </div>
+      </details>
     </nav>
   );
 }

@@ -2,6 +2,7 @@ import { guestHeads } from './checkin';
 import { findSeat } from './seating';
 import { privateImageUrl } from './storage';
 import { isConfirmedAttendee } from './rsvp-status';
+import { validGiftUrl } from './guest-info';
 import type { EventUpdate, Guest, Invitation } from './types';
 
 /**
@@ -70,7 +71,7 @@ function imageSource(
   invitationId: string,
   updatedAt: string | undefined,
   value: string | null | undefined,
-  slot: 'photo' | 'portrait' | 'backdrop' | 'registry',
+  slot: 'photo' | 'portrait' | 'backdrop' | 'registry' | `gift-${string}`,
   privateEvent: boolean,
   guestProof?: { guestId: string; token: string },
 ): string | null {
@@ -140,6 +141,10 @@ export function guestFacing(
     privateEvent,
     guestProof,
   );
+  const gifts = invitation.event.guestInfo?.gifts?.filter(gift => validGiftUrl(gift.url)).map(gift => {
+    const image = imageSource(invitation.id, invitation.updatedAt, gift.image, `gift-${gift.id}`, privateEvent, guestProof);
+    return { ...gift, image: image ?? undefined };
+  });
 
   return {
     id: invitation.id,
@@ -149,7 +154,8 @@ export function guestFacing(
     envelope: invitation.envelope,
     backdrop: { ...invitation.backdrop, image: backdropImage },
     event: invitation.event.guestInfo
-      ? { ...invitation.event, guestInfo: { ...invitation.event.guestInfo, registryImage: registryImage ?? undefined } }
+      ? { ...invitation.event, guestInfo: { ...invitation.event.guestInfo, registryImage: registryImage ?? undefined,
+        ...(gifts ? { gifts } : {}) } }
       : invitation.event,
     settings: invitation.settings,
     page: invitation.page,

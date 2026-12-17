@@ -7,6 +7,8 @@ import InvitationCard from '@/components/InvitationCard';
 import { useInvitationEditor } from '@/components/useInvitationEditor';
 import { FONTS } from '@/lib/fonts';
 import { uploadImage } from '@/lib/upload-image';
+import GatherlyIcon from '@/components/GatherlyIcon';
+import { localTimeToIso, zonedInputValue } from '@/lib/zoned-time';
 import GuestDetailsFields from './GuestDetailsFields';
 import { layersForDesign } from '@/lib/defaults';
 import {
@@ -19,7 +21,6 @@ import {
 import type { PlanKey } from '@/lib/plan-caps';
 import type { Invitation, PortraitShape } from '@/lib/types';
 import ClaimDraftAction from './ClaimDraftAction';
-import EventVisibilityToggle from './EventVisibilityToggle';
 import styles from './AppCardEditor.module.css';
 
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -69,7 +70,7 @@ export default function AppCardEditor({
   const [uploading, setUploading] = useState<'photo' | 'portrait' | 'registry' | null>(null);
   const [uploadError, setUploadError] = useState('');
   const [registryImageError, setRegistryImageError] = useState('');
-  const [locationNotice, setLocationNotice] = useState('');
+  const [dateError, setDateError] = useState('');
   const [section, setSection] = useState<Section | ''>('');
   const [adjustingLayerId, setAdjustingLayerId] = useState<string | null>(null);
   const [activeLayerId, setActiveLayerId] = useState<string | null>(null);
@@ -79,6 +80,21 @@ export default function AppCardEditor({
   const [, setHistoryRevision] = useState(0);
   const invitationHref = inv.ownerId ? `/app/i/${inv.id}` : `/i/${inv.id}`;
   const done = () => void afterSave(`${invitationHref}?guide=after-edit`);
+
+  function eventInput() {
+    return inv.event.timeZone ? zonedInputValue(inv.event.startsAt, inv.event.timeZone) : toLocalInput(inv.event.startsAt);
+  }
+  function setStartTime(value: string) {
+    try {
+      const date = new Date(value);
+      const next = inv.event.timeZone ? localTimeToIso(value, inv.event.timeZone)
+        : Number.isNaN(date.getTime()) ? '' : date.toISOString();
+      setDateError('');
+      update((draft) => { draft.event.startsAt = next; });
+    } catch (error) {
+      setDateError(error instanceof Error ? error.message : 'Choose a valid time.');
+    }
+  }
   const fullEditorHref = `/create?id=${encodeURIComponent(inv.id)}`;
   const fieldId = useId();
   const headings = useRef<Partial<Record<Section, HTMLHeadingElement | null>>>({});
@@ -91,29 +107,6 @@ export default function AppCardEditor({
   const panStart = useRef<{ x: number; y: number; originX: number; originY: number } | null>(null);
   const portraitInput = useRef<HTMLInputElement>(null);
   const photoInput = useRef<HTMLInputElement>(null);
-
-  function useVenueLocation() {
-    setLocationNotice('');
-    if (!navigator.geolocation) {
-      setLocationNotice('Location is not available in this browser.');
-      return;
-    }
-    navigator.geolocation.getCurrentPosition(
-      ({ coords }) => {
-        update((draft) => {
-          draft.discoverability = {
-            ...draft.discoverability,
-            area: draft.discoverability?.area ?? '',
-            latitude: Math.round(coords.latitude * 100) / 100,
-            longitude: Math.round(coords.longitude * 100) / 100,
-          };
-        });
-        setLocationNotice('Approximate venue location saved.');
-      },
-      () => setLocationNotice('Could not get your location. Allow access or try again at the venue.'),
-      { enableHighAccuracy: false, maximumAge: 60_000, timeout: 12_000 },
-    );
-  }
 
   function applySnapshot(snapshot: Invitation) {
     const next = structuredClone(snapshot);
@@ -374,7 +367,7 @@ export default function AppCardEditor({
     <nav className={styles.canvasTools} aria-label="Card editing tools">
       {(['select', 'pan', 'text', 'look', 'details', 'more'] as const).map((tool) => (
         <button key={tool} type="button" className={canvasTool === tool ? styles.toolActive : ''} aria-pressed={canvasTool === tool} onClick={() => { setCanvasTool(tool); if (tool === 'details' || tool === 'look') setDrawerExpanded(true); }}>
-          <span aria-hidden="true">{tool === 'select' ? '↖' : tool === 'pan' ? '✋' : tool === 'text' ? 'T' : tool === 'look' ? '◐' : tool === 'details' ? '◷' : '•••'}</span>
+          <GatherlyIcon name={({ select: 'pointer', pan: 'hand', text: 'text', look: 'palette', details: 'calendar', more: 'more' } as const)[tool]} size={22} />
           {tool === 'select' ? 'Select' : tool === 'pan' ? 'Pan' : tool === 'text' ? 'Text' : tool === 'look' ? 'Style' : tool === 'details' ? 'Details' : 'More'}
         </button>
       ))}
@@ -413,7 +406,8 @@ export default function AppCardEditor({
         <label className={styles.canvasField}>Invitation name<input className="input" value={inv.title} onChange={(e) => update((draft) => { draft.title = e.target.value; })} /></label>
         <label className={styles.canvasField}>Event title<input className="input" value={inv.event.title} onChange={(e) => update((draft) => { draft.event.title = e.target.value; })} /></label>
         <label className={styles.canvasField}>Hosts<input className="input" value={inv.event.host} onChange={(e) => update((draft) => { draft.event.host = e.target.value; })} /></label>
-        <label className={styles.canvasField}>Starts<input className="input" type="datetime-local" value={toLocalInput(inv.event.startsAt)} onChange={(e) => update((draft) => { const date = new Date(e.target.value); if (!Number.isNaN(date.getTime())) draft.event.startsAt = date.toISOString(); })} /></label>
+        <label className={styles.canvasField}>Starts<input className="input" type="datetime-local" value={eventInput()} onChange={(e) => setStartTime(e.target.value)} /></label>
+        {dateError && <p role="alert">{dateError}</p>}
         <label className={styles.canvasField}>Venue<input className="input" value={inv.event.location} onChange={(e) => update((draft) => { draft.event.location = e.target.value; })} /></label>
         <label className={styles.canvasField}>Address<input className="input" value={inv.event.address} onChange={(e) => update((draft) => { draft.event.address = e.target.value; })} /></label>
         <label className={styles.canvasField}>Description<textarea className="input" rows={2} value={inv.event.description} onChange={(e) => update((draft) => { draft.event.description = e.target.value; })} /></label>
@@ -803,14 +797,10 @@ export default function AppCardEditor({
               <input
                 className="input"
                 type="datetime-local"
-                value={toLocalInput(inv.event.startsAt)}
-                onChange={(e) =>
-                  update((draft) => {
-                    const date = new Date(e.target.value);
-                    if (!Number.isNaN(date.getTime())) draft.event.startsAt = date.toISOString();
-                  })
-                }
+                value={eventInput()}
+                onChange={(e) => setStartTime(e.target.value)}
               />
+              {dateError && <span role="alert">{dateError}</span>}
             </label>
             <label className="field">
               <span className="field-label">Venue</span>
@@ -853,26 +843,7 @@ export default function AppCardEditor({
 
           <section className="m-panel">
             <h2 tabIndex={-1} ref={(node) => { headings.current.advanced = node; }}>Advanced options</h2>
-            <EventVisibilityToggle
-              value={inv.settings.visibility ?? 'link-only'}
-              idPrefix={`card-editor-visibility-${inv.id}`}
-              onChange={(visibility) => update((draft) => { draft.settings.visibility = visibility; })}
-            />
-            {inv.settings.visibility === 'private' ? (
-              <p className={styles.fieldHelp}>Add guests and share only their signed personal invitation links.</p>
-            ) : null}
-            {inv.settings.visibility === 'public' ? (
-              <div className="event-discovery-settings">
-                <p className={styles.fieldHelp}>Anyone can discover and open a public event. Search shows only its title, date, host and approximate area, but the invitation page shows the full Address field. Leave Address blank or use a venue you are comfortable sharing publicly.</p>
-                <label className="field">
-                  <span className="field-label">Public area</span>
-                  <input className="input" maxLength={100} placeholder="e.g. East Village, New York" value={inv.discoverability?.area ?? ''} onChange={(event) => update((draft) => { draft.discoverability = { ...draft.discoverability, area: event.target.value.slice(0, 100) }; })} />
-                </label>
-                <button type="button" className="btn btn-ghost btn-small" onClick={useVenueLocation}>Set approximate venue location</button>
-                {locationNotice ? <p className={styles.fieldHelp} role="status">{locationNotice}</p> : null}
-                {typeof inv.discoverability?.latitude !== 'number' || typeof inv.discoverability?.longitude !== 'number' ? <p className={styles.fieldHelp}>Use this at the venue. Gatherly rounds the location and does not show its coordinates.</p> : null}
-              </div>
-            ) : null}
+            <p className={styles.fieldHelp}>Invitations are private. Share signed personal links with guests. Public discovery is managed in the Event Page editor.</p>
             <p>Edit portraits, photos, envelope artwork and RSVP settings in the full editor.</p>
             <Link
               href={fullEditorHref}

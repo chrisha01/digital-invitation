@@ -1,11 +1,13 @@
 import Link from 'next/link';
 import StartInvitation from '@/components/app/StartInvitation';
 import { requireUser } from '@/lib/auth';
+import { getAccountSettings } from '@/lib/account-settings';
 
 export const dynamic = 'force-dynamic';
 
 export default async function AppCreatePage() {
-  await requireUser('/app/create');
+  const user = await requireUser('/app/create');
+  const settings = await getAccountSettings(user.id);
 
   return (
     <main className="m-page m-page-create">
@@ -16,7 +18,7 @@ export default async function AppCreatePage() {
 
       <div className="m-create-options">
         <section className="m-panel m-quick-start-panel">
-          <StartInvitation quickSetup>
+          <StartInvitation quickSetup defaultTimeZone={settings?.timeZone}>
             Create draft
           </StartInvitation>
         </section>

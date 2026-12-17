@@ -1,0 +1,28 @@
+.section {
+  width: 100%;
+  max-width: 720px;
+  background: var(--surface, #fffdf9);
+  border: 1px solid var(--line, #ded3c5);
+  border-radius: 18px;
+  padding: clamp(18px, 3vw, 28px);
+  display: grid;
+  gap: 16px;
+}
+
+.heading h2, .heading p, .hint, .error, .success { margin: 0; }
+.heading h2 { font-size: 1.35rem; }
+.heading p, .hint { color: var(--muted, #746a5e); font-size: .92rem; line-height: 1.5; }
+.form { display: grid; gap: 12px; justify-items: start; }
+.form label { display: grid; gap: 6px; width: min(100%, 420px); font-weight: 600; }
+.form input, .form select { width: 100%; min-height: 44px; }
+.row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.tag { color: var(--muted, #746a5e); font-size: .85rem; border: 1px solid var(--line, #ded3c5); border-radius: 99px; padding: 4px 10px; }
+.details { border-top: 1px solid var(--line, #ded3c5); }
+.details summary { cursor: pointer; min-height: 44px; display: list-item; padding: 12px 0; font-weight: 600; }
+.details[open] > :not(summary) { margin-top: 8px; }
+.error { color: #a13028; }
+.success { color: #285b43; }
+.section a:focus-visible, .section summary:focus-visible, .section button:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+@media (max-width: 520px) {
+  .form > button { width: 100%; }
+}

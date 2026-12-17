@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { canManage, isOwner } from '@/lib/access';
 import { currentUserFromRequest, readSession, SESSION_COOKIE } from '@/lib/auth';
 import { DESIGNS } from '@/lib/designs';
-import { discardImages, imageUrls } from '@/lib/images';
+import { canAttachGiftImages, canAttachManagedImages, discardImages, imageUrls } from '@/lib/images';
 import { PLAN_LABELS } from '@/lib/plan-caps';
 import { deleteInvitation, getInvitation, mutateInvitation } from '@/lib/store';
 import type { Invitation } from '@/lib/types';
@@ -31,7 +31,7 @@ export async function GET(request: Request, ctx: { params: Promise<{ id: string 
   const user = await currentUserFromRequest(request);
   const { id } = await ctx.params;
   const invitation = await getInvitation(id);
-  if (!invitation || (!canManage(invitation, user) && !(await hasDraftAccess(request, id)))) {
+  if (!invitation || (!canManage(invitation, user) && !(!invitation.ownerId && await hasDraftAccess(request, id)))) {
     return NextResponse.json({ error: 'Not found' }, { status: 404 });
   }
   return NextResponse.json({ invitation }, { headers: { 'cache-control': 'private, no-store' } });
@@ -41,7 +41,7 @@ export async function PUT(request: Request, ctx: { params: Promise<{ id: string 
   const user = await currentUserFromRequest(request);
   const { id } = await ctx.params;
   const existing = await getInvitation(id);
-  if (!existing || (!canManage(existing, user) && !(await hasDraftAccess(request, id)))) {
+  if (!existing || (!canManage(existing, user) && !(!existing.ownerId && await hasDraftAccess(request, id)))) {
     return NextResponse.json({ error: 'Not found' }, { status: 404 });
   }
 
@@ -59,9 +59,19 @@ export async function PUT(request: Request, ctx: { params: Promise<{ id: string 
 
   const guestInfo = parseGuestInfo(body.event.guestInfo ?? existing.event.guestInfo);
   if (!guestInfo.ok) return NextResponse.json({ error: guestInfo.error }, { status: 400 });
+  if (!canAttachGiftImages(guestInfo.value, user?.id ?? null, existing.ownerId ?? null, imageUrls(existing))) {
+    return NextResponse.json({ error: 'Choose gift photos uploaded by the event owner or your account.' }, { status: 403 });
+  }
+  if (!canAttachManagedImages(imageUrls({ card: body.card, backdrop: body.backdrop }), user?.id ?? null,
+    existing.ownerId ?? null, imageUrls(existing))) {
+    return NextResponse.json({ error: 'Choose photos uploaded by the event owner or your account.' }, { status: 403 });
+  }
   body.event = { ...body.event, guestInfo: guestInfo.value };
 
-  const nextVisibility = body.settings.visibility ?? existing.settings.visibility;
+  // Invitation artwork is shared through personal guest links. Public
+  // discovery is controlled separately by the published Event Page.
+  body.settings = { ...body.settings, visibility: 'private' };
+  const nextVisibility = 'private';
   if (nextVisibility === 'private') {
     const legacyKeys = imageUrls(existing)
       .filter(isLegacyPublicImageUrl)

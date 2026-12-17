@@ -12,6 +12,7 @@ import { hasManageableInvitation } from '@/lib/store';
 import DesignFonts from '@/components/DesignFonts';
 import EnvelopeCard from '@/components/EnvelopeCard';
 import GuideSteps from '@/components/home/GuideSteps';
+import HomeEventPages from '@/components/home/HomeEventPages';
 import HomeFaq, { HOME_FAQ } from '@/components/home/HomeFaq';
 import InvitationCard from '@/components/InvitationCard';
 import { buildInvitation } from '@/lib/defaults';
@@ -190,7 +191,7 @@ export default async function HomePage({
   // Absolute URLs for structured data; matches the sitemap's fallback origin.
   const origin = process.env.APP_URL?.trim().replace(/\/+$/, '') || 'https://withgatherly.com';
   const siteDescription =
-    'Create free online invitations, choose any design, and collect RSVPs in one place.';
+    'Create free online invitations, collect RSVPs, and publish customizable Event Pages with Gatherly Suite.';
   const structuredData = {
     '@context': 'https://schema.org',
     '@graph': [
@@ -226,6 +227,7 @@ export default async function HomePage({
           'Manage guest lists and personal RSVP links',
           'Customize invitation designs, photos, colours and fonts',
           'Manage event seating and guest check-in',
+          'Publish customizable Event Pages on the Suite plan',
         ],
         publisher: { '@id': `${origin}/#organization` },
       },
@@ -257,14 +259,13 @@ export default async function HomePage({
       <section className="hero">
         <div className="hero-copy">
           <div className="hero-intro">
-            <h1>Create online invitations and track RSVPs</h1>
-            <p className="hero-eyebrow">One free invitation at a time</p>
+            <h1>Create free invitations and track RSVPs</h1>
             <p className="hero-sub">
               Choose a design, add your event details, and share a link. Guests can RSVP without an account.
             </p>
             <div className="hero-actions">
               {showWorkspace ? (
-                <Link href="/app" className="btn btn-primary btn-large">Your invitations</Link>
+                <Link href="/app/create" className="btn btn-primary btn-large">Create an invitation</Link>
               ) : (
                 <CreateCta signedIn={Boolean(user)} className="btn btn-primary btn-large">Create an invitation</CreateCta>
               )}
@@ -278,22 +279,6 @@ export default async function HomePage({
         <HeroMail
           envelope={<EnvelopeCard envelope={hero.envelope} designSlug={hero.designSlug} guestName="Sample Guest" />}
           card={<InvitationCard inv={heroCard} />}
-        />
-      </section>
-
-      <section className="section" id="how" tabIndex={-1} aria-labelledby="tour-title">
-        <div className="section-head">
-          <h2 id="tour-title">How it works</h2>
-        </div>
-        <noscript>
-          <p className="sample-no-script">
-            JavaScript is needed to try the interactive sample. <Link href="/sample">View the sample invitation</Link> without it.
-          </p>
-        </noscript>
-        <GuideSteps
-          sample={sampleInvitation}
-          viewer={sampleViewer}
-          alternate={{ designSlug: alternate.designSlug, card: alternate.card }}
         />
       </section>
 
@@ -389,9 +374,25 @@ export default async function HomePage({
         ) : null}
       </section>
 
-      <section className="section" id="more">
+      <section className="section" id="how" tabIndex={-1} aria-labelledby="tour-title">
         <div className="section-head">
-          <h2>Helpful on the day</h2>
+          <h2 id="tour-title">How it works</h2>
+        </div>
+        <noscript>
+          <p className="sample-no-script">
+            JavaScript is needed to try the interactive sample. <Link href="/sample">View the sample invitation</Link> without it.
+          </p>
+        </noscript>
+        <GuideSteps
+          sample={sampleInvitation}
+          viewer={sampleViewer}
+          alternate={{ designSlug: alternate.designSlug, card: alternate.card }}
+        />
+      </section>
+
+      <section className="section home-guest-tools" id="more" aria-labelledby="guest-tools-title">
+        <div className="section-head">
+          <h2 id="guest-tools-title">Manage your event</h2>
         </div>
         <div className="more-grid">
           {EXTRAS.map((extra) => (
@@ -434,14 +435,9 @@ export default async function HomePage({
             </article>
           ))}
         </div>
-      </section>
-
-      <section className="section" id="together">
-        <div className="section-head">
-          <h2>Invite a co-host</h2>
-        </div>
-        <div className="together">
+        <div className="together home-guest-tools-body" id="together">
           <div className="together-copy">
+            <h3>Invite a co-host</h3>
             <p>Share the guest list, RSVPs and check-in with co-hosts. You stay the owner.</p>
           </div>
           <div className="cohost-panel">
@@ -460,28 +456,15 @@ export default async function HomePage({
                 <span className="cohost-role">Co-host</span>
               </li>
             </ul>
-            <p className="guide-panel-note">Co-hosts can manage guests and check-in; only you own the invitation.</p>
           </div>
         </div>
       </section>
 
-      <section className="section moments-promo" id="moments" aria-labelledby="moments-title">
-        <div className="moments-promo-copy">
-          <span className="moments-suite-badge">Suite plan feature</span>
-          <h2 id="moments-title">The moments between the moments.</h2>
-          <p className="moments-promo-lede">
-            Guests scan one event QR, take photos in their browser, and add them to the shared album. No app download needed.
-          </p>
-          <ul className="moments-promo-points">
-            <li>Photos stay private while you review them</li>
-            <li>You choose when the album is revealed</li>
-          </ul>
-          <div className="moments-promo-actions">
-            <a className="btn btn-primary" href="https://moments.withgatherly.com" target="_blank" rel="noreferrer">
-              Explore Gatherly Moments <span aria-hidden="true">↗</span>
-            </a>
-          </div>
-        </div>
+      <section className="section home-suite" id="suite" tabIndex={-1} aria-labelledby="suite-title">
+        <div className="section-head"><h2 id="suite-title">More with Suite</h2></div>
+        <div className="home-suite-grid">
+          <HomeEventPages />
+          <article className="home-suite-moments" id="moments" tabIndex={-1} aria-labelledby="moments-title">
         <div className="moments-promo-art" aria-hidden="true">
           <div className="moments-device">
             <div className="moments-device-top"><span>Gatherly <i>Moments</i></span><span className="moments-device-dots">•••</span></div>
@@ -494,9 +477,31 @@ export default async function HomePage({
             <div className="moments-device-status"><span className="moments-device-status-dot" /> Camera open for guests</div>
           </div>
         </div>
+        <div className="moments-promo-copy">
+          <h3 id="moments-title">Gatherly Moments</h3>
+          <p className="moments-promo-lede">
+            Guests scan an event QR to add photos in their browser. Review them privately and choose when to reveal the album.
+          </p>
+          <div className="moments-promo-actions">
+            <a className="btn btn-primary" href="https://moments.withgatherly.com" target="_blank" rel="noreferrer">
+              Explore Gatherly Moments <span aria-hidden="true">↗</span>
+            </a>
+          </div>
+        </div>
+          </article>
+        </div>
       </section>
 
       <HomeFaq />
+
+      <section className="home-final-cta" aria-labelledby="final-cta-title">
+        <h2 id="final-cta-title">Ready to send an invitation?</h2>
+        {showWorkspace ? (
+          <Link href="/app/create" className="btn btn-primary btn-large">Create an invitation</Link>
+        ) : (
+          <CreateCta signedIn={Boolean(user)} className="btn btn-primary btn-large">Create an invitation</CreateCta>
+        )}
+      </section>
 
       </main>
 
@@ -513,6 +518,7 @@ export default async function HomePage({
           <h3>Product</h3>
           <a href="#how">How it works</a>
           <a href="#designs">Designs</a>
+          <a href="#event-pages">Event Pages</a>
           <a href="#moments">Gatherly Moments</a>
           <a href="#faq">FAQ</a>
         </nav>

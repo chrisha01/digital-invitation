@@ -18,5 +18,7 @@
   "0016_manual_album_visibility.sql",
   "0017_short_shared_links.sql",
   "0018_anonymous_draft_claims.sql",
-  "0019_nearby_event_discovery.sql"
+  "0019_nearby_event_discovery.sql",
+  "0020_account_settings.sql",
+  "0021_event_page_requests.sql"
 ]

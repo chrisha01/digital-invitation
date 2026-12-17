@@ -13,6 +13,7 @@ import { REMINDER_AUDIENCES } from '@/lib/reminder-audience';
 import useManageTools from '@/components/useManageTools';
 import PlanUpgrade from '@/components/app/PlanUpgrade';
 import EventUpdates from '@/components/app/EventUpdates';
+import GuestDiscussion from '@/components/GuestDiscussion';
 import type { Invitation, ReminderAudience, TextAudience } from '@/lib/types';
 
 /** Reminders, guest messages and co-hosts: the dashboard's side of the app. */
@@ -117,6 +118,10 @@ export default function AppManage({
         <p className="m-sub">Nudge replies, write to guests and share the work.</p>
       </header>
 
+      {plan === 'suite' && <div id="guest-discussion">
+        <a className="m-meta" href={`/app/i/${encodeURIComponent(initial.id)}/event-page#discussion`}>Edit discussion access in Event Page editor ›</a>
+        <GuestDiscussion invitationId={initial.id} manage />
+      </div>}
       <EventUpdates invitationId={initial.id} initial={initial.updates ?? []} />
 
       <section id="co-hosts" className="m-panel">

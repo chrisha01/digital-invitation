@@ -2,7 +2,6 @@ import Link from 'next/link';
 import type { Invitation } from '@/lib/types';
 import InvitationCard from '@/components/InvitationCard';
 import AppShareLink from './AppShareLink';
-import DraftVisibilityControl from './DraftVisibilityControl';
 import { guestsOnPlan } from '@/lib/plan-caps';
 
 export default function AnonymousDraftOverview({ invitation }: { invitation: Invitation }) {
@@ -31,11 +30,6 @@ export default function AnonymousDraftOverview({ invitation }: { invitation: Inv
         </div>
       </section>
 
-      <section className="m-panel" aria-label="Event visibility">
-        <p className="m-eyebrow">Privacy and discovery</p>
-        <h2>Who can see this event?</h2>
-        <DraftVisibilityControl invitation={invitation} />
-      </section>
 
       {invitation.settings.visibility !== 'private' ? (
         <AppShareLink id={invitation.id} sectionId="share-invitation" />

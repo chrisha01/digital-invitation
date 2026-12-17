@@ -182,6 +182,7 @@ export type Block = {
 export type EventDetails = {
   title: string;
   host: string;
+  timeZone?: string;
   startsAt: string;
   endsAt: string;
   location: string;
@@ -191,10 +192,25 @@ export type EventDetails = {
   guestInfo?: GuestInfo;
 };
 
+/** A host-curated suggestion. It does not represent a reservation or purchase. */
+export type GuestGift = {
+  id: string;
+  url: string;
+  title?: string;
+  siteName?: string;
+  image?: string;
+  note?: string;
+  quantity?: number;
+  priority?: 'favorite' | 'normal';
+};
+
 export type GuestInfo = {
   giftNote?: string;
   registryUrl?: string;
   registryImage?: string;
+  registryTitle?: string;
+  registrySiteName?: string;
+  gifts?: GuestGift[];
   parking?: string;
   accessibility?: string;
   customDetails?: Array<{ id: string; label: string; value: string }>;
@@ -365,6 +381,10 @@ export type Reminder = {
 
 export type Invitation = {
   id: string;
+  /** Separate draft and published snapshots for the Suite Event Page. */
+  eventPage?: import('./event-page').EventPageState;
+  /** Host-managed discussion, excluded from public invitation projections. */
+  guestDiscussion?: import('./guest-discussion').GuestDiscussion;
   /** account that owns it; missing on invitations made before accounts existed */
   ownerId?: string;
   /** co-host emails that can see replies and seat guests */
@@ -407,6 +427,8 @@ export type Invitation = {
 
 export type InvitationSummary = {
   id: string;
+  /** Account display name of the invitation owner, when available to a co-host. */
+  ownerName?: string;
   title: string;
   designSlug: string;
   updatedAt: string;

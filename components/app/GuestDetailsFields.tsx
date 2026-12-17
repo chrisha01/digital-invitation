@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import type { GuestInfo } from '@/lib/types';
+import GiftListEditor from './GiftListEditor';
 import styles from './GuestDetailsFields.module.css';
 
 export default function GuestDetailsFields({
@@ -25,7 +26,7 @@ export default function GuestDetailsFields({
 }) {
   const info = guestInfo ?? {};
   const hasDetails = Boolean(
-    dressCode || info.giftNote || info.registryUrl || info.registryImage || info.parking ||
+    dressCode || info.giftNote || info.registryUrl || info.registryImage || info.gifts?.length || info.parking ||
     info.accessibility || info.customDetails?.some((item) => item.label || item.value),
   );
   const [open, setOpen] = useState(hasDetails);
@@ -46,15 +47,12 @@ export default function GuestDetailsFields({
           <span>Gift note</span>
           <textarea className="input textarea" rows={2} maxLength={500} value={info.giftNote ?? ''} onChange={(event) => patch({ giftNote: event.target.value })} placeholder="Your presence is the best gift…" />
         </label>
-        <label className={styles.field}>
-          <span>Gift registry link <small>Optional</small></span>
-          <input className="input" type="url" maxLength={2048} value={info.registryUrl ?? ''} onChange={(event) => patch({ registryUrl: event.target.value })} placeholder="https://…" />
-        </label>
-        <div className={styles.product}>
+        <GiftListEditor info={info} onChange={patch} />
+        {info.registryImage && !info.registryUrl && <div className={styles.product}>
           {info.registryImage ? <img src={info.registryImage} alt="Gift registry product thumbnail" /> : null}
           <div>
             <strong>Product photo</strong>
-            <p>Add a thumbnail to show guests what you mean. We won’t fetch images from the registry site.</p>
+            <p>Use the store preview or upload your own thumbnail.</p>
             <label className={styles.upload}>
               {imageUploading ? 'Uploading…' : info.registryImage ? 'Replace photo' : 'Add product photo'}
               <input type="file" accept="image/*" disabled={imageUploading} onChange={(event) => { onImagePick(event.target.files?.[0] ?? null); event.currentTarget.value = ''; }} />
@@ -62,7 +60,7 @@ export default function GuestDetailsFields({
             {info.registryImage ? <button className={styles.remove} type="button" onClick={() => patch({ registryImage: undefined })}>Remove</button> : null}
             {imageError ? <p className={styles.error} role="alert">{imageError}</p> : null}
           </div>
-        </div>
+        </div>}
         <label className={styles.field}>
           <span>Parking and arrival</span>
           <textarea className="input textarea" rows={2} maxLength={500} value={info.parking ?? ''} onChange={(event) => patch({ parking: event.target.value })} placeholder="Parking, entrance or transit details" />

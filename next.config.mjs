@@ -14,6 +14,7 @@ const reportOnlyCsp = [
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "font-src 'self' https://fonts.gstatic.com",
   "img-src 'self' https: data: blob:",
+  "frame-src 'self' https://maps.google.com https://www.google.com",
   "connect-src 'self'",
   "worker-src 'self' blob:",
 ].join('; ');

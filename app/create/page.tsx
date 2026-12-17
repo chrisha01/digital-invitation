@@ -9,6 +9,7 @@ import CreateInvitationWorkspace from '@/components/app/CreateInvitationWorkspac
 import PendingDraftPrompt from '@/components/app/PendingDraftPrompt';
 import { canManage } from '@/lib/access';
 import { currentUser, requireUser } from '@/lib/auth';
+import { getAccountSettings } from '@/lib/account-settings';
 import { getInvitation, ownerPlan } from '@/lib/store';
 import { draftProofFromRequest, hasDraftAccess } from '@/lib/draft-access';
 import { DESIGNS } from '@/lib/designs';
@@ -77,6 +78,7 @@ export default async function CreatePage({
 
   // Viewing this page writes nothing: the invitation is created by the button,
   // so a prefetch, a refresh or a return here cannot leave duplicates behind.
+  const settings = user ? await getAccountSettings(user.id) : null;
   return (
     <main className="m-page">
       <header className="m-head">
@@ -89,6 +91,7 @@ export default async function CreatePage({
       </header>
 
       <CreateInvitationWorkspace
+        defaultTimeZone={settings?.timeZone}
         design={design}
         signedIn={Boolean(user)}
         designs={DESIGNS.map(({ slug, name, category, newTemplate }) => ({

@@ -1,5 +1,7 @@
 'use client';
 
+import { IconLabel } from '@/components/GatherlyIcon';
+
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -67,6 +69,7 @@ export default function AppGuestManager({
   const [shared, setShared] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
+  const [openActions, setOpenActions] = useState<string | null>(null);
   const [removedGuest, setRemovedGuest] = useState<Guest | null>(null);
   const [managementNotice, setManagementNotice] = useState('');
   const editName = useRef<HTMLInputElement>(null);
@@ -210,20 +213,21 @@ export default function AppGuestManager({
   // Only people who left a number and agreed to be texted may be copied out.
   const phoneList = guests.filter((guest) => guest.phone && guest.smsConsent);
 
-  async function shareGuestLink(guest: Guest) {
+  async function shareGuestLink(guest: Guest, eventPage = false) {
     const code = guestLinks[guest.id];
     if (!code) return;
     clearCopy();
-    const path = `/g/${encodeURIComponent(code)}`;
+    const path = `/g/${encodeURIComponent(code)}${eventPage ? '?page=event' : ''}`;
+    const shareKey = eventPage ? `${guest.id}:event` : guest.id;
     const url = origin ? `${origin}${path}` : `${window.location.origin}${path}`;
     if (typeof navigator.share === 'function') {
       try {
         await navigator.share({
-          title: `${guest.name}’s invitation`,
-          text: `Share this personal invitation link with ${guest.name}.`,
+          title: eventPage ? `${guest.name}’s Event Page` : `${guest.name}’s invitation`,
+          text: eventPage ? `Personal Event Page link for ${guest.name}.` : `Share this personal invitation link with ${guest.name}.`,
           url,
         });
-        setShared(guest.id);
+        setShared(shareKey);
         window.setTimeout(() => setShared(null), 1600);
         return;
       } catch (problem) {
@@ -234,7 +238,7 @@ export default function AppGuestManager({
     }
     const result = await clipboardCopy(url);
     if (result?.outcome === 'copied') {
-      setCopied(guest.id);
+      setCopied(shareKey);
       window.setTimeout(() => setCopied(null), 1600);
     }
   }
@@ -272,7 +276,7 @@ export default function AppGuestManager({
         <p className="m-sub">Replies and the door, in one place.</p>
         <div>
           <Link href={`/host/${initial.id}/checkin`} className="btn btn-ghost">
-            Scan guest pass
+            <IconLabel name="scan">Scan guest pass</IconLabel>
           </Link>
         </div>
       </header>
@@ -451,7 +455,12 @@ export default function AppGuestManager({
                   {guest.approvalStatus === 'declined' ? <small className="m-approval-state">Request declined</small> : null}
                   {guest.id === addedGuest?.id ? <span className={styles.badge}>Just added</span> : null}
                 </span>
-                <div className="m-guest-controls">
+                <div className="m-guest-controls" onKeyDown={(event) => {
+                  if (event.key === 'Escape' && openActions === guest.id) {
+                    setOpenActions(null);
+                    event.currentTarget.querySelector<HTMLButtonElement>('[data-more-trigger]')?.focus();
+                  }
+                }}>
                   {!guest.companionOf && isAwaitingApproval(guest) ? (
                     <>
                       <button type="button" className="btn btn-primary btn-small" disabled={writing} onClick={() => void patchGuest(guest, { approvalStatus: 'approved' })}>Approve</button>
@@ -480,13 +489,20 @@ export default function AppGuestManager({
                     title={isBlockedFromCheckIn(guest) ? 'Only approved guests can check in' : undefined}
                     onClick={() => void toggleCheckIn(guest)}
                   >
-                    {guest.checkedInAt ? 'Checked in ✓' : 'Check in'}
+                    <IconLabel name="check">{guest.checkedInAt ? 'Checked in' : 'Check in'}</IconLabel>
                   </button>
-                  <details className={styles.moreActions}>
-                    <summary className={`btn btn-ghost btn-small ${styles.moreSummary}`} aria-label={`More actions for ${guest.name}`}>
-                      More
-                    </summary>
-                    <div className={styles.moreActionsPanel}>
+                  <button
+                    type="button"
+                    data-more-trigger
+                    className={`btn btn-ghost btn-small ${styles.moreSummary}`}
+                    aria-label={`More actions for ${guest.name}`}
+                    aria-expanded={openActions === guest.id}
+                    aria-controls={`guest-actions-${guest.id}`}
+                    onClick={() => setOpenActions(openActions === guest.id ? null : guest.id)}
+                  >
+                    More
+                  </button>
+                  <div id={`guest-actions-${guest.id}`} hidden={openActions !== guest.id} className={styles.moreActionsPanel}>
                       {!guest.companionOf && isAwaitingApproval(guest) ? (
                         <>
                           {initial.settings.waitlistEnabled === true ? <button type="button" className="btn btn-ghost btn-small" disabled={writing} onClick={() => void patchGuest(guest, { approvalStatus: 'waitlisted' })}>Waitlist</button> : null}
@@ -500,8 +516,16 @@ export default function AppGuestManager({
                         aria-label={`${nativeShareAvailable ? 'Share' : 'Copy'} ${guest.name}'s personal link`}
                         onClick={() => void shareGuestLink(guest)}
                       >
-                        {shared === guest.id ? 'Shared' : copied === guest.id ? 'Copied' : nativeShareAvailable ? 'Share' : 'Copy link'}
+                        <IconLabel name={shared === guest.id || copied === guest.id ? 'check' : nativeShareAvailable ? 'share' : 'link'}>{shared === guest.id ? 'Shared' : copied === guest.id ? 'Copied' : nativeShareAvailable ? 'Share' : 'Copy link'}</IconLabel>
                       </button>
+                      {plan === 'suite' && initial.eventPage?.published && <button
+                        type="button" className="btn btn-ghost btn-small" disabled={!guestLinks[guest.id]}
+                        aria-label={`${nativeShareAvailable ? 'Share' : 'Copy'} ${guest.name}'s personal Event Page link`}
+                        onClick={() => void shareGuestLink(guest, true)}>
+                        <IconLabel name={shared === `${guest.id}:event` || copied === `${guest.id}:event` ? 'check' : 'share'}>
+                          {shared === `${guest.id}:event` ? 'Shared' : copied === `${guest.id}:event` ? 'Copied' : 'Event Page link'}
+                        </IconLabel>
+                      </button>}
                       <button
                         type="button"
                         className="btn btn-ghost btn-small"
@@ -510,7 +534,7 @@ export default function AppGuestManager({
                         aria-expanded={editing === guest.id}
                         onClick={() => { setError(null); setEditing(editing === guest.id ? null : guest.id); }}
                       >
-                        Edit
+                        <IconLabel name="edit">Edit</IconLabel>
                       </button>
                       <button
                         type="button"
@@ -519,10 +543,9 @@ export default function AppGuestManager({
                         aria-label={`Remove ${guest.name}`}
                         onClick={() => void removeGuest(guest)}
                       >
-                        Remove
+                        <IconLabel name="trash">Remove</IconLabel>
                       </button>
-                    </div>
-                  </details>
+                  </div>
                 </div>
                 {editing === guest.id ? (
                   <form className={`m-form ${styles.editForm}`} aria-label={`Edit ${guest.name}`} onSubmit={(e) => void saveGuest(e, guest)}>

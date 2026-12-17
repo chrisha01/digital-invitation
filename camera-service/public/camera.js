@@ -6,6 +6,21 @@ const eventMatch = location.pathname.match(/^\/(?:event|e)\/([A-Za-z0-9_-]{12,32
 const hostMatch = location.pathname.match(/^\/host\/([A-Za-z0-9_-]{20,32})$/);
 const UPLOAD_DB = 'gatherly-moments-uploads';
 const UPLOAD_STORE = 'photos';
+// The same 24px outline language as the Gatherly workspace. Only static,
+// trusted paths are interpolated into markup.
+const iconPaths = {
+  camera: '<path d="M4 8h3l1.5-2.5h7L17 8h3a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2Z"/><circle cx="12" cy="14" r="3.5"/>',
+  left: '<path d="M19 12H5m7-7-7 7 7 7"/>',
+  right: '<path d="M5 12h14m-7-7 7 7-7 7"/>',
+  external: '<path d="M7 17 17 7M8 7h9v9"/>',
+  close: '<path d="m6 6 12 12M18 6 6 18"/>',
+  download: '<path d="M12 3v12m-5-5 5 5 5-5M4 17v3h16v-3"/>',
+  trash: '<path d="M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 4v5m4-5v5"/>',
+  link: '<path d="m10 13 4-4m-6 7-1 1a3.5 3.5 0 0 1-5-5l4-4a3.5 3.5 0 0 1 5 0m2 0 1-1a3.5 3.5 0 0 1 5 5l-4 4a3.5 3.5 0 0 1-5 0"/>',
+};
+const icon = (name) => iconPaths[name]
+  ? `<svg class="moments-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${iconPaths[name]}</svg>`
+  : '';
 let guestQueue = null;
 let stagedPhoto = null;
 updateTopbarScrollState();
@@ -233,7 +248,7 @@ function updateGuestQueueUi(context) {
   } else if (available > 0 && card && queued) {
     const label = document.querySelector('label[for="camera-file"]');
     if (label && !document.querySelector('#camera-file')?.disabled) {
-      label.innerHTML = 'Take another photo <span aria-hidden="true">↗</span>';
+      label.innerHTML = `Take another photo ${icon('camera')}`;
     }
   }
 }
@@ -341,7 +356,7 @@ function landing() {
         <p class="lede">A shared camera for the little moments happening around the room. Guests scan one QR, take a few photos, and the album stays private until you open it.</p>
         <p class="plan-availability">Available only on the Suite plan</p>
         <div class="landing-actions">
-          <a class="button" href="https://withgatherly.com/create">Make an invitation <span aria-hidden="true">↗</span></a>
+          <a class="button" href="https://withgatherly.com/create">Make an invitation ${icon('external')}</a>
           <a class="button secondary" href="https://withgatherly.com/#how">See Gatherly</a>
         </div>
         <p class="landing-footnote">No app download for guests. No public album until you say so.</p>
@@ -416,16 +431,16 @@ function posterDesignMarkup(event, poster, cardClass = '') {
 function photoViewer(canRemove = false) {
   return `<dialog class="photo-viewer" id="photo-viewer" aria-label="Photo viewer">
     <div class="photo-viewer-shell">
-      <button class="photo-viewer-close" type="button" aria-label="Close photo viewer">×</button>
-      <button class="photo-viewer-step photo-viewer-prev" type="button" aria-label="Previous photo">‹</button>
+      <button class="photo-viewer-close" type="button" aria-label="Close photo viewer">${icon('close')}</button>
+      <button class="photo-viewer-step photo-viewer-prev" type="button" aria-label="Previous photo">${icon('left')}</button>
       <figure class="photo-viewer-content">
         <img id="photo-viewer-image" alt="Full-size event photo">
         <figcaption id="photo-viewer-caption" aria-live="polite"></figcaption>
       </figure>
-      <button class="photo-viewer-step photo-viewer-next" type="button" aria-label="Next photo">›</button>
+      <button class="photo-viewer-step photo-viewer-next" type="button" aria-label="Next photo">${icon('right')}</button>
       <div class="photo-viewer-actions">
-        <a class="button photo-viewer-download" id="photo-viewer-download" download>Download photo</a>
-        ${canRemove ? '<button class="button secondary photo-viewer-remove" id="photo-viewer-remove" type="button">Remove photo</button>' : ''}
+        <a class="button photo-viewer-download" id="photo-viewer-download" download>${icon('download')} Download photo</a>
+        ${canRemove ? `<button class="button secondary photo-viewer-remove" id="photo-viewer-remove" type="button">${icon('trash')} Remove photo</button>` : ''}
       </div>
     </div>
   </dialog>`;
@@ -525,12 +540,12 @@ async function guestPage(slug) {
     ${event.status !== 'revealed' && event.revealAt ? `<section class="reveal-countdown-card"><p class="eyebrow">The album opens in</p><strong id="reveal-countdown" data-reveal-at="${escape(event.revealAt)}"></strong><p>Every photo is waiting for its moment.</p></section>` : ''}
     ${isCollecting && remaining > 0 ? `
       <section class="capture-card">
-        <span class="capture-icon" aria-hidden="true">◎</span>
+        <span class="capture-icon" aria-hidden="true">${icon('camera')}</span>
         <h3>Make one count.</h3>
         <p id="capture-count">${escape(remaining)} ${remaining === 1 ? 'shot' : 'shots'} available. Review each photo before using a shot.</p>
         <div class="capture-picker" id="capture-picker">
           <input id="camera-file" type="file" accept="image/*" capture="environment">
-          <label for="camera-file">Take a photo <span aria-hidden="true">↗</span></label>
+          <label for="camera-file">Take a photo ${icon('camera')}</label>
         </div>
         <section class="photo-review" id="photo-review" aria-labelledby="photo-review-title" hidden>
           <div class="photo-review-image"><img id="photo-review-image" alt="Selected photo preview"></div>
@@ -604,7 +619,7 @@ async function upload(input, queueContext, file = input.files?.[0]) {
     queueContext.pending.push(queued);
     input.value = '';
     input.disabled = false;
-    if (label) label.innerHTML = 'Take another photo <span aria-hidden="true">↗</span>';
+    if (label) label.innerHTML = `Take another photo ${icon('camera')}`;
     updateGuestQueueUi(queueContext);
     queueStatus('Photo saved on this device. Uploading while this page is open…');
     void uploadQueuedPhotos(queueContext);
@@ -612,7 +627,7 @@ async function upload(input, queueContext, file = input.files?.[0]) {
     status.textContent = error.message;
     input.disabled = false;
     input.value = '';
-    if (label) label.innerHTML = 'Try another photo <span aria-hidden="true">↗</span>';
+    if (label) label.innerHTML = `Try another photo ${icon('camera')}`;
   }
 }
 
@@ -641,7 +656,7 @@ function renderHost(data) {
   const cameraWindowLocked = event.status === 'closed' || Boolean(event.opensAt && Date.now() >= new Date(event.opensAt).getTime());
   app.innerHTML = `
     <header class="event-head">
-      <div><a class="button secondary return-to-gatherly" href="${escape(event.returnUrl)}"><span aria-hidden="true">←</span> Back to invitation</a><p class="eyebrow">Your Gatherly Moments album</p><h1>${escape(event.title)}</h1><p class="lede">${escape(dateText(event.startsAt))}</p></div>
+      <div><a class="button secondary return-to-gatherly" href="${escape(event.returnUrl)}">${icon('left')} Back to invitation</a><p class="eyebrow">Your Gatherly Moments album</p><h1>${escape(event.title)}</h1><p class="lede">${escape(dateText(event.startsAt))}</p></div>
       <div class="camera-stats"><strong>${escape(stats.photos)}</strong><span>${escape(stats.guests)} ${stats.guests === 1 ? 'guest' : 'guests'} shared</span></div>
     </header>
     <div class="host-tools">
@@ -664,7 +679,7 @@ function renderHost(data) {
           <p class="schedule-help">Queued photos taken during the camera window can upload until the reveal. Any still waiting when the album opens stay on that guest’s device. Times use your device’s timezone.</p>
         </div>
         <div class="host-actions">
-          <button class="button secondary" type="button" data-copy-link>Copy guest link</button>
+          <button class="button secondary" type="button" data-copy-link>${icon('link')} Copy guest link</button>
           ${collecting ? '<button class="button secondary" type="button" id="close-camera">Close camera</button>' : ''}
           <label class="album-visibility-toggle" for="toggle-album-reveal"><input id="toggle-album-reveal" type="checkbox" role="switch" ${revealed ? 'checked' : ''}><span class="album-toggle-track" aria-hidden="true"><span></span></span><span id="album-visibility-label">${revealed ? 'Album visible to guests' : 'Album private'}</span></label>
         </div>

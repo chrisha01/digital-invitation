@@ -4,12 +4,13 @@ import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import BrandMark from '@/components/BrandMark';
 import SignOutButton from '@/components/SignOutButton';
+import { IconLabel } from '@/components/GatherlyIcon';
 
 const sections = [
-  ['#how', 'How it works'],
-  ['#designs', 'Designs'],
-  ['#moments', 'Moments'],
-  ['#faq', 'FAQ'],
+  ['#designs', 'Designs', 'design'],
+  ['#how', 'How it works', 'layers'],
+  ['#suite', 'Suite', 'layers'],
+  ['#faq', 'FAQ', 'help'],
 ] as const;
 
 export default function HomeNavigation({ signedIn }: { signedIn: boolean }) {
@@ -64,14 +65,14 @@ export default function HomeNavigation({ signedIn }: { signedIn: boolean }) {
             Menu <span className="home-menu-icon" aria-hidden="true" />
           </summary>
           <nav className="home-menu-panel" aria-label="Mobile navigation">
-            {sections.map(([href, label]) => (
+            {sections.map(([href, label, icon]) => (
               <a key={href} href={href} onClick={(event) => {
                 if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
                 if (menu.current) menu.current.open = false;
                 document.getElementById(href.slice(1))?.focus({ preventScroll: true });
-              }}>{label}</a>
+              }}><IconLabel name={icon}>{label}</IconLabel></a>
             ))}
-            <Link href="/discover" onClick={() => { if (menu.current) menu.current.open = false; }}>Explore events</Link>
+            <Link href="/discover" onClick={() => { if (menu.current) menu.current.open = false; }}><IconLabel name="compass">Explore events</IconLabel></Link>
             <div className="home-menu-account">{accountLink}{signedIn && <SignOutButton />}</div>
           </nav>
         </details>

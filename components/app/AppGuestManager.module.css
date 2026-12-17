@@ -93,19 +93,12 @@
   overflow-wrap: anywhere;
 }
 
-.moreActions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-}
-
 .moreSummary {
   min-height: 40px;
-  list-style: none;
   cursor: pointer;
 }
 
-.moreSummary::-webkit-details-marker {
+.moreActionsPanel[hidden] {
   display: none;
 }
 
@@ -119,7 +112,6 @@
 }
 
 @media (max-width: 1023px) {
-  .moreActions { flex-basis: 100%; }
   .moreSummary { min-height: 44px; }
   .moreActionsPanel { justify-content: flex-start; }
 }

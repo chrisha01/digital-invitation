@@ -12,7 +12,9 @@ import { createDraftCredential, setDraftCookie } from '@/lib/draft-access';
 import { rateGate } from '@/lib/rate-limit';
 import { randomBytes } from 'node:crypto';
 import { parseGuestInfo } from '@/lib/guest-info';
+import { canAttachGiftImages } from '@/lib/images';
 import { isLegacyPublicImageUrl } from '@/lib/storage';
+import { getAccountSettings, validTimeZone } from '@/lib/account-settings';
 
 export const dynamic = 'force-dynamic';
 
@@ -41,12 +43,15 @@ export async function POST(request: NextRequest) {
   } | null;
   const guestInfo = parseGuestInfo(body?.guestInfo);
   if (!guestInfo.ok) return NextResponse.json({ error: guestInfo.error }, { status: 400 });
+  if (!canAttachGiftImages(guestInfo.value, user?.id ?? null, user?.id ?? null)) {
+    return NextResponse.json({ error: 'Choose gift photos uploaded by your account.' }, { status: 403 });
+  }
   const visibility = body?.visibility;
-  if (visibility !== undefined && !['link-only', 'public', 'private'].includes(visibility)) {
-    return NextResponse.json({ error: 'Choose a valid invitation visibility.' }, { status: 400 });
+  if (visibility !== undefined && visibility !== 'private') {
+    return NextResponse.json({ error: 'Invitations are private. Set public visibility in the Event Page editor.' }, { status: 400 });
   }
   const invitation = buildInvitation(body?.design);
-  if (visibility) invitation.settings.visibility = visibility as NonNullable<typeof invitation.settings.visibility>;
+  invitation.settings.visibility = 'private';
   if (Object.keys(guestInfo.value).length) invitation.event.guestInfo = guestInfo.value;
   if (invitation.settings.visibility === 'private' && guestInfo.value.registryImage &&
       isLegacyPublicImageUrl(guestInfo.value.registryImage)) {
@@ -55,9 +60,15 @@ export async function POST(request: NextRequest) {
     }, { status: 400 });
   }
   if (body?.quickSetup) {
+    const timeZone = (typeof body.timeZone === 'string' && body.timeZone.trim()) ||
+      (user ? (await getAccountSettings(user.id))?.timeZone : null) || 'UTC';
+    if (!validTimeZone(timeZone)) {
+      return NextResponse.json({ error: 'Choose a valid event timezone.' }, { status: 400 });
+    }
     invitation.title = 'Untitled invitation';
     invitation.event = {
       ...invitation.event,
+      timeZone,
       title: 'Your event',
       host: '',
       startsAt: '',
@@ -110,12 +121,6 @@ export async function POST(request: NextRequest) {
       venueLayer.visible = true;
     }
   }
-  const discoverabilityArea = body?.discoverabilityArea?.trim().slice(0, 100);
-  // The event venue may be a private or exact address. Discovery uses a
-  // separate, host-entered city/neighborhood label instead of exposing it.
-  if (invitation.settings.visibility === 'public' && discoverabilityArea) {
-    invitation.discoverability = { area: discoverabilityArea };
-  }
   if (body?.startsAt) {
     // datetime-local values are wall time with no timezone. Creation clients
     // convert them to an ISO instant and send their IANA timezone separately,
@@ -123,7 +128,8 @@ export async function POST(request: NextRequest) {
     const startsValue = typeof body.startsAt === 'string' ? body.startsAt : '';
     const hasExplicitOffset = /(?:Z|[+-]\d{2}:\d{2})$/i.test(startsValue);
     const startsAt = hasExplicitOffset ? new Date(startsValue) : null;
-    const timeZone = typeof body.timeZone === 'string' ? body.timeZone.trim() || 'UTC' : 'UTC';
+    const timeZone = (typeof body.timeZone === 'string' && body.timeZone.trim()) ||
+      (user ? (await getAccountSettings(user.id))?.timeZone : null) || 'UTC';
     let formatter: Intl.DateTimeFormat | null = null;
     try {
       formatter = new Intl.DateTimeFormat('en-US', { timeZone });
@@ -135,6 +141,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Choose a valid event date, time, and timezone.' }, { status: 400 });
     }
     if (startsAt && formatter) {
+      invitation.event.timeZone = timeZone;
       invitation.event.startsAt = startsAt.toISOString();
       invitation.event.endsAt = new Date(startsAt.getTime() + 4 * 60 * 60 * 1000).toISOString();
       invitation.settings.deadline = null;

@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { IconLabel } from '@/components/GatherlyIcon';
 import { notFound } from 'next/navigation';
 import { cookies } from 'next/headers';
 import DeleteInvitationButton from '@/components/DeleteInvitationButton';
@@ -6,6 +7,7 @@ import DesignFonts from '@/components/DesignFonts';
 import GuestView from '@/components/GuestView';
 import InvitationCard from '@/components/InvitationCard';
 import AnonymousDraftOverview from '@/components/app/AnonymousDraftOverview';
+import EventPageButtonContent from '@/components/app/EventPageButtonContent';
 import MomentsButtonContent from '@/components/app/MomentsButtonContent';
 import PlanBadge from '@/components/PlanBadge';
 import PlanUpgrade from '@/components/app/PlanUpgrade';
@@ -208,24 +210,24 @@ export default async function AppInvitationPage({
         <div className="m-action-grid">
           {/* A document navigation lets browser Back trigger the editor’s unsaved-changes warning. */}
           <a className="btn btn-ghost" href={`/app/i/${inv.id}/edit`}>
-            Edit invitation
+            <IconLabel name="edit">Edit invitation</IconLabel>
           </a>
           {guests.length > 0 && replied < guests.length ? (
             <Link className="btn btn-ghost" href={`/app/i/${inv.id}/guests`}>
-              Guests &amp; check-in
+              <IconLabel name="users">Guests &amp; check-in</IconLabel>
             </Link>
           ) : null}
           <Link className="btn btn-ghost" href={`/app/i/${inv.id}/guest`}>
-            Preview as a guest
+            <IconLabel name="user">Preview as a guest</IconLabel>
           </Link>
           <Link className="btn btn-ghost" href={`/app/i/${inv.id}/manage`}>
-            Guest &amp; co-host tools
+            <IconLabel name="sliders">Guest &amp; co-host tools</IconLabel>
           </Link>
           {/* Seating needs a guest list before it can do anything. */}
           {guests.length ? (
             seats ? (
               <Link className="btn btn-ghost" href={`/app/i/${inv.id}/seating`}>
-                Seating plan
+                <IconLabel name="layers">Seating plan</IconLabel>
               </Link>
             ) : (
               <PlanUpgrade
@@ -242,22 +244,45 @@ export default async function AppInvitationPage({
             )
           ) : null}
         </div>
-        <div className="m-moments-action">
-          {momentsAllowed(plan) ? (
-            <a className="btn btn-moments" href={`/api/invitations/${encodeURIComponent(inv.id)}/camera`}>
-              <MomentsButtonContent title="Open Gatherly Moments" subtitle="Your event’s shared camera" />
-            </a>
-          ) : owner ? (
-            <PlanUpgrade
-              plans={['suite']}
-              reason="moments"
-              plan={plan}
-              className="btn btn-moments"
-              label={<MomentsButtonContent title="Unlock Gatherly Moments" subtitle="A Suite plan feature" />}
-            />
-          ) : (
-            <p className="m-meta">Gatherly Moments is included with Suite. Ask the invitation owner about upgrading.</p>
+        <div className="m-suite-actions">
+          {(plan === 'suite' || inv.eventPage || owner) && (
+            <div className="m-suite-action">
+              {plan === 'suite' || inv.eventPage ? (
+                <Link className="btn btn-event-page" href={`/app/i/${inv.id}/event-page`}>
+                  <EventPageButtonContent
+                    title={plan === 'suite' ? 'Event Page editor' : 'View saved Event Page'}
+                    subtitle={plan === 'suite' ? 'Schedules, venue and guest details' : 'Your saved page · read-only'}
+                  />
+                </Link>
+              ) : (
+                <PlanUpgrade
+                  plans={['suite']}
+                  reason="eventPages"
+                  title="Unlock Event Pages"
+                  plan={plan}
+                  className="btn btn-event-page"
+                  label={<EventPageButtonContent title="Unlock Event Pages" subtitle="A Suite plan feature" />}
+                />
+              )}
+            </div>
           )}
+          <div className="m-suite-action">
+            {momentsAllowed(plan) ? (
+              <a className="btn btn-moments" href={`/api/invitations/${encodeURIComponent(inv.id)}/camera`}>
+                <MomentsButtonContent title="Open Gatherly Moments" subtitle="Your event’s shared camera" />
+              </a>
+            ) : owner ? (
+              <PlanUpgrade
+                plans={['suite']}
+                reason="moments"
+                plan={plan}
+                className="btn btn-moments"
+                label={<MomentsButtonContent title="Unlock Gatherly Moments" subtitle="A Suite plan feature" />}
+              />
+            ) : (
+              <p className="m-meta">Gatherly Moments is included with Suite. Ask the invitation owner about upgrading.</p>
+            )}
+          </div>
         </div>
         {owner ? (
           <div className="m-danger-zone">

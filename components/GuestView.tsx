@@ -4,6 +4,8 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 're
 import EnvelopeCard from './EnvelopeCard';
 import InvitationCard from './InvitationCard';
 import RsvpForm from './RsvpForm';
+import GiftLinkCard, { GiftLinkList } from './GiftLinkCard';
+import { IconLabel } from './GatherlyIcon';
 import { focusSampleTarget } from './home/sample-focus';
 import { readableOn, withAlpha } from '@/lib/color';
 import { envelopeAnimation } from '@/lib/envelope-animations';
@@ -85,10 +87,12 @@ export default function GuestView({
   preserveSampleScroll = false,
   startAtDetails = false,
   cameraUrl,
+  eventPageHref,
 }: {
   inv: GuestFacingInvitation;
   viewer: GuestPageViewer;
   cameraUrl?: string | null;
+  eventPageHref?: string;
   /** A public sample substitutes its own local reply UI for the real RSVP form. */
   sampleReply?: ReactNode;
   /** An editor preview must never collect a real response. */
@@ -393,17 +397,16 @@ export default function GuestView({
             {!embeddedSample && (() => {
               const info = inv.event.guestInfo;
               const registryUrl = safeExternalHttpUrl(info?.registryUrl);
+              const gifts = (info?.gifts ?? []).filter(gift => safeExternalHttpUrl(gift.url));
               const details = (info?.customDetails ?? []).filter((item) => item.label.trim() && item.value.trim());
-              if (!info || (!info.giftNote && !registryUrl && !info.registryImage && !info.parking && !info.accessibility && !details.length)) return null;
+              if (!info || (!info.giftNote && !gifts.length && !(info.gifts === undefined && (registryUrl || info.registryImage)) && !info.parking && !info.accessibility && !details.length)) return null;
               return (
                 <section className="guest-info" aria-labelledby="guest-info-title">
                   <h2 id="guest-info-title" style={{ fontFamily: inv.page.fontHeading }}>Good to know</h2>
                   {info.giftNote ? <p>{info.giftNote}</p> : null}
-                  {registryUrl ? (
-                    <div className="guest-registry">
-                      {info.registryImage ? <img src={info.registryImage} alt="Suggested gift" loading="lazy" /> : null}
-                      <a href={registryUrl} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">View gift registry <span aria-hidden="true">↗</span></a>
-                    </div>
+                  {info.gifts !== undefined ? (gifts.length > 0 && <GiftLinkList gifts={gifts} />) : registryUrl ? (
+                    <GiftLinkCard url={registryUrl} title={info.registryTitle}
+                      siteName={info.registrySiteName} image={info.registryImage} />
                   ) : info.registryImage ? <div className="guest-registry"><img src={info.registryImage} alt="Suggested gift" loading="lazy" /></div> : null}
                   {info.parking ? <p><strong>Parking &amp; arrival</strong><span>{info.parking}</span></p> : null}
                   {info.accessibility ? <p><strong>Accessibility</strong><span>{info.accessibility}</span></p> : null}
@@ -423,7 +426,7 @@ export default function GuestView({
               <div className="guest-actions">
                 {calendarHref ? (
                   <a className="btn btn-primary" href={calendarHref} download={`${inv.title}.ics`}>
-                    Add to calendar
+                    <IconLabel name="calendar">Add to calendar</IconLabel>
                   </a>
                 ) : null}
                 {inv.event.address ? (
@@ -433,7 +436,7 @@ export default function GuestView({
                     rel="noreferrer"
                     href={`https://maps.google.com/?q=${encodeURIComponent(`${inv.event.location} ${inv.event.address}`)}`}
                   >
-                    Directions
+                    <IconLabel name="pin">Directions</IconLabel>
                   </a>
                 ) : null}
               </div>
@@ -441,7 +444,7 @@ export default function GuestView({
 
             {cameraUrl && !readOnly && !embeddedSample ? (
               <a className="guest-camera-cta" href={cameraUrl} target="_blank" rel="noreferrer">
-                Add a photo to the shared album <span aria-hidden="true">↗</span>
+                <IconLabel name="camera">Add a photo to the shared album</IconLabel>
               </a>
             ) : null}
 
@@ -493,6 +496,10 @@ export default function GuestView({
                 ) : null}
               </section>
             ) : null}
+
+            {eventPageHref && !readOnly && !embeddedSample && (
+              <a className="btn btn-ghost" href={eventPageHref}>Open event page</a>
+            )}
 
             {!embeddedSample && guest?.status === 'yes' && guest.approvalStatus && guest.approvalStatus !== 'approved' ? (
               <p className="guest-approval-note" role="status">

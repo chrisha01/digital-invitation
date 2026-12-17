@@ -7,7 +7,7 @@ import { hasDraftAccess } from '@/lib/draft-access';
 export const dynamic = 'force-dynamic';
 
 const SLOTS = ['photo', 'portrait', 'backdrop', 'registry'] as const;
-type Slot = (typeof SLOTS)[number];
+type Slot = (typeof SLOTS)[number] | `gift-${string}`;
 
 /**
  * Streams a picture that lives inline in the invitation document.
@@ -28,7 +28,7 @@ export async function GET(
   ctx: { params: Promise<{ id: string; slot: string }> },
 ) {
   const { id, slot } = await ctx.params;
-  if (!SLOTS.includes(slot as Slot)) {
+  if (!SLOTS.includes(slot as (typeof SLOTS)[number]) && !/^gift-[A-Za-z0-9_-]{1,80}$/.test(slot)) {
     return new Response('Not found', { status: 404 });
   }
 

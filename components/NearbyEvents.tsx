@@ -1,7 +1,10 @@
 'use client';
 
+import { IconLabel } from '@/components/GatherlyIcon';
+
 import { useEffect, useState, type CSSProperties, type FormEvent } from 'react';
-import { getDesign } from '@/lib/designs';
+import { EVENT_PAGE_BACKGROUNDS, type EventPageBackground } from '@/lib/event-page';
+import { eventPageThemeStyle } from '@/lib/event-page-themes';
 import styles from './NearbyEvents.module.css';
 
 type PublicEvent = {
@@ -10,7 +13,7 @@ type PublicEvent = {
   host: string;
   startsAt: string;
   area: string;
-  designSlug: string;
+  background: string;
   distanceKm?: number;
 };
 
@@ -209,7 +212,7 @@ export default function NearbyEvents() {
             aria-controls="discover-location-filters"
             onClick={() => setFiltersOpen((open) => !open)}
           >
-            {filtersOpen ? 'Hide location filters' : 'Filter by city or nearby'}
+            <IconLabel name="sliders">{filtersOpen ? 'Hide location filters' : 'Filter by city or nearby'}</IconLabel>
           </button>
           <div
             className={`${styles.locationFilters}${filtersOpen ? ` ${styles.locationFiltersOpen}` : ''}`}
@@ -251,7 +254,7 @@ export default function NearbyEvents() {
                     </select>
                   </label>
                   <button className="btn btn-primary" type="button" onClick={() => void findNearby()} disabled={loading}>
-                    {nearbyStage === 'location' ? 'Getting your location…' : nearbyStage === 'events' ? 'Finding events…' : 'Use my location'}
+                    <IconLabel name="pin">{nearbyStage === 'location' ? 'Getting your location…' : nearbyStage === 'events' ? 'Finding events…' : 'Use my location'}</IconLabel>
                   </button>
                 </div>
               ) : null}
@@ -285,7 +288,7 @@ export default function NearbyEvents() {
               ? `No public events found in ${activeCity} yet.`
               : 'No public events yet.'}</p>
           {mode === 'all' ? (
-            <a className="btn btn-primary" href="/create">Create a public event</a>
+            <a className="btn btn-primary" href="/create">Create an event</a>
           ) : (
             <button className="btn btn-ghost" type="button" onClick={() => void showAll()} disabled={loading}>
               View all public events
@@ -300,22 +303,25 @@ export default function NearbyEvents() {
           </p>
           <div className="nearby-events-grid">
             {events.map((event) => {
-              const design = getDesign(event.designSlug || 'gilded-arch');
+              const background = EVENT_PAGE_BACKGROUNDS.includes(event.background as EventPageBackground)
+                ? event.background as EventPageBackground : 'default';
+              const theme = eventPageThemeStyle(background) as Record<string, string>;
               const eventStyle = {
-                '--event-design-bg': design.card.background,
-                '--event-design-ink': design.card.ink,
-                '--event-design-accent': design.card.accent,
-                '--event-design-border': design.card.borderColor,
-                '--event-design-heading': design.heading,
+                '--event-design-bg': theme['--event-page-background'] ?? '#fbf7ef',
+                '--event-design-pattern': theme['--event-page-pattern'] ?? 'none',
+                '--event-design-ink': theme['--ink'] ?? '#2c2620',
+                '--event-design-accent': theme['--event-accent'] ?? '#a17b45',
+                '--event-design-border': theme['--line'] ?? '#d5c6ad',
+                '--event-design-heading': 'Georgia',
               } as CSSProperties;
               return (
                 <a
                   className={`nearby-event-card ${styles.resultCard}`}
-                  href={`/i/${encodeURIComponent(event.id)}?view=details`}
+                  href={`/event-page/${encodeURIComponent(event.id)}`}
                   key={event.id}
                   style={eventStyle}
                 >
-                  <div className={styles.eventArtwork} data-motif={design.card.motif}>
+                  <div className={styles.eventArtwork}>
                     <h3 className={styles.artTitle}>{event.title}</h3>
                     <span className={styles.artRule} />
                   </div>

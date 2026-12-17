@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gatherly · Event Pages design study</title>
+<style>
+*{box-sizing:border-box}
+:root{--paper:#f6f2ea;--ink:#29241d;--muted:#6d6254;--line:#dcd2c1;--green:#344b3d;--white:#fffdf8;--gold:#8a6737}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.55 system-ui,sans-serif}
+button,input{font:inherit}
+button{cursor:pointer;color:inherit}
+button:focus-visible,input:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+button{border:1px solid var(--line);background:var(--white);border-radius:999px;padding:9px 16px}
+button.active,.primary{background:var(--green);color:white;border-color:var(--green)}
+.study{padding:12px clamp(16px,4vw,52px);border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;background:var(--white)}
+.study strong{font-family:Georgia,serif;font-size:21px;font-weight:400}
+.controls{display:flex;gap:6px;flex-wrap:wrap}
+.brand{font:italic 22px Georgia,serif;display:flex;align-items:center;gap:9px}
+.mark{display:grid;place-items:center;width:30px;height:30px;background:var(--green);color:white;border-radius:50%;font-size:23px}
+.guest{max-width:1120px;margin:auto;padding:24px clamp(16px,4vw,48px) 56px}
+.guest-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:22px}
+.guest-head small,.eyebrow{font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:var(--muted);font-weight:650}
+.art{overflow:hidden;border-radius:18px 18px 0 0;background:#d7dfce;line-height:0}
+.art svg{width:100%;height:clamp(140px,24vw,250px);display:block}
+.intro{background:var(--white);border:1px solid var(--line);border-top:0;border-radius:0 0 18px 18px;padding:clamp(20px,4vw,42px)}
+h1,h2,h3,p{margin:0}
+h1,h2,h3{font-family:Georgia,'Times New Roman',serif;font-weight:400}
+h1{font-size:clamp(38px,6vw,74px);line-height:1.06;letter-spacing:-.045em;margin:8px 0 14px}
+.intro p{color:var(--muted);max-width:66ch}
+.facts{display:flex;gap:12px 24px;flex-wrap:wrap;margin:18px 0 0;font-size:14px;font-weight:600}
+.facts span{display:flex;align-items:center;gap:7px}
+.intro-actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:20px}
+.intro-actions .primary{min-height:44px;padding-inline:26px}
+.ico{width:19px;height:19px;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.body{display:grid;grid-template-columns:minmax(0,1fr) minmax(235px,300px);gap:30px;margin-top:28px;align-items:start}
+.sections{min-width:0}
+.section{border-bottom:1px solid var(--line);padding:20px 0}
+.section:first-child{padding-top:0}
+.section h2{font-size:30px;margin-bottom:12px;letter-spacing:-.025em}
+.timeline{display:grid;gap:0}
+.slot{display:grid;grid-template-columns:92px 1fr;gap:10px;padding:11px 0;border-top:1px solid var(--line)}
+.slot time{font-size:13px;color:var(--gold);font-weight:650}
+.slot small,.muted{color:var(--muted)}
+.rsvp{background:var(--white);border:1px solid var(--line);border-radius:16px;padding:20px;position:sticky;top:16px}
+.rsvp h2{font-size:27px;margin:4px 0 8px}
+.rsvp p{font-size:14px;color:var(--muted)}
+.rsvp button{width:100%;margin-top:10px}
+.section-nav{display:grid;gap:8px;margin-top:12px}
+.section-nav a{color:var(--green);text-decoration:underline;text-underline-offset:3px}
+.faq{border-top:1px solid var(--line);padding:12px 0}
+summary{cursor:pointer;font-weight:600}
+.faq p{margin-top:8px;color:var(--muted)}
+.editor{display:grid;grid-template-columns:minmax(260px,340px) minmax(0,1fr);min-height:80vh}
+.sidebar{background:var(--white);border-right:1px solid var(--line);padding:22px}
+.sidebar h1{font-size:32px;margin:6px 0 10px}
+.sidebar p{color:var(--muted);font-size:14px}
+.sidebar h2{font-size:22px;margin:24px 0 10px}
+.sidebar label{display:flex;gap:8px;align-items:center}
+.row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 0;border-bottom:1px solid var(--line)}
+.row button{padding:4px 10px}
+.row .row-actions{display:flex;gap:4px}
+.section-editor{margin-top:16px}
+.section-editor textarea{width:100%;min-height:110px;resize:vertical;font:inherit;border:1px solid var(--line);border-radius:8px;padding:10px}
+.custom-copy{white-space:pre-line}
+.sidebar input[type=text]{width:100%;border:1px solid var(--line);border-radius:8px;padding:9px;background:var(--white)}
+.sidebar .primary{width:100%;margin-top:18px}
+.preview{background:#e9e3d8;padding:clamp(12px,2vw,28px);min-width:0}
+.preview-bar{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px}
+.preview .guest{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:16px}
+.preview .body{grid-template-columns:minmax(0,1fr);gap:14px}
+.preview .rsvp{position:static}
+.preview .art{border-radius:10px 10px 0 0}
+.preview h1{font-size:clamp(30px,4vw,56px)}
+.preview.phone .guest{max-width:390px;margin:auto}
+.hidden,[hidden]{display:none!important}
+.notice{margin-top:12px;color:var(--green);font-size:14px}
+@media(max-width:760px){.body,.editor{grid-template-columns:minmax(0,1fr)}.rsvp{display:none}.sidebar{border-right:0;border-bottom:1px solid var(--line)}.guest-head small{display:none}.guest{padding-top:16px}.slot{grid-template-columns:72px 1fr}}
+@media(prefers-reduced-motion:no-preference){button{transition:background .16s,border-color .16s}}
+</style>
+</head>
+<body>
+<header class="study">
+  <strong>Event Pages · Design study</strong>
+  <div class="controls" aria-label="Design study view">
+    <button id="guestMode" class="active" aria-pressed="true">Guest page</button>
+    <button id="hostMode" aria-pressed="false">Host editor</button>
+  </div>
+</header>
+<main id="guestView"></main>
+<main id="hostView" class="editor" hidden>
+  <aside class="sidebar">
+    <div class="eyebrow">Suite · Event page</div>
+    <h1>Page editor</h1>
+    <p>Start with your invitation details. Choose which sections guests can see.</p>
+    <h2>Overview</h2>
+    <label for="title">Event title</label>
+    <input id="title" type="text" value="Summer at Willowmere" maxlength="80">
+    <h2>Sections</h2>
+    <div id="sectionControls"></div>
+    <div id="sectionEditor" class="section-editor" hidden>
+      <label id="sectionLabel" for="sectionCopy"></label>
+      <textarea id="sectionCopy"></textarea>
+      <p>Changes appear in the preview.</p>
+    </div>
+    <button class="primary" id="publish">Publish page</button>
+    <p id="publishStatus" class="notice" role="status"></p>
+  </aside>
+  <section class="preview" id="preview">
+    <div class="preview-bar">
+      <span class="eyebrow">Live guest preview</span>
+      <div class="controls">
+        <button id="wide" class="active" aria-pressed="true">Wide</button>
+        <button id="phone" aria-pressed="false">Phone</button>
+      </div>
+    </div>
+    <div id="hostPreview"></div>
+  </section>
+</main>
+<template id="artwork">
+<div class="art" role="img" aria-label="Illustrated garden pavilion at Willowmere in the afternoon">
+<svg viewBox="0 0 1000 330" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+<defs>
+ <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#d9e3d5"/><stop offset="1" stop-color="#f1dcb3"/></linearGradient>
+ <linearGradient id="hill" x2="0" y2="1"><stop stop-color="#a7b794"/><stop offset="1" stop-color="#697f62"/></linearGradient>
+ <pattern id="grain" width="7" height="7" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r=".65" fill="#77674d" opacity=".23"/></pattern>
+ <g id="tree"><path d="M0 0v94" stroke="#625b45" stroke-width="7"/><path d="M0 67l-23-25M0 56l21-24" stroke="#625b45" stroke-width="3"/><path d="M-38 38Q-52 15-29 4Q-20-20 1-13Q24-25 36-2Q56 8 43 31Q49 53 22 59Q0 75-20 57Q-43 56-38 38Z" fill="#607b59"/><path d="M-29 14Q-7-6 14 4M-28 35Q-4 20 22 28" fill="none" stroke="#8fa27b" stroke-width="3"/></g>
+</defs>
+<path fill="url(#sky)" d="M0 0h1000v330H0z"/>
+<circle cx="752" cy="69" r="36" fill="#f8e6b9"/>
+<path d="M0 183Q135 94 290 158T585 151Q725 102 1000 153v177H0Z" fill="#b9c6a5"/>
+<path d="M0 220Q180 141 360 191T713 176Q866 142 1000 185v145H0Z" fill="url(#hill)"/>
+<g opacity=".9"><use href="#tree" transform="translate(90 109) scale(1.25)"/><use href="#tree" transform="translate(172 133) scale(.85)"/><use href="#tree" transform="translate(900 103) scale(1.35)"/><use href="#tree" transform="translate(982 127) scale(1.05)"/></g>
+<g stroke="#7c7058" stroke-linejoin="round">
+ <path d="M355 162l137-60 141 60Z" fill="#a68b67" stroke-width="3"/>
+ <path d="M371 164h247v74H371z" fill="#ebd6af" stroke-width="3"/>
+ <path d="M358 161h276v9H358zM365 232h264v8H365z" fill="#c7af89" stroke-width="2"/>
+ <path d="M387 173h27v54h-27zM430 173h27v54h-27zM476 173h33v59h-33zM530 173h27v54h-27zM575 173h27v54h-27z" fill="#819284" stroke-width="2"/>
+ <path d="M400 173v54m43-54v54m49-54v59m51-59v54m45-54v54" fill="none" stroke="#e8d2aa" stroke-width="2"/>
+ <path d="M379 172v59m41-59v59m46-59v59m55-59v59m44-59v59m48-59v59" stroke="#f4e3c4" stroke-width="5"/>
+</g>
+<path d="M474 240h43l83 90H383Z" fill="#cfbf98"/>
+<path d="M0 281Q160 239 316 274T626 264Q810 228 1000 269v61H0Z" fill="#738966"/>
+<path d="M0 311Q150 271 342 302L383 330H0zm601 19q130-65 399-35v35Z" fill="#536f51"/>
+<g fill="#e7cc95"><circle cx="107" cy="281" r="3"/><circle cx="129" cy="277" r="3"/><circle cx="154" cy="274" r="3"/><circle cx="810" cy="265" r="3"/><circle cx="838" cy="262" r="3"/><circle cx="861" cy="268" r="3"/></g>
+<path fill="url(#grain)" d="M0 0h1000v330H0z" opacity=".5"/>
+</svg>
+</div>
+</template>
+<script>
+const icons={
+ calendar:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18"/>',
+ pin:'<path d="M19 10c0 5-7 11-7 11S5 15 5 10a7 7 0 0 1 14 0Z"/><circle cx="12" cy="10" r="2"/>'
+};
+const icon=n=>'<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">'+icons[n]+'</svg>';
+const sections=[
+ {name:'Schedule',html:'<div class="timeline"><div class="slot"><time>4:00 PM</time><div><b>Garden welcome</b><br><small>Drinks on the lawn</small></div></div><div class="slot"><time>5:30 PM</time><div><b>Summer supper</b><br><small>Under the pavilion</small></div></div><div class="slot"><time>7:30 PM</time><div><b>Music & dancing</b></div></div></div>'},
+ {name:'Location',html:'<p><b>Willowmere Garden</b></p><p class="muted">12 Orchard Walk, Bath</p><p class="muted">Enter through the garden gate. Step-free access is available from the east entrance.</p>'},
+ {name:'FAQs',html:'<details class="faq"><summary>What should I wear?</summary><p>Garden formal. Comfortable shoes are recommended for the lawn.</p></details><details class="faq"><summary>Is there parking?</summary><p>Guest parking is available by the east entrance.</p></details>'},
+ {name:'Host updates',html:'<p><b>Garden entrance update</b></p><p class="muted">Please use the east gate when you arrive.</p>'}
+];
+let order=sections.map((_,i)=>i), enabled=sections.map(()=>true), title='Summer at Willowmere';
+let editing=null;
+const copies={};
+const initialCopy=[
+ '4:00 PM — Garden welcome\nDrinks on the lawn\n5:30 PM — Summer supper\nUnder the pavilion\n7:30 PM — Music & dancing',
+ 'Willowmere Garden\n12 Orchard Walk, Bath\nEnter through the garden gate. Step-free access is available from the east entrance.',
+ 'What should I wear?\nGarden formal. Comfortable shoes are recommended for the lawn.\n\nIs there parking?\nGuest parking is available by the east entrance.',
+ 'Garden entrance update\nPlease use the east gate when you arrive.'
+];
+const esc=s=>s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function render(target){
+ const el=document.getElementById(target);
+ const visible=order.filter(i=>enabled[i]);
+ el.innerHTML='<article class="guest"><div class="guest-head"><div class="brand"><span class="mark">g</span> Gatherly</div><small>Event page</small></div>'+
+ '<div class="hero-art"></div><div class="intro"><div class="eyebrow">Hosted by Mara & James</div><h1>'+esc(title||'Untitled event')+'</h1>'+
+ '<p>An afternoon of good food, garden walks and music with friends.</p><div class="facts"><span>'+icon('calendar')+' Saturday, June 12 · 4:00 PM</span><span>'+icon('pin')+' Willowmere Garden</span></div>'+
+ '<div class="intro-actions"><button class="primary" data-rsvp>RSVP</button><p class="notice" role="status"></p></div></div>'+
+ '<div class="body"><div class="sections">'+visible.map(i=>'<section class="section" id="'+target+'-section-'+i+'"><h2>'+sections[i].name+'</h2>'+(i in copies?'<p class="custom-copy">'+esc(copies[i])+'</p>':sections[i].html)+'</section>').join('')+'</div>'+
+ '<aside class="rsvp"><div class="eyebrow">On this page</div><div class="section-nav">'+visible.map(i=>'<a href="#'+target+'-section-'+i+'">'+sections[i].name+'</a>').join('')+'</div></aside></div></article>';
+ el.querySelector('.hero-art').append(document.getElementById('artwork').content.cloneNode(true));
+ el.querySelector('[data-rsvp]').onclick=()=>{el.querySelector('.notice').textContent='Design preview · RSVP opens the existing response form.'};
+}
+function controls(){
+ const box=document.getElementById('sectionControls');box.innerHTML='';
+ order.forEach((id,pos)=>{
+  const row=document.createElement('div');row.className='row';
+  const label=document.createElement('label'), check=document.createElement('input');check.type='checkbox';check.checked=enabled[id];
+  label.append(check,document.createTextNode(sections[id].name));row.append(label);
+  check.onchange=()=>{enabled[id]=check.checked;render('hostPreview');document.getElementById('publishStatus').textContent=''};
+  const actions=document.createElement('div');actions.className='row-actions';
+  const edit=document.createElement('button');edit.textContent='Edit';edit.setAttribute('aria-label','Edit '+sections[id].name);
+  edit.onclick=()=>{editing=id;document.getElementById('sectionEditor').hidden=false;document.getElementById('sectionLabel').textContent=sections[id].name;document.getElementById('sectionCopy').value=copies[id]??initialCopy[id];document.getElementById('sectionCopy').focus()};
+  const up=document.createElement('button');up.textContent='↑';up.setAttribute('aria-label','Move '+sections[id].name+' up');up.disabled=pos===0;
+  up.onclick=()=>{[order[pos-1],order[pos]]=[order[pos],order[pos-1]];controls();render('hostPreview')};actions.append(edit,up);row.append(actions);box.append(row);
+ });
+}
+function mode(host){
+ document.getElementById('guestView').hidden=host;document.getElementById('hostView').hidden=!host;
+ for(const [id,on] of [['guestMode',!host],['hostMode',host]]){const b=document.getElementById(id);b.classList.toggle('active',on);b.setAttribute('aria-pressed',String(on))}
+ render(host?'hostPreview':'guestView');
+}
+document.getElementById('guestMode').onclick=()=>mode(false);
+document.getElementById('hostMode').onclick=()=>mode(true);
+document.getElementById('title').oninput=e=>{title=e.target.value;render('hostPreview')};
+document.getElementById('sectionCopy').oninput=e=>{if(editing!==null){copies[editing]=e.target.value;render('hostPreview')}};
+for(const [id,phone] of [['wide',false],['phone',true]])document.getElementById(id).onclick=()=>{
+ document.getElementById('preview').classList.toggle('phone',phone);
+ for(const key of ['wide','phone']){const b=document.getElementById(key);b.classList.toggle('active',key===id);b.setAttribute('aria-pressed',String(key===id))}
+};
+document.getElementById('publish').onclick=()=>{document.getElementById('publishStatus').textContent='Preview only. No event was published.'};
+controls();render('guestView');
+</script>
+</body>
+</html>

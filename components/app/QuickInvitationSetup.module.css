@@ -34,6 +34,8 @@
 
 .form {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
   gap: 18px;
   padding: clamp(18px, 4vw, 30px);
   border: 1px solid var(--line);
@@ -44,10 +46,17 @@
 
 .field {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
   gap: 7px;
   color: var(--ink);
   font-size: 14px;
   font-weight: 650;
+}
+
+.field > :global(.input) {
+  min-width: 0;
+  max-width: 100%;
 }
 
 .field small {
@@ -73,6 +82,7 @@
 }
 
 @media (max-width: 600px) {
+  .field > :global(.input) { font-size: 16px; }
   .page {
     width: min(100% - 24px, 520px);
   }

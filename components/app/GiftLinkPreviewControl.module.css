@@ -1,0 +1,23 @@
+.skeleton {
+  display: grid;
+  grid-template-columns: 46px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  width: min(100%, 320px);
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.skeleton > span, .lines i {
+  display: block;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--muted, #746b60) 15%, transparent);
+}
+.skeleton > span { width: 46px; height: 46px; border-radius: 8px; }
+.lines { display: grid; gap: 7px; }
+.lines i { height: 9px; width: 80%; }
+.lines i:last-child { width: 52%; }
+@media (prefers-reduced-motion: no-preference) {
+  .skeleton { animation: previewPulse 1.2s ease-in-out infinite alternate; }
+}
+@keyframes previewPulse { from { opacity: .55; } to { opacity: 1; } }
