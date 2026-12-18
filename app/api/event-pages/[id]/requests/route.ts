@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { currentUserFromRequest } from '@/lib/auth';
+import { eventEditorUserFromRequest as currentUserFromRequest } from '@/lib/event-page-editor-auth';
 import { EventRequestError, listEventRequests, reviewEventRequest, submitEventRequest } from '@/lib/event-page-requests';
 import { rateGate } from '@/lib/rate-limit';
 

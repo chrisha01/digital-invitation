@@ -22,6 +22,7 @@ const reportOnlyCsp = [
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
+  devIndicators: false,
   poweredByHeader: false,
   async rewrites() {
     return [{ source: '/.well-known/security.txt', destination: '/api/security-disclosure' }];

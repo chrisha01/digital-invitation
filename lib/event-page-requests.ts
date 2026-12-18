@@ -3,7 +3,7 @@ import type { PoolClient } from 'pg';
 import type { SessionUser } from './auth';
 import type { CoHostGrant } from './co-host-grants';
 import { getPool } from './db';
-import { guestsOnPlan } from './plan-caps';
+import { eventPagesAllowed, guestsOnPlan } from './plan-caps';
 import type { Guest, Invitation } from './types';
 
 type RequestStatus = 'pending' | 'approved' | 'declined';
@@ -26,7 +26,7 @@ function canReview(row: LockedInvitation, user: SessionUser) {
 function acceptsRequests(row: LockedInvitation): boolean {
   const page = row.document.eventPage?.published;
   const starts = row.document.event?.startsAt ? new Date(row.document.event.startsAt).getTime() : NaN;
-  return row.plan === 'suite' && page?.visibility === 'public' && page.allowRequests === true &&
+  return eventPagesAllowed(row.plan) && page?.visibility === 'public' && page.allowRequests === true &&
     (!Number.isFinite(starts) || starts > Date.now());
 }
 
@@ -76,7 +76,7 @@ function item(row: RequestRow): EventRequestItem {
 
 export async function listEventRequests(id: string, user: SessionUser): Promise<EventRequestItem[]> {
   return withInvitation(id, async (client, row) => {
-    if (!canReview(row, user) || row.plan !== 'suite') throw new EventRequestError(404, 'Event Page unavailable.');
+    if (!canReview(row, user) || !eventPagesAllowed(row.plan)) throw new EventRequestError(404, 'Event Page unavailable.');
     const { rows } = await client.query<RequestRow>(
       `select id, name, email, status, guest_id, created_at from event_page_requests
         where invitation_id = $1
@@ -90,7 +90,7 @@ export async function reviewEventRequest(
   id: string, requestId: string, action: 'approve' | 'decline', user: SessionUser,
 ): Promise<EventRequestItem> {
   return withInvitation(id, async (client, row) => {
-    if (!canReview(row, user) || row.plan !== 'suite') throw new EventRequestError(404, 'Event Page unavailable.');
+    if (!canReview(row, user) || !eventPagesAllowed(row.plan)) throw new EventRequestError(404, 'Event Page unavailable.');
     const { rows } = await client.query<RequestRow>(
       `select id, name, email, status, guest_id, created_at from event_page_requests
         where invitation_id = $1 and id = $2 for update`, [id, requestId],

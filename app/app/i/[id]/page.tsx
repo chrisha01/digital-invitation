@@ -18,7 +18,7 @@ import { readSession, requireUser, SESSION_COOKIE } from '@/lib/auth';
 import { hasDraftAccess } from '@/lib/draft-access';
 import { guestHeads } from '@/lib/checkin';
 import { formatWhen } from '@/lib/dates';
-import { guestsOnPlan, momentsAllowed, paidPlansAbove, seatingAllowed } from '@/lib/plan-caps';
+import { eventPagesAllowed, guestsOnPlan, momentsAllowed, paidPlansAbove, seatingAllowed } from '@/lib/plan-caps';
 import { guestFacing } from '@/lib/guest-view';
 import { isConfirmedAttendee, isAwaitingApproval, isWaitlisted } from '@/lib/rsvp-status';
 import { getInvitation, ownerPlan } from '@/lib/store';
@@ -245,23 +245,23 @@ export default async function AppInvitationPage({
           ) : null}
         </div>
         <div className="m-suite-actions">
-          {(plan === 'suite' || inv.eventPage || owner) && (
+          {(eventPagesAllowed(plan) || inv.eventPage || owner) && (
             <div className="m-suite-action">
-              {plan === 'suite' || inv.eventPage ? (
+              {eventPagesAllowed(plan) || inv.eventPage ? (
                 <Link className="btn btn-event-page" href={`/app/i/${inv.id}/event-page`}>
                   <EventPageButtonContent
-                    title={plan === 'suite' ? 'Event Page editor' : 'View saved Event Page'}
-                    subtitle={plan === 'suite' ? 'Schedules, venue and guest details' : 'Your saved page · read-only'}
+                    title={eventPagesAllowed(plan) ? 'Event Page editor' : 'View saved Event Page'}
+                    subtitle={eventPagesAllowed(plan) ? 'Schedules, venue and guest details' : 'Your saved page · read-only'}
                   />
                 </Link>
               ) : (
                 <PlanUpgrade
-                  plans={['suite']}
+                  plans={['letter', 'suite']}
                   reason="eventPages"
                   title="Unlock Event Pages"
                   plan={plan}
                   className="btn btn-event-page"
-                  label={<EventPageButtonContent title="Unlock Event Pages" subtitle="A Suite plan feature" />}
+                  label={<EventPageButtonContent title="Unlock Event Pages" subtitle="Available on Letter and Suite" />}
                 />
               )}
             </div>

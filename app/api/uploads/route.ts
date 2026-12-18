@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { currentUserFromRequest } from '@/lib/auth';
+import { eventEditorUserFromRequest as currentUserFromRequest } from '@/lib/event-page-editor-auth';
 import { draftProofFromRequest, hasDraftAccess } from '@/lib/draft-access';
 import { getPool } from '@/lib/db';
 import { rateGate } from '@/lib/rate-limit';

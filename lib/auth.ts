@@ -373,7 +373,15 @@ export async function issueSession(userId: string, version: string): Promise<str
   return `${payload}.${await sign(payload)}`;
 }
 
-export async function readSession(token: string | undefined, { fresh = false } = {}): Promise<SessionUser | null> {
+/** Mobile tokens have a separate signing context and cannot be used as web cookies. */
+export async function issueMobileSession(userId: string, version: string): Promise<string> {
+  const payload = Buffer.from(
+    JSON.stringify({ uid: userId, sv: version, exp: Date.now() + 24 * 60 * 60 * 1000, jti: randomBytes(16).toString('base64url') }),
+  ).toString('base64url');
+  return `${payload}.${await sign(`mobile:${payload}`)}`;
+}
+
+export async function readSession(token: string | undefined, { fresh = false, mobile = false } = {}): Promise<SessionUser | null> {
   if (!token || token.length > 4096) return null;
   const [payload, signature, extra] = token.split('.');
   if (!payload || !signature || extra !== undefined || !/^[\w-]+$/.test(payload) || signature.length !== 43) return null;
@@ -381,7 +389,7 @@ export async function readSession(token: string | undefined, { fresh = false } =
     // Session signing depends on the database-backed shared secret. If the
     // database is temporarily unavailable, treat the cookie as unverifiable
     // for this request instead of letting public pages fail with a 500.
-    if (!sameSignature(signature, await sign(payload))) return null;
+    if (!sameSignature(signature, await sign(mobile ? `mobile:${payload}` : payload))) return null;
 
     const data = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as {
       uid?: string;
@@ -396,8 +404,15 @@ export async function readSession(token: string | undefined, { fresh = false } =
     if (!user || user.sessionVersion !== data.sv) return null;
     return user;
   } catch {
+    if (mobile) throw new Error('Mobile session verification is temporarily unavailable.');
     return null;
   }
+}
+
+/** Native API routes accept only explicitly scoped bearer tokens. */
+export async function mobileUserFromRequest(request: Request): Promise<SessionUser | null> {
+  const match = /^Bearer ([A-Za-z0-9_.-]+)$/.exec(request.headers.get('authorization') ?? '');
+  return readSession(match?.[1], { mobile: true, fresh: true });
 }
 
 export async function currentUser(): Promise<SessionUser | null> {

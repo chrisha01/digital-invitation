@@ -1,3 +1,4 @@
+import { eventPagesAllowed } from '@/lib/plan-caps';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import DesignFonts from '@/components/DesignFonts';
@@ -16,8 +17,8 @@ export default async function EventPageEditorRoute({ params }: { params: Promise
   const user = await requireUser(`/app/i/${encodeURIComponent(id)}/event-page`);
   const inv = await getInvitation(id);
   if (!inv || !canManage(inv, user)) notFound();
-  const suite = await ownerPlan(inv.ownerId) === 'suite';
-  if (!suite && !inv.eventPage) notFound();
+  const canEdit = eventPagesAllowed(await ownerPlan(inv.ownerId));
+  if (!canEdit && !inv.eventPage) notFound();
   const initial = inv.eventPage ?? { draft: initialEventPage(inv.event), version: 0 };
   const event = eventPageContext(guestFacing(inv, null));
   const gift = inv.event.guestInfo;
@@ -25,11 +26,11 @@ export default async function EventPageEditorRoute({ params }: { params: Promise
     <DesignFonts />
     <Link className="m-back" href={`/app/i/${encodeURIComponent(id)}`}>‹ Invitation overview</Link>
     <header className="m-head">
-      <p className="m-eyebrow">Suite · Event Page</p>
+      <p className="m-eyebrow">Event Page</p>
       <h1 className="m-title">Event Page editor</h1>
       <p className="m-sub">Build the guest’s event hub, including the schedule, FAQs and discussion access.</p>
     </header>
-    {suite ? <EventPageEditor id={id} initial={initial} event={event} owner={isOwner(inv, user)}
+    {canEdit ? <EventPageEditor id={id} initial={initial} event={event} owner={isOwner(inv, user)}
       invitationGift={gift ? {
         note: gift.giftNote, url: gift.registryUrl,
         image: isEventBackgroundImage(gift.registryImage) ? gift.registryImage : undefined,
@@ -38,7 +39,7 @@ export default async function EventPageEditorRoute({ params }: { params: Promise
         dressCode: inv.event.dressCode || '', parking: inv.event.guestInfo?.parking || '',
         accessibility: inv.event.guestInfo?.accessibility || '', travel: '',
       }} /> : <>
-      <p role="status">Your saved page is read-only without Suite. The guest page is unavailable until Suite is restored.</p>
+      <p role="status">Your saved page is read-only on Note. Upgrade to Letter or Suite to restore access.</p>
       <EventPageView config={initial.draft} event={event} preview />
     </>}
   </main>;

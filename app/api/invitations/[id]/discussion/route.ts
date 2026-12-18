@@ -1,6 +1,7 @@
+import { eventPagesAllowed } from '@/lib/plan-caps';
 import { NextResponse } from 'next/server';
 import { canManage, isOwner } from '@/lib/access';
-import { currentUserFromRequest } from '@/lib/auth';
+import { eventEditorUserFromRequest as currentUserFromRequest } from '@/lib/event-page-editor-auth';
 import { verifyGuestToken } from '@/lib/guest-token';
 import {
   discussionFor, REACTIONS, visibleDiscussionPosts,
@@ -22,7 +23,7 @@ class DiscussionError extends Error {
 
 async function context(request: Request, id: string) {
   const [invitation, user] = await Promise.all([getInvitation(id), currentUserFromRequest(request)]);
-  if (!invitation || await ownerPlan(invitation.ownerId) !== 'suite') return null;
+  if (!invitation || !eventPagesAllowed(await ownerPlan(invitation.ownerId))) return null;
   let actor: DiscussionActor | null = null;
   let owner = false;
   const guestId = request.headers.get('x-gatherly-guest-id');

@@ -86,7 +86,7 @@ function AccountDetails({ result }: { result: Extract<AdminLookupState, { status
             <div><dt>Checkout reference</dt><dd>{checkout.reference ? <code>{checkout.reference}</code> : 'Not recorded'}</dd></div>
             <div><dt>Created</dt><dd><RecordedDate value={checkout.createdAt} /></dd></div>
           </dl>
-          <p className={styles.muted}>This checkout record does not confirm a charge or reflect live Polar status.</p>
+          <p className={styles.muted}>This checkout record does not confirm a charge or reflect live provider status.</p>
         </> : <p className={styles.muted}>No unresolved checkout on record.</p>}
       </section>
       <section aria-labelledby="account-receipts-title">

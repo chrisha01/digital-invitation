@@ -6,7 +6,9 @@ import { IconLabel } from '@/components/GatherlyIcon';
 import { AccountConfirmations, AccountIdentity, AccountPreferences, AccountPrivacy } from '@/components/app/AccountSettings';
 import { getAccountSettings } from '@/lib/account-settings';
 import { forgetUser, getUserById, requireUser } from '@/lib/auth';
-import { checkoutConfigured, polarConfig } from '@/lib/billing';
+import { polarConfig } from '@/lib/billing';
+import { bayadGateCheckoutConfigured } from '@/lib/bayadgate';
+import { accountBayadGateCheckoutStatus, confirmBayadGateCheckoutReturn } from '@/lib/bayadgate-checkout';
 import { accountCheckoutStatus } from '@/lib/polar-checkout';
 import { confirmCheckoutReturn } from '@/lib/checkout-return';
 import { isPolarCheckoutId } from '@/lib/polar-ids';
@@ -26,17 +28,20 @@ export const metadata: Metadata = { referrer: 'no-referrer', robots: { index: fa
 export default async function AppAccountPage({
   searchParams,
 }: {
-  searchParams: Promise<{ paid?: string; cancelled?: string; checkout_id?: string; email_token?: string; delete_token?: string }>;
+  searchParams: Promise<{ paid?: string; cancelled?: string; checkout_id?: string; bayadgate_intent?: string; email_token?: string; delete_token?: string }>;
 }) {
-  const { paid, cancelled, checkout_id: checkoutId, email_token: emailToken, delete_token: deleteToken } = await searchParams;
+  const { paid, cancelled, checkout_id: checkoutId, bayadgate_intent: bayadGateIntent, email_token: emailToken, delete_token: deleteToken } = await searchParams;
   const validEmailToken = typeof emailToken === 'string' && /^[A-Za-z0-9_-]{43}$/.test(emailToken) ? emailToken : undefined;
   const validDeleteToken = typeof deleteToken === 'string' && /^[A-Za-z0-9_-]{43}$/.test(deleteToken) ? deleteToken : undefined;
   const confirmationQuery = new URLSearchParams();
   if (validEmailToken) confirmationQuery.set('email_token', validEmailToken);
   else if (validDeleteToken) confirmationQuery.set('delete_token', validDeleteToken);
   const paymentId = paid === '1' && isPolarCheckoutId(checkoutId) ? checkoutId : undefined;
+  const paymentIntent = paid === '1' && typeof bayadGateIntent === 'string' &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(bayadGateIntent) ? bayadGateIntent : undefined;
   const destination = confirmationQuery.size ? '/app/account?' + confirmationQuery.toString()
-    : paymentId ? `/app/account?paid=1&checkout_id=${paymentId}` : '/app/account';
+    : paymentIntent ? `/app/account?paid=1&bayadgate_intent=${paymentIntent}`
+      : paymentId ? `/app/account?paid=1&checkout_id=${paymentId}` : '/app/account';
   let user = await requireUser(destination);
   // The plan counts only what this account owns: co-hosting somebody else's
   // invitation does not spend a slot of your own.
@@ -48,13 +53,19 @@ export default async function AppAccountPage({
   // the webhook uses, then read the plan again past the short-lived user cache,
   // so this page cannot keep showing the plan and the offer that were just paid
   // for while the webhook is still on its way.
-  const payment = paymentId ? await confirmCheckoutReturn(paymentId, user.id) : null;
+  const payment = paymentIntent ? await confirmBayadGateCheckoutReturn(paymentIntent, user.id)
+    : paymentId ? await confirmCheckoutReturn(paymentId, user.id) : null;
   const confirmed = payment === 'upgraded' || payment === 'recorded' || payment === 'duplicate';
   if (confirmed) {
     forgetUser(user.id);
     user = (await getUserById(user.id)) ?? user;
   }
 
+  const bayadGatePending = await accountBayadGateCheckoutStatus(user.id);
+  const legacyPending = bayadGatePending ? null : await accountCheckoutStatus(user.id, polarConfig());
+  const pendingCheckout = bayadGatePending ?? (legacyPending ? { ...legacyPending, resumable: false } : null);
+  // A status lookup can fulfill a previously pending payment.
+  user = (await getUserById(user.id)) ?? user;
   const plan = planKey(user.plan);
   const cap = planCap(plan);
   const atCap = saved.length >= cap;
@@ -64,8 +75,7 @@ export default async function AppAccountPage({
   // The same guest rule the guest-list route enforces, read over what is saved.
   const atGuestLimit = saved.some((inv) => !withinGuestLimit(plan, inv.guestCount));
   const upgrades = paidPlansAbove(plan);
-  const checkoutReady = checkoutConfigured();
-  const pendingCheckout = checkoutReady ? await accountCheckoutStatus(user.id, polarConfig()) : null;
+  const checkoutReady = bayadGateCheckoutConfigured();
   const settings = await getAccountSettings(user.id);
 
   return (
@@ -102,7 +112,7 @@ export default async function AppAccountPage({
       {cancelled ? (
         <div className="m-panel">
           <h2>Checkout closed</h2>
-          <p>If you completed a payment, check your Polar receipt and the plan shown below.</p>
+          <p>If you completed a payment, check your payment receipt and the plan shown below.</p>
         </div>
       ) : null}
 

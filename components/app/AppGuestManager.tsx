@@ -1,5 +1,6 @@
 'use client';
 
+
 import { IconLabel } from '@/components/GatherlyIcon';
 
 import Link from 'next/link';
@@ -8,7 +9,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import CopyFallback from '@/components/CopyFallback';
 import ContextualGuide from '@/components/app/ContextualGuide';
 import { useCopy } from '@/components/useCopy';
-import { guestsOnPlan, PLAN_LABELS, type PlanKey } from '@/lib/plan-caps';
+import { eventPagesAllowed, guestsOnPlan, PLAN_LABELS, type PlanKey } from '@/lib/plan-caps';
 import type { Guest, Invitation, RsvpStatus } from '@/lib/types';
 import { isAwaitingApproval, isBlockedFromCheckIn, isConfirmedAttendee, isWaitlisted } from '@/lib/rsvp-status';
 import styles from './AppGuestManager.module.css';
@@ -518,7 +519,7 @@ export default function AppGuestManager({
                       >
                         <IconLabel name={shared === guest.id || copied === guest.id ? 'check' : nativeShareAvailable ? 'share' : 'link'}>{shared === guest.id ? 'Shared' : copied === guest.id ? 'Copied' : nativeShareAvailable ? 'Share' : 'Copy link'}</IconLabel>
                       </button>
-                      {plan === 'suite' && initial.eventPage?.published && <button
+                      {eventPagesAllowed(plan) && initial.eventPage?.published && <button
                         type="button" className="btn btn-ghost btn-small" disabled={!guestLinks[guest.id]}
                         aria-label={`${nativeShareAvailable ? 'Share' : 'Copy'} ${guest.name}'s personal Event Page link`}
                         onClick={() => void shareGuestLink(guest, true)}>

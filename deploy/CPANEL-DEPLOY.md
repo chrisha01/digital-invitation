@@ -13,7 +13,28 @@
 - The ZIP is prebuilt: no `.env`, dependency tree or host-native dependency
   binaries are shipped. Do not run `next build` on the host.
 
-## Polar cutover: complete before moving traffic
+## BayadGate cutover: complete before moving traffic
+
+BayadGate accepts PHP amounts to two decimal places. Configure the merchant ID,
+matching sandbox or live secret, and public HTTPS app origin in the managed app
+environment. Keep secrets out of the ZIP and logs. Register the BayadGate
+callback URL in the merchant dashboard and verify a sandbox payment before
+enabling live checkout. Confirm plan prices before enabling payments.
+
+- `BAYADGATE_CHECKOUT_ENABLED=1` enables new checkout requests.
+- `BAYADGATE_MODE=sandbox` or `live` selects the matching merchant environment.
+- `BAYADGATE_MERCHANT_ID` and `BAYADGATE_SECRET_KEY` come from the merchant
+  dashboard for that environment. Never share the secret in chat.
+- `APP_URL` must match the public HTTPS origin.
+- Register `https://withgatherly.com/api/bayadgate/callback` as the live callback.
+  Use a publicly reachable HTTPS staging callback and an isolated staging
+  database for sandbox verification. Sandbox payments can grant plans in the
+  connected database. Sandbox mode is blocked on the production domain.
+
+Retain the legacy Polar webhook and its configuration until all old payments
+have been reconciled. Existing Polar receipts remain in their original currency.
+
+## Legacy Polar reconciliation
 
 New checkout sessions require a local reservation. Sessions created by an older
 release can still take payment but cannot be fulfilled automatically by this
@@ -27,10 +48,8 @@ build. If paid checkout was ever enabled on the old deployment:
    records and resolve missing entitlements or refunds before switching. If
    that reconciliation is incomplete, do not switch the webhook or route traffic
    to this release. Disabling checkout in the new build does not close old links.
-3. Start the new release with `POLAR_CHECKOUT_ENABLED=0`. Before enabling it,
-   verify a real sandbox purchase and signed `order.paid` delivery on a separate
-   staging deployment. Check the organization, environment, and mapped one-time
-   product prices. Keep SMS disabled until its provider checks pass independently.
+3. Keep `POLAR_CHECKOUT_ENABLED=0` for new checkouts. Retain the legacy Polar
+   configuration and webhook until reconciliation is complete.
 
 ## Stage and migrate before routing traffic
 
@@ -64,12 +83,8 @@ present, so a missing value looks like a broken page rather than a config error.
   OAuth client whose authorised redirect URI is exactly
   `${APP_URL}/api/auth/google/callback`. With either unset the button is hidden
   and the routes refuse.
-- Paid checkout — without all seven the plan cards stay hidden behind "Paid
-  checkout is currently unavailable": `POLAR_CHECKOUT_ENABLED=1`,
-  `POLAR_SERVER=production`, `POLAR_ORGANIZATION_ID`,
-  `POLAR_PRODUCT_LETTER` and `POLAR_PRODUCT_SUITE` (distinct product UUIDs),
-  `POLAR_ACCESS_TOKEN`, `POLAR_WEBHOOK_SECRET`. Leave `POLAR_API_BASE` unset: any
-  value there rejects the whole configuration on purpose.
+- Paid checkout — configure BayadGate as described in the cutover section.
+  Legacy Polar settings are needed only while reconciling old Polar payments.
 - `/admin` — `ADMIN_TOTP_SECRETS`, a JSON object of operator user UUID to Base32
   shared secret. With it unset, every `/admin` request is a `404` by design.
   Get operator UUIDs from `select id, email from users;`.
@@ -156,7 +171,7 @@ preloading or opt subdomains in.
 The full Content Security Policy is report-only. The enforced production
 policy blocks framing and cross-origin scripts, but currently permits the
 framework’s inline bootstrap code. Review candidate violations on staging, including the home demo,
-editor, invitation photos and fonts, phone QR camera, and Polar sandbox checkout.
+editor, invitation photos and fonts, phone QR camera, and BayadGate sandbox checkout.
 Next's inline bootstrap requires a reviewed nonce/hash strategy before the full
 policy is enforced. No remote violation collector is configured; check browser
 console output on staging. Keep any future collector from retaining secrets in

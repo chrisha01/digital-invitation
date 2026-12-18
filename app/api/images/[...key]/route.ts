@@ -1,7 +1,7 @@
 import { getStoredImage, objectKey } from '@/lib/storage';
 import { imageUrls } from '@/lib/images';
 import { canManage } from '@/lib/access';
-import { currentUserFromRequest } from '@/lib/auth';
+import { eventEditorUserFromRequest as currentUserFromRequest } from '@/lib/event-page-editor-auth';
 import { verifiedInvitationGuest } from '@/lib/private-guest-access';
 import { getInvitation, isExpiredInvitationDraft } from '@/lib/store';
 import { getPool } from '@/lib/db';

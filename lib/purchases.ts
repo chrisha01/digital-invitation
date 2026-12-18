@@ -1,6 +1,6 @@
 import { forgetUser } from './auth';
 import type { PaidCheckout } from './billing';
-import { findCheckoutIntent, matchesPayment, releaseCheckoutIntent } from './checkout-intents';
+import { findCheckoutIntent, matchesPayment, releaseCheckoutIntent, type BayadGatePaidCheckout } from './checkout-intents';
 import { getPool } from './db';
 import { planRank } from './plan-caps';
 
@@ -23,6 +23,20 @@ export async function hasPolarReceipt(userId: string, checkoutId: string): Promi
   return result.rowCount === 1;
 }
 
+export async function hasBayadGateReceipt(userId: string, intentId: string): Promise<boolean> {
+  const result = await getPool().query(
+    `select 1 from purchases where provider = 'bayadgate' and user_id = $1 and checkout_intent_id = $2`,
+    [userId, intentId],
+  );
+  return result.rowCount === 1;
+}
+export async function hasBayadGateIntentReceipt(intentId: string, amount: number): Promise<boolean> {
+  const result = await getPool().query(
+    `select 1 from purchases where provider = 'bayadgate' and checkout_intent_id = $1 and amount = $2 and currency = 'PHP'`, [intentId, amount],
+  );
+  return result.rowCount === 1;
+}
+
 /**
  * Writes the payment and raises the account's plan in one transaction.
  *
@@ -31,7 +45,8 @@ export async function hasPolarReceipt(userId: string, checkoutId: string): Promi
  * UUID is unique, so repeat deliveries return `duplicate` instead of upgrading twice, and the plan only moves up, so a late delivery can never
  * undo a larger plan bought since.
  */
-export async function recordPurchase(purchase: PaidCheckout): Promise<PurchaseOutcome> {
+export async function recordPurchase(purchase: PaidCheckout | BayadGatePaidCheckout): Promise<PurchaseOutcome> {
+  const provider = 'provider' in purchase ? purchase.provider : 'polar';
   const client = await getPool().connect();
   try {
     await client.query('begin');
@@ -53,7 +68,7 @@ export async function recordPurchase(purchase: PaidCheckout): Promise<PurchaseOu
     if (receipt) {
       await client.query('rollback');
       return receipt.user_id === purchase.userId && receipt.plan === purchase.plan &&
-        receipt.amount === purchase.amount && receipt.currency === purchase.currency && receipt.provider === 'polar'
+        receipt.amount === purchase.amount && receipt.currency === purchase.currency && receipt.provider === provider
         ? 'duplicate' : 'unmatched';
     }
 
@@ -64,8 +79,8 @@ export async function recordPurchase(purchase: PaidCheckout): Promise<PurchaseOu
     }
 
     const inserted = await client.query(
-      `insert into purchases (id, user_id, plan, amount, currency, provider, external_id)
-       values ($1, $2, $3, $4, $5, 'polar', $6)
+      `insert into purchases (id, user_id, plan, amount, currency, provider, external_id, checkout_intent_id)
+       values ($1, $2, $3, $4, $5, $7, $6, $8)
        on conflict (external_id) do nothing
        returning id`,
       [
@@ -75,6 +90,8 @@ export async function recordPurchase(purchase: PaidCheckout): Promise<PurchaseOu
         purchase.amount,
         purchase.currency,
         purchase.transactionId,
+        provider,
+        'provider' in purchase ? purchase.intentId : null,
       ],
     );
     if (!inserted.rowCount) {

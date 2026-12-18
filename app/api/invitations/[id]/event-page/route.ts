@@ -1,6 +1,7 @@
+import { eventPagesAllowed } from '@/lib/plan-caps';
 import { NextResponse } from 'next/server';
 import { canManage, isOwner } from '@/lib/access';
-import { currentUserFromRequest } from '@/lib/auth';
+import { eventEditorUserFromRequest as currentUserFromRequest } from '@/lib/event-page-editor-auth';
 import { eventPageAssetImages, initialEventPage, parseEventPage, type EventPageState } from '@/lib/event-page';
 import { discardImages, imageUrls, retainedEventPageImages } from '@/lib/images';
 import { isLegacyPublicImageUrl } from '@/lib/storage';
@@ -19,7 +20,7 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
     getInvitation(id), currentUserFromRequest(request),
     request.json().catch(() => null) as Promise<Record<string, unknown> | null>,
   ]);
-  if (!inv || !user || !canManage(inv, user) || await ownerPlan(inv.ownerId) !== 'suite') {
+  if (!inv || !user || !canManage(inv, user) || !eventPagesAllowed(await ownerPlan(inv.ownerId))) {
     return response({ error: 'Event Page unavailable.' }, 404);
   }
   const action = body?.action;

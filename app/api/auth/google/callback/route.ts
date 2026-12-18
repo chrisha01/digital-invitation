@@ -17,16 +17,25 @@ import {
   verifyGoogleIdToken,
 } from '@/lib/google';
 import { applyDraftClaim } from '@/lib/draft-access';
+import { issueMobileGoogleCode, mobileGoogleTarget } from '@/lib/mobile-google';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(request: NextRequest) {
   const origin = appOrigin();
   if (!origin) return NextResponse.json({ error: 'Sign-in is misconfigured.' }, { status: 503 });
+  let mobileTarget: ReturnType<typeof mobileGoogleTarget> = null;
 
   // Always drops the state cookie: a callback is single use whether or not the
   // rest of it succeeds.
   const fail = (reason: string) => {
+    if (mobileTarget) {
+      const target = new URL(mobileTarget.returnUrl);
+      target.searchParams.set('error', reason);
+      const response = NextResponse.redirect(target);
+      response.cookies.set(GOOGLE_STATE_COOKIE, '', { path: '/api/auth/google', maxAge: 0 });
+      return response;
+    }
     const fallback = new URL('/signin', origin.origin);
     fallback.searchParams.set('google', reason);
     const response = NextResponse.redirect(fallback);
@@ -40,10 +49,10 @@ export async function GET(request: NextRequest) {
   const url = new URL(request.url);
   const code = url.searchParams.get('code');
   const state = url.searchParams.get('state');
-  if (!code || !state) return fail('failed');
-
   const opened = await openGoogleState(request.cookies.get(GOOGLE_STATE_COOKIE)?.value);
   if (!opened || !sameGoogleState(state, opened.state)) return fail('failed');
+  mobileTarget = mobileGoogleTarget(opened.next);
+  if (!code || !state) return fail('failed');
 
   const setup = googleSetup();
   if (!setup) return fail('unavailable');
@@ -60,6 +69,14 @@ export async function GET(request: NextRequest) {
 
     const user = await signInWithGoogle(profile);
     if (!user) return fail('taken');
+
+    if (mobileTarget) {
+      const target = new URL(mobileTarget.returnUrl);
+      target.searchParams.set('code', await issueMobileGoogleCode(user, mobileTarget.challenge));
+      const response = NextResponse.redirect(target);
+      response.cookies.set(GOOGLE_STATE_COOKIE, '', { path: '/api/auth/google', maxAge: 0 });
+      return response;
+    }
 
     const response = NextResponse.redirect(new URL(opened.next, origin.origin));
     await applyDraftClaim(request, response, user);

@@ -195,7 +195,7 @@ export type PublicEventPage = {
   hasMore: boolean;
 };
 
-/** Browse published, explicitly public Suite Event Pages without exposing invitation documents. */
+/** Browse published, explicitly public Letter and Suite Event Pages without exposing invitation documents. */
 export async function listPublicEvents(city?: string, offset = 0): Promise<PublicEventPage> {
   const pageSize = 60;
   const query = `
@@ -209,7 +209,7 @@ export async function listPublicEvents(city?: string, offset = 0): Promise<Publi
            coalesce(document #>> '{eventPage,published,background}', 'default') as background
       from invitations
      where document #>> '{eventPage,published,visibility}' = 'public'
-       and exists (select 1 from users u where u.id = invitations.owner_id and u.plan = 'suite')
+       and exists (select 1 from users u where u.id = invitations.owner_id and u.plan in ('letter', 'suite'))
          and (starts_at is null or starts_at > now())
        and ($1::text is null or (
          not (coalesce(document #> '{eventPage,published,hiddenSections}', '[]'::jsonb) ? 'location')
@@ -276,7 +276,7 @@ export async function listNearbyPublicEvents(
      where document #>> '{eventPage,published,visibility}' = 'public'
        and not (coalesce(document #> '{eventPage,published,hiddenSections}', '[]'::jsonb) ? 'location')
        and coalesce(document #>> '{eventPage,published,sectionAudience,location}', 'all') <> 'invited'
-       and exists (select 1 from users u where u.id = invitations.owner_id and u.plan = 'suite')
+       and exists (select 1 from users u where u.id = invitations.owner_id and u.plan in ('letter', 'suite'))
          and (starts_at is null or starts_at > now())
        and not exists (
          select 1 from invitation_draft_claims expired_draft

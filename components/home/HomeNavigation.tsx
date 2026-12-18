@@ -9,7 +9,7 @@ import { IconLabel } from '@/components/GatherlyIcon';
 const sections = [
   ['#designs', 'Designs', 'design'],
   ['#how', 'How it works', 'layers'],
-  ['#suite', 'Suite', 'layers'],
+  ['#suite', 'Pages & Moments', 'layers'],
   ['#faq', 'FAQ', 'help'],
 ] as const;
 

@@ -191,7 +191,7 @@ export default async function HomePage({
   // Absolute URLs for structured data; matches the sitemap's fallback origin.
   const origin = process.env.APP_URL?.trim().replace(/\/+$/, '') || 'https://withgatherly.com';
   const siteDescription =
-    'Create free online invitations, collect RSVPs, and publish customizable Event Pages with Gatherly Suite.';
+    'Create free online invitations, collect RSVPs, and publish customizable Event Pages with Letter or Suite.';
   const structuredData = {
     '@context': 'https://schema.org',
     '@graph': [
@@ -227,7 +227,7 @@ export default async function HomePage({
           'Manage guest lists and personal RSVP links',
           'Customize invitation designs, photos, colours and fonts',
           'Manage event seating and guest check-in',
-          'Publish customizable Event Pages on the Suite plan',
+          'Publish customizable Event Pages on Letter and Suite',
         ],
         publisher: { '@id': `${origin}/#organization` },
       },
@@ -461,7 +461,7 @@ export default async function HomePage({
       </section>
 
       <section className="section home-suite" id="suite" tabIndex={-1} aria-labelledby="suite-title">
-        <div className="section-head"><h2 id="suite-title">More with Suite</h2></div>
+        <div className="section-head"><h2 id="suite-title">Event Pages &amp; Moments</h2></div>
         <div className="home-suite-grid">
           <HomeEventPages />
           <article className="home-suite-moments" id="moments" tabIndex={-1} aria-labelledby="moments-title">
@@ -480,7 +480,7 @@ export default async function HomePage({
         <div className="moments-promo-copy">
           <h3 id="moments-title">Gatherly Moments</h3>
           <p className="moments-promo-lede">
-            Guests scan an event QR to add photos in their browser. Review them privately and choose when to reveal the album.
+            Suite hosts can collect guest photos by QR, review them privately and choose when to reveal the album.
           </p>
           <div className="moments-promo-actions">
             <a className="btn btn-primary" href="https://moments.withgatherly.com" target="_blank" rel="noreferrer">

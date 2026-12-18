@@ -136,7 +136,7 @@ export default function CreateInvitationWorkspace({
         <label>Location
           <input value={location} onChange={(event) => setLocation(event.target.value)} maxLength={160} placeholder="Venue or neighborhood" />
         </label>
-        <p className="create-field-hint">Invitations stay private. Suite hosts can publish a public Event Page separately.</p>
+        <p className="create-field-hint">Invitations stay private. Letter and Suite hosts can publish a public Event Page separately.</p>
         <button type="submit" className="btn btn-primary create-start" disabled={busy}>
           {busy ? 'Creating draft…' : 'Create draft'}
         </button>

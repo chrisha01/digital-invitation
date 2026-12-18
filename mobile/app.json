@@ -1,0 +1,32 @@
+{
+  "expo": {
+    "name": "Gatherly",
+    "slug": "gatherly-mobile",
+    "scheme": "gatherly",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/gatherly-icon.png",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.withgatherly.mobile"
+    },
+    "android": {
+      "package": "com.withgatherly.mobile",
+      "adaptiveIcon": {
+        "backgroundColor": "#F6F2EC",
+        "foregroundImage": "./assets/gatherly-foreground.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "favicon": "./assets/gatherly-favicon.png"
+    },
+    "plugins": [
+      "expo-secure-store",
+      "expo-router",
+      "@react-native-community/datetimepicker",
+      "expo-font"
+    ]
+  }
+}

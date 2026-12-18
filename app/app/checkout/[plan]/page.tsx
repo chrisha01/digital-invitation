@@ -3,7 +3,7 @@ import { notFound } from 'next/navigation';
 import CheckoutButton from '@/components/CheckoutButton';
 import { requireUser } from '@/lib/auth';
 import { checkoutDestination } from '@/lib/auth-destination';
-import { checkoutConfigured } from '@/lib/billing';
+import { bayadGateCheckoutConfigured } from '@/lib/bayadgate';
 import { money, PLAN_LABELS, PLAN_PRICES, paidPlansAbove } from '@/lib/plan-caps';
 
 export default async function CheckoutPage({ params, searchParams }: {
@@ -20,12 +20,12 @@ export default async function CheckoutPage({ params, searchParams }: {
     <main className="m-page">
       <header className="m-head"><h1 className="m-title">{PLAN_LABELS[plan]} checkout</h1></header>
       <div className="m-panel">
-        {!eligible ? <p>Your account already has this plan or a higher one.</p> : !checkoutConfigured() ? (
+        {!eligible ? <p>Your account already has this plan or a higher one.</p> : !bayadGateCheckoutConfigured() ? (
           <p>Paid checkout is currently unavailable.</p>
         ) : (
           <>
             {retry === '1' ? <p role="status">Checkout didn’t open. You can try again below.</p> : null}
-            <p>{money(PLAN_PRICES[plan])} USD · One-time payment. Review your total on Polar before you pay.</p>
+            <p>{money(PLAN_PRICES[plan])} PHP · One-time payment. Review your total on BayadGate before you pay.</p>
             <CheckoutButton plan={plan} label={`Continue to ${PLAN_LABELS[plan]} checkout`} className="btn btn-primary" />
           </>
         )}

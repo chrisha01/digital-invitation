@@ -17,7 +17,7 @@ function introCopy(next: string, mode: Mode): { title: string; sub: string } {
   if (plan) {
     return {
       title: `${mode === 'signup' ? 'Create an account' : 'Sign in'} to continue to ${PLAN_LABELS[plan]} checkout`,
-      sub: 'You can review the total on Polar before you pay.',
+      sub: 'You can review the total on BayadGate before you pay.',
     };
   }
   if (mode === 'signup') {

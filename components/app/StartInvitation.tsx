@@ -89,7 +89,7 @@ export default function StartInvitation({
           Location <span>Optional</span>
           <input value={location} onChange={(event) => setLocation(event.target.value)} maxLength={160} placeholder="Venue or neighborhood" />
         </label>
-        <p className="m-meta">Invitations stay private. Suite hosts can publish an Event Page separately.</p>
+        <p className="m-meta">Invitations stay private. Letter and Suite hosts can publish an Event Page separately.</p>
         <button type="submit" className={className} disabled={busy}>
           {busy ? busyLabel : children}
         </button>

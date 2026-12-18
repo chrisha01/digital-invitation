@@ -54,6 +54,11 @@ export function momentsAllowed(value: string | null | undefined): boolean {
   return planKey(value) === 'suite';
 }
 
+/** Event Pages are available on Letter and Suite. */
+export function eventPagesAllowed(value: string | null | undefined): boolean {
+  return planKey(value) !== 'note';
+}
+
 /**
  * Texts an account may send each calendar month, one per guest per message.
  *
@@ -117,31 +122,39 @@ export function planCap(value: string | null | undefined): number {
 /**
  * What a plan costs, in cents.
  *
- * Prices live beside the caps because they are part of the same gate: the
- * checkout charges these numbers and the price list prints them, so a card
- * cannot advertise one price and take another. Zero is the free tier.
+ * PHP prices in centavos, shared by the price list and checkout.
  */
 export const PLAN_PRICES: Record<PlanKey, number> = {
   note: 0,
-  letter: 2365,
-  suite: 7869,
+  letter: 69_500,
+  suite: 159_800,
 };
 
-/** The currency Polar is asked for; also the one a paid order must be in. */
-export const PLAN_CURRENCY = 'usd';
+export const PLAN_PRICES_CONFIRMED = Number.isSafeInteger(PLAN_PRICES.letter) &&
+  Number.isSafeInteger(PLAN_PRICES.suite) && PLAN_PRICES.letter > 0 && PLAN_PRICES.suite > PLAN_PRICES.letter;
+
+/** The currency used for new plan purchases. Amounts are in centavos. */
+export const PLAN_CURRENCY = 'PHP';
 
 /** Position in the plan list. A purchase may only move an account up it. */
 export function planRank(value: string | null | undefined): number {
   return PLAN_KEYS.indexOf(planKey(value));
 }
 
-/** $24, or $24.50 when a price is not a whole dollar. */
+/** Display whole pesos without decimals and centavos when needed. */
 export function money(cents: number): string {
-  return cents % 100 === 0 ? `$${cents / 100}` : `$${(cents / 100).toFixed(2)}`;
+  return `₱${(cents / 100).toLocaleString('en-PH', {
+    minimumFractionDigits: cents % 100 === 0 ? 0 : 2,
+    maximumFractionDigits: 2,
+  })}`;
+}
+
+export function planPrice(plan: PlanKey): string {
+  return plan !== 'note' && !PLAN_PRICES_CONFIRMED ? 'Price pending' : money(PLAN_PRICES[plan]);
 }
 
 /** The paid plans above this one: exactly what the account may buy. */
 export function paidPlansAbove(value: string | null | undefined): PlanKey[] {
   const from = planRank(value);
-  return PLAN_KEYS.filter((key) => PLAN_PRICES[key] > 0 && planRank(key) > from);
+  return PLAN_KEYS.filter((key) => key !== 'note' && planRank(key) > from);
 }

@@ -4,9 +4,10 @@ import Link from 'next/link';
 import CopyFallback from '@/components/CopyFallback';
 import { useCopy } from '@/components/useCopy';
 
-export default function EventPageShare({ id, privateEvent }: { id: string; privateEvent: boolean }) {
+export default function EventPageShare({ id, privateEvent, onGuestList }: { id: string; privateEvent: boolean; onGuestList?: () => void }) {
   const { copy, outcome, clear } = useCopy();
-  if (privateEvent) return <Link href={`/app/i/${encodeURIComponent(id)}/guests`}>Share personal links</Link>;
+  if (privateEvent) return onGuestList ? <button type="button" onClick={onGuestList}>Share personal links</button>
+    : <Link href={`/app/i/${encodeURIComponent(id)}/guests`}>Share personal links</Link>;
   async function share() {
     clear();
     const url = `${window.location.origin}/event-page/${encodeURIComponent(id)}`;

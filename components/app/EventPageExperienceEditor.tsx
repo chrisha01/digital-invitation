@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import type { EventPageConfig, EventPageSection } from '@/lib/event-page';
+import { eventPageItemId } from '@/lib/event-page-id';
 import { localTimeToIso, zonedInputValue } from '@/lib/zoned-time';
 
 type Update = (change: (current: EventPageConfig) => Partial<EventPageConfig>) => void;
@@ -79,7 +80,7 @@ export default function EventPageExperienceEditor({ section, config, update, tim
         <button type="button" onClick={() => update(c => ({ sessions: (c.sessions ?? []).filter(s => s.id !== session.id) }))}>Remove session</button>
       </fieldset>)}
       <button type="button" disabled={sessions.length >= 30} onClick={() => update(c => ({ sessions: [...(c.sessions ?? []), {
-        id: crypto.randomUUID(), title: '', startsAt: '', endsAt: '', location: '', description: '',
+        id: eventPageItemId(), title: '', startsAt: '', endsAt: '', location: '', description: '',
       }] }))}>Add session</button>
     </>;
   }

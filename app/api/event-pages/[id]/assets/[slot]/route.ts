@@ -1,3 +1,4 @@
+import { eventPagesAllowed } from '@/lib/plan-caps';
 import { canManage } from '@/lib/access';
 import { currentUserFromRequest } from '@/lib/auth';
 import { isEventBackgroundImage } from '@/lib/event-page';
@@ -22,7 +23,7 @@ export async function GET(request: Request, ctx: { params: Promise<{ id: string;
   const page = invitation?.eventPage?.published;
   const section = match[1];
   if (!invitation || !page || page.hiddenSections?.includes(section as 'registry' | 'gallery') ||
-      await isExpiredInvitationDraft(id) || await ownerPlan(invitation.ownerId) !== 'suite') return notFound();
+      await isExpiredInvitationDraft(id) || !eventPagesAllowed(await ownerPlan(invitation.ownerId))) return notFound();
 
   const image = section === 'registry'
     ? page.registry?.links.find(link => link.id === match[2])?.image

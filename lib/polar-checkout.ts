@@ -1,7 +1,7 @@
 import { boundCheckout, payableCheckout, polarFetch, verifyCatalog, type PaidPlan, type PolarConfig } from './billing';
 import { attachCheckoutId, findCheckoutIntent, releaseCheckoutIntent, reserveCheckoutIntent,
   samePolarConfig, type CheckoutIntent } from './checkout-intents';
-import { PLAN_CURRENCY } from './plan-caps';
+const PLAN_CURRENCY = 'usd' as const;
 
 const waiting = { status: 409, error: 'An upgrade is already in progress. Check Account before paying again.' } as const;
 const unavailable = { status: 503, error: 'Payments are temporarily unavailable.' } as const;
@@ -90,7 +90,7 @@ export async function startPolarCheckout(config: PolarConfig, user: Buyer, plan:
 
 export async function accountCheckoutStatus(userId: string, config: PolarConfig | null) {
   const intent = await findCheckoutIntent(userId);
-  if (!intent) return null;
+  if (!intent || intent.provider !== 'polar') return null;
   if (config) {
     const session = await inspect(config, intent).catch(() => null);
     // Only the checkout POST replaces a terminal reservation, while holding the user lock.

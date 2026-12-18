@@ -1,3 +1,4 @@
+import { eventPagesAllowed } from '@/lib/plan-caps';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import DesignFonts from '@/components/DesignFonts';
@@ -23,7 +24,7 @@ export default async function PublishedEventPage({ params, searchParams }: {
 }) {
   const [{ id }, { g, t }] = await Promise.all([params, searchParams]);
   const inv = await getInvitation(id);
-  if (!inv?.eventPage?.published || await ownerPlan(inv.ownerId) !== 'suite') notFound();
+  if (!inv?.eventPage?.published || !eventPagesAllowed(await ownerPlan(inv.ownerId))) notFound();
   const candidate = g ? inv.guests.find(guest => guest.id === g) : null;
   const guest = candidate && await verifyGuestToken(id, candidate.id, t) ? candidate : null;
   const host = !guest && canManage(inv, await currentUser());

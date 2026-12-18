@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { authPageHref, checkoutDestination } from '@/lib/auth-destination';
@@ -8,10 +8,9 @@ import { PLANS } from '@/lib/plans';
 import {
   PLAN_CAPS,
   PLAN_LABELS,
-  PLAN_PRICES,
+  planPrice,
   PLAN_TEXT_ALLOWANCE,
   guestsOnPlan,
-  money,
   type PlanKey,
 } from '@/lib/plan-caps';
 
@@ -59,6 +58,8 @@ export default function PlanUpgrade({
   const [busy, setBusy] = useState<PlanKey | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [show, setShow] = useState(false);
+  const [selected, setSelected] = useState<PlanKey | null>(null);
+  const groupId = useId();
   const overlayRef = useRef<HTMLDivElement | null>(null);
   const panelRef = useRef<HTMLDivElement | null>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
@@ -70,12 +71,12 @@ export default function PlanUpgrade({
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
-        setShow(false);
+        if (!busy) setShow(false);
       }
       if (e.key !== 'Tab' || !panelRef.current) return;
       const focusable = Array.from(
         panelRef.current.querySelectorAll<HTMLElement>(
-          'button:not([disabled]), [href], input:not([disabled])',
+          'button:not([disabled]), [href], input:not([type="radio"]):not([disabled]), input[type="radio"]:checked:not([disabled])',
         ),
       );
       if (!focusable.length) return;
@@ -91,7 +92,7 @@ export default function PlanUpgrade({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [show]);
+  }, [show, busy]);
 
   // The page behind the dialog holds still while it is open, and closing puts
   // the reader back on the trigger they came from rather than at the top.
@@ -113,7 +114,7 @@ export default function PlanUpgrade({
   useEffect(() => {
     if (!show) return;
     const timer = setTimeout(() => {
-      overlayRef.current?.focus();
+      panelRef.current?.querySelector<HTMLElement>('input:checked')?.focus();
     }, 0);
     return () => clearTimeout(timer);
   }, [show]);
@@ -154,12 +155,12 @@ export default function PlanUpgrade({
       aria-modal="true"
       aria-label={title}
       tabIndex={-1}
-      onClick={() => setShow(false)}
+      onClick={() => { if (!busy) setShow(false); }}
     >
       <div className={`m-upgrade-panel${showPlanDetails ? ' m-upgrade-panel-details' : ''}`} ref={panelRef} onClick={(e) => e.stopPropagation()}>
         <div className="m-upgrade-head">
           <h3>{title}</h3>
-          <button type="button" className="icon-btn" onClick={() => setShow(false)} aria-label="Close">
+          <button type="button" className="m-upgrade-close" onClick={() => setShow(false)} disabled={!!busy} aria-label="Close">
             ×
           </button>
         </div>
@@ -174,7 +175,7 @@ export default function PlanUpgrade({
                 : reason === 'texting'
                   ? `The ${PLAN_LABELS[plan]} plan sends by email only. Text messages start on Letter, with ${PLAN_TEXT_ALLOWANCE.letter} a month; Suite includes ${PLAN_TEXT_ALLOWANCE.suite}.`
                   : reason === 'eventPages'
-                    ? 'Event Pages let you publish a public or private page with schedules, venue details and updates. They’re included with Suite.'
+                    ? 'Event Pages let you publish a public or private page with schedules, venue details and updates. They’re included with Letter and Suite.'
                   : reason === 'moments'
                     ? 'Gatherly Moments gives guests a shared event camera and private album. It’s included with Suite.'
                     : 'A larger plan holds more invitations at a time.'}
@@ -185,50 +186,53 @@ export default function PlanUpgrade({
           <p className="price-unavailable muted small">Paid checkout is currently unavailable. You can still review the one-time prices below.</p>
         ) : null}
 
-        <ul className="m-plan-options">
+        <fieldset className="m-upgrade-choices" disabled={!!busy}>
+          <legend className="sr-only">Select a plan</legend>
+          <ul className="m-plan-options">
           {plans.map((plan) => {
             const details = PLANS.find((candidate) => candidate.key === plan);
             return (
-              <li key={plan} className={`m-plan-option${showPlanDetails ? ' m-plan-option-expanded' : ''}`}>
-                <span className="m-plan-copy">
-                  <span className="m-plan-name">{PLAN_LABELS[plan]} plan</span>
-                  <span className="m-meta">
-                    {PLAN_CAPS[plan]} invitations at a time · {guestsLine(plan)} · paid once
+              <li key={plan} className="m-upgrade-choice-item">
+                <label className={`m-upgrade-choice${selected === plan ? ' is-selected' : ''}`}>
+                  <input type="radio" name={groupId} value={plan} checked={selected === plan}
+                    onChange={() => setSelected(plan)} />
+                  <span className="m-upgrade-choice-copy">
+                  <span className="m-upgrade-choice-top">
+                    <span className="m-plan-name">{PLAN_LABELS[plan]} plan</span>
+                    <span className="m-upgrade-choice-price">{planPrice(plan)}</span>
                   </span>
-                </span>
+                  <span className="m-meta">
+                    {PLAN_CAPS[plan]} invitations at a time · {guestsLine(plan)}
+                  </span>
+                  {plan === 'letter' && <span className="m-upgrade-choice-extra">Includes seating plans and Event Pages</span>}
+                  {plan === 'suite' && <span className="m-upgrade-choice-extra">Includes Event Pages and Gatherly Moments</span>}
                 {showPlanDetails && details ? (
                   <>
-                    <p className="m-plan-description">{details.blurb}</p>
-                    <ul className="m-upgrade-features">
+                    <span className="m-plan-description">{details.blurb}</span>
+                    <span className="m-upgrade-features">
                       {details.features
                         .filter((feature) => !feature.includes('(currently unavailable)'))
-                        .map((feature) => <li key={feature}>{feature}</li>)}
-                    </ul>
+                        .map((feature) => <span key={feature}>{feature}</span>)}
+                    </span>
                   </>
                 ) : null}
-                <div className="m-plan-action">
-                  {showPlanDetails ? (
-                    <span className="m-plan-price">{money(PLAN_PRICES[plan])} <span>· one-time</span></span>
-                  ) : null}
-                  <button
-                    type="button"
-                    className="btn btn-primary btn-small"
-                    onClick={() => void buy(plan)}
-                    disabled={busy !== null || !checkoutAvailable}
-                  >
-                    {!checkoutAvailable
-                      ? 'Unavailable'
-                      : busy === plan
-                        ? 'Opening…'
-                        : signedIn
-                          ? `Pay ${money(PLAN_PRICES[plan])}`
-                          : `Sign in · ${money(PLAN_PRICES[plan])}`}
-                  </button>
-                </div>
+                  </span>
+                </label>
               </li>
             );
           })}
-        </ul>
+          </ul>
+        </fieldset>
+
+        <div className="m-upgrade-footer">
+          <p>One-time payment. No renewal.</p>
+          <button type="button" className="btn btn-primary m-upgrade-pay"
+            disabled={!selected || !!busy || !checkoutAvailable}
+            onClick={() => { if (selected) void buy(selected); }}>
+            {busy ? 'Opening checkout…' : !checkoutAvailable ? 'Checkout unavailable' :
+              selected ? (signedIn ? `Continue to payment · ${planPrice(selected)}` : 'Sign in to continue') : 'Select a plan'}
+          </button>
+        </div>
 
         {error ? (
           <span className="form-error" role="alert">
@@ -245,7 +249,7 @@ export default function PlanUpgrade({
         ref={triggerRef}
         type="button"
         className={className}
-        onClick={() => setShow(true)}
+        onClick={() => { setSelected(plans[0] ?? null); setError(null); setShow(true); }}
         aria-haspopup="dialog"
         aria-expanded={show}
         aria-label={typeof label === 'string' ? label : undefined}

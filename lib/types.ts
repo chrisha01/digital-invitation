@@ -381,7 +381,7 @@ export type Reminder = {
 
 export type Invitation = {
   id: string;
-  /** Separate draft and published snapshots for the Suite Event Page. */
+  /** Separate draft and published snapshots for the Event Page. */
   eventPage?: import('./event-page').EventPageState;
   /** Host-managed discussion, excluded from public invitation projections. */
   guestDiscussion?: import('./guest-discussion').GuestDiscussion;

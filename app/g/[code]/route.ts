@@ -1,3 +1,4 @@
+import { eventPagesAllowed } from '@/lib/plan-caps';
 import { NextResponse } from 'next/server';
 import { appOrigin } from '@/lib/app-origin';
 import { getPool } from '@/lib/db';
@@ -30,7 +31,7 @@ export async function GET(request: Request, context: { params: Promise<{ code: s
       : new URL(request.url)
   );
   const eventPage = new URL(request.url).searchParams.get('page') === 'event';
-  if (eventPage && (!invitation.eventPage?.published || await ownerPlan(invitation.ownerId) !== 'suite')) {
+  if (eventPage && (!invitation.eventPage?.published || !eventPagesAllowed(await ownerPlan(invitation.ownerId)))) {
     return new Response('Event Page is unavailable.', { status: 404 });
   }
   const destination = new URL(`/${eventPage ? 'event-page' : 'i'}/${encodeURIComponent(alias.invitation_id)}`, origin);

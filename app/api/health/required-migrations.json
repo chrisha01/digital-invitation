@@ -20,5 +20,6 @@
   "0018_anonymous_draft_claims.sql",
   "0019_nearby_event_discovery.sql",
   "0020_account_settings.sql",
-  "0021_event_page_requests.sql"
+  "0021_event_page_requests.sql",
+  "0022_bayadgate_checkout.sql"
 ]

@@ -6,7 +6,7 @@ import type { EventRequestItem } from '@/lib/event-page-requests';
 import styles from '../EventPageRequests.module.css';
 
 /** Review requests from the Event Page editor. Approval adds an invited guest. */
-export default function EventPageRequestManager({ id }: { id: string }) {
+export default function EventPageRequestManager({ id, onGuestList }: { id: string; onGuestList?: () => void }) {
   const [requests, setRequests] = useState<EventRequestItem[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -59,6 +59,7 @@ export default function EventPageRequestManager({ id }: { id: string }) {
         <button type="button" disabled={busy} onClick={() => void review(row.id, 'decline')}>Decline</button>
       </div>}
     </div>)}
-    <Link href={`/app/i/${encodeURIComponent(id)}/guests`}>Open guest list</Link>
+    {onGuestList ? <button type="button" onClick={onGuestList}>Open guest list</button>
+      : <Link href={`/app/i/${encodeURIComponent(id)}/guests`}>Open guest list</Link>}
   </div>;
 }

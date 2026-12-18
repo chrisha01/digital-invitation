@@ -106,7 +106,7 @@ export default async function AdminPage() {
           <div className={styles.detailGrid}>
             <section id="billing" className={styles.panel} aria-labelledby="billing-title">
               <h2 id="billing-title">Billing</h2>
-              <p className={styles.muted}>Recorded checkout states, not live Polar status.</p>
+              <p className={styles.muted}>Recorded checkout states, not live provider status.</p>
               <dl className={styles.rows}>
                 <Count label="Unresolved checkouts" value={billing?.unresolved} />
                 <Count label="Checkout creation uncertain" value={billing?.creationUncertain} />
@@ -120,7 +120,8 @@ export default async function AdminPage() {
                 <div><dt>Database</dt><dd>{health.database === 'up' ? 'Reachable' : 'Unreachable'}</dd></div>
                 <div><dt>Database schema</dt><dd>{{ current: 'Current', pending: 'Pending', unknown: 'Unknown' }[health.schema]}</dd></div>
                 <Config label="Email" configured={health.emailConfigured} />
-                <Config label="Polar" configured={health.polarConfigured} />
+                <Config label="BayadGate" configured={health.bayadGateConfigured} />
+                <Config label="Polar (legacy)" configured={health.polarConfigured} />
                 <Config label="SMS" configured={health.smsConfigured} />
               </dl> : <p className={styles.notice}>Health and configuration checks are unavailable.</p>}
             </section>

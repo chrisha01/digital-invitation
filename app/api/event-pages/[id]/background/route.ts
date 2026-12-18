@@ -1,3 +1,4 @@
+import { eventPagesAllowed } from '@/lib/plan-caps';
 import { canManage } from '@/lib/access';
 import { currentUserFromRequest } from '@/lib/auth';
 import { isEventBackgroundImage } from '@/lib/event-page';
@@ -18,7 +19,7 @@ export async function GET(request: Request, ctx: { params: Promise<{ id: string 
   const invitation = await getInvitation(id);
   const page = invitation?.eventPage?.published;
   if (!invitation || !page || await isExpiredInvitationDraft(id) ||
-      await ownerPlan(invitation.ownerId) !== 'suite' || page.background !== 'custom') return notFound();
+      !eventPagesAllowed(await ownerPlan(invitation.ownerId)) || page.background !== 'custom') return notFound();
   const image = page.customBackground?.image;
   if (!isEventBackgroundImage(image)) return notFound();
 

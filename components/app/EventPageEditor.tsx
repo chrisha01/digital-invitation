@@ -17,10 +17,18 @@ import { EVENT_PAGE_THEMES, EVENT_THEME_GROUPS, eventPageThemeStyle, eventThemeG
 import { EVENT_PAGE_LAYOUT_OPTIONS, EVENT_PAGE_FONT_OPTIONS, EVENT_PAGE_BODY_FONT_OPTIONS, eventPageFontStyle } from '@/lib/event-page-appearance';
 import { uploadImage } from '@/lib/upload-image';
 import { getEventPageIssue } from '@/lib/event-page-validation';
+import { eventPageItemId } from '@/lib/event-page-id';
 import { publicEventPageConfig } from '@/lib/event-page-access';
 import styles from './EventPageEditor.module.css';
 
 type Selection = 'overview' | 'appearance' | 'presets' | 'background' | 'visibility' | 'discussion' | EventPageSection;
+
+function HistoryIcon({ redo = false }: { redo?: boolean }) {
+  return <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"
+    strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={redo ? { transform: 'scaleX(-1)' } : undefined}>
+    <path d="M9 5 4 10l5 5M4 10h10a6 6 0 0 1 0 12" />
+  </svg>;
+}
 
 const SECTION_GROUPS: Record<EventPageSection, string> = {
   schedule: 'Essentials', location: 'Essentials', details: 'Guest information', links: 'Guest information',
@@ -29,10 +37,11 @@ const SECTION_GROUPS: Record<EventPageSection, string> = {
   sessions: 'Essentials', venue: 'Essentials', recap: 'Extras',
 };
 
-export default function EventPageEditor({ id, initial, event, owner, invitationDetails, invitationGift }: {
+export default function EventPageEditor({ id, initial, event, owner, invitationDetails, invitationGift, embedded = false }: {
   id: string; initial: EventPageState; event: EventPageContext; owner: boolean;
   invitationDetails: EventPageDetails;
   invitationGift?: { note?: string; url?: string; image?: string; gifts?: GuestGift[] };
+  embedded?: boolean;
 }) {
   const { page, draft, setDraft, dirty, busy, message, setMessage, error, setError,
     autoSaveStatus, save: persist, undo, redo, canUndo, canRedo } = useEventPageDraft(id, initial);
@@ -43,9 +52,19 @@ export default function EventPageEditor({ id, initial, event, owner, invitationD
   const [mobileView, setMobileView] = useState<'edit' | 'preview'>('edit');
   const [guestPreview, setGuestPreview] = useState(false);
   const [checklistOpen, setChecklistOpen] = useState(false);
+  const [sectionsOpen, setSectionsOpen] = useState(false);
   const [issue, setIssue] = useState<ReturnType<typeof getEventPageIssue>>(null);
   const [locationNotice, setLocationNotice] = useState('');
   const [uploading, setUploading] = useState(false);
+  const openNativeGuests = embedded ? () => {
+    const bridge = (window as Window & { ReactNativeWebView?: { postMessage: (value: string) => void } }).ReactNativeWebView;
+    bridge?.postMessage(JSON.stringify({ type: 'open-guests' }));
+  } : undefined;
+  useEffect(() => {
+    if (!embedded) return;
+    const bridge = (window as Window & { ReactNativeWebView?: { postMessage: (value: string) => void } }).ReactNativeWebView;
+    bridge?.postMessage(JSON.stringify({ type: 'editor-state', dirty, busy: busy || uploading }));
+  }, [embedded, dirty, busy, uploading]);
   const [hexInput, setHexInput] = useState(initial.draft.customBackground?.color ?? '#e9ddc7');
   const sectionHeading = useRef<HTMLHeadingElement>(null);
   const previewRef = useRef<HTMLElement>(null);
@@ -122,6 +141,7 @@ export default function EventPageEditor({ id, initial, event, owner, invitationD
     if (saved && action === 'publish') setChecklistOpen(false);
   }
   function edit(key: Selection) {
+    if (sections.includes(key as EventPageSection)) setSectionsOpen(true);
     focusSection.current = true;
     setChecklistOpen(false);
     setSelected(key); setMobileView('edit');
@@ -351,7 +371,7 @@ export default function EventPageEditor({ id, initial, event, owner, invitationD
           </label>)}
           <button type="button" onClick={() => change({ schedule: draft.schedule.filter(x => x.id !== item.id) })}>Remove item</button>
         </fieldset>)}
-        <button type="button" disabled={draft.schedule.length >= 30} onClick={() => change({ schedule: [...draft.schedule, { id: crypto.randomUUID(), time: '', title: '', detail: '' }] })}>Add schedule item</button>
+        <button type="button" disabled={draft.schedule.length >= 30} onClick={() => change({ schedule: [...draft.schedule, { id: eventPageItemId(), time: '', title: '', detail: '' }] })}>Add schedule item</button>
       </>;
       case 'location': return <>
         <p>Venue and address come from the invitation.</p>
@@ -390,7 +410,7 @@ export default function EventPageEditor({ id, initial, event, owner, invitationD
           <button type="button" onClick={() => change({ links: (draft.links ?? []).filter(x => x.id !== link.id) })}>Remove link</button>
         </fieldset>)}
         <button type="button" disabled={(draft.links?.length ?? 0) >= 12}
-          onClick={() => change({ links: [...(draft.links ?? []), { id: crypto.randomUUID(), label: '', url: '' }] })}>Add link</button>
+          onClick={() => change({ links: [...(draft.links ?? []), { id: eventPageItemId(), label: '', url: '' }] })}>Add link</button>
       </>;
       case 'faqs': return <>
         {draft.faqs.map((item, i) => <fieldset key={item.id}><legend>Question {i + 1}</legend>
@@ -398,7 +418,7 @@ export default function EventPageEditor({ id, initial, event, owner, invitationD
           <label>Answer<textarea {...fieldProps(`faq-${i}-answer`)} maxLength={1000} value={item.answer} onChange={e => change({ faqs: draft.faqs.map(x => x.id === item.id ? { ...x, answer: e.target.value } : x) })} />{fieldError(`faq-${i}-answer`)}</label>
           <button type="button" onClick={() => change({ faqs: draft.faqs.filter(x => x.id !== item.id) })}>Remove FAQ</button>
         </fieldset>)}
-        <button type="button" disabled={draft.faqs.length >= 30} onClick={() => change({ faqs: [...draft.faqs, { id: crypto.randomUUID(), question: '', answer: '' }] })}>Add FAQ</button>
+        <button type="button" disabled={draft.faqs.length >= 30} onClick={() => change({ faqs: [...draft.faqs, { id: eventPageItemId(), question: '', answer: '' }] })}>Add FAQ</button>
       </>;
       case 'updates': return <p>Updates are managed from the invitation’s Manage page. Turn this section on to show them here.</p>;
       case 'discussion': return <GuestDiscussion invitationId={id} configure />;
@@ -447,17 +467,14 @@ export default function EventPageEditor({ id, initial, event, owner, invitationD
   }[autoSaveStatus];
   return <div className={styles.editor}>
     <div className={styles.toolbar}>
-      <div><strong>Page editor</strong><span className={styles.status}>{page.published ? 'Published' : 'Draft'}</span>
-        <span className={styles.saveStatus} role="status">{saveStatusText}</span></div>
-      <div className={styles.actions}>
+      <div className={styles.statusLine}>
+        <span className={styles.saveStatus} role="status">{page.published ? 'Live page · ' : ''}{saveStatusText}</span>
+      </div>
+      <div className={`${styles.actions} ${styles.toolbarActions}`}>
         <button type="button" className={styles.mobileSwitch} onClick={switchMobileView}>{mobileView === 'edit' ? 'Preview' : 'Back to editing'}</button>
-        <button type="button" disabled={!canUndo} onClick={() => { undo(); setIssue(null); setMessage(''); }}>Undo</button>
-        <button type="button" disabled={!canRedo} onClick={() => { redo(); setIssue(null); setMessage(''); }}>Redo</button>
-        <button type="button" onClick={() => setGuestPreview(true)}>Guest view</button>
-        <button type="button" disabled={busy || uploading || !dirty} onClick={() => void save('save')}>Save draft</button>
-        {owner && <button type="button" className={styles.primary} disabled={busy || uploading} onClick={() => setChecklistOpen(true)}>{page.published ? 'Review update' : 'Review & publish'}</button>}
-        {page.published && <a href={`/event-page/${encodeURIComponent(id)}`} target="_blank" rel="noopener noreferrer">View live ↗</a>}
-        {page.published && <EventPageShare id={id} privateEvent={page.published.visibility !== 'public'} />}
+        <button type="button" className={styles.iconButton} aria-label="Undo" title="Undo" disabled={!canUndo} onClick={() => { undo(); setIssue(null); setMessage(''); }}><HistoryIcon /></button>
+        <button type="button" className={styles.iconButton} aria-label="Redo" title="Redo" disabled={!canRedo} onClick={() => { redo(); setIssue(null); setMessage(''); }}><HistoryIcon redo /></button>
+        {owner && <button type="button" className={`${styles.primary} ${styles.desktopPublish}`} disabled={busy || uploading} onClick={() => setChecklistOpen(true)}>{page.published ? 'Review update' : 'Review & publish'}</button>}
       </div>
       {message && <p role="status" className={styles.toolbarNotice}>{message}</p>}
       {error && <p role="alert" className={`${styles.toolbarNotice} ${styles.error}`}>{error}</p>}
@@ -483,14 +500,23 @@ export default function EventPageEditor({ id, initial, event, owner, invitationD
     <div className={styles.columns}>
       <aside className={`${styles.sidebar} ${mobileView === 'preview' ? styles.hideMobile : ''}`}>
         <h2>Page setup</h2>
+        <h3 className={styles.groupHeading}>Details</h3>
         <div className={styles.navList}>
           {selectButton('overview', 'Page details')}
+        </div>
+        <h3 className={styles.groupHeading}>Appearance</h3>
+        <div className={styles.navList}>
           {selectButton('presets', 'Quick start styles')}
           {selectButton('appearance', 'Layout & typography')}
           {selectButton('background', 'Background themes')}
+        </div>
+        <h3 className={styles.groupHeading}>Visibility</h3>
+        <div className={styles.navList}>
           {selectButton('visibility', `Page visibility · ${draft.visibility === 'public' ? 'Public' : 'Private'}`)}
         </div>
-        <h2>Sections</h2>
+        <h2><button type="button" className={styles.disclosure} aria-expanded={sectionsOpen} aria-controls="event-page-sections"
+          onClick={() => setSectionsOpen(value => !value)}>Sections <span aria-hidden="true">{sectionsOpen ? '−' : '+'}</span></button></h2>
+        <div id="event-page-sections" hidden={!sectionsOpen}>
         <p className={styles.hint}>Include sections and arrange them in guest page order. Empty sections stay hidden from guests.</p>
         <div className={styles.rows}>
           {!showGroups && <h3 className={styles.groupHeading}>Custom page order</h3>}
@@ -510,7 +536,12 @@ export default function EventPageEditor({ id, initial, event, owner, invitationD
             </div>
           </Fragment>)}
         </div>
+        </div>
         <h2>Guest access</h2>
+        {page.published && <div className={styles.publishedActions}>
+          <a href={`/event-page/${encodeURIComponent(id)}`} target="_blank" rel="noopener noreferrer">View live ↗</a>
+          <EventPageShare id={id} privateEvent={page.published.visibility !== 'public'} onGuestList={openNativeGuests} />
+        </div>}
         <div id="discussion">{selectButton('discussion', 'Discussion settings')}</div>
         {owner && page.published && <div className={styles.sectionEditor}>
           <p>Unpublishing removes guest access. Your draft is kept.</p>
@@ -522,6 +553,7 @@ export default function EventPageEditor({ id, initial, event, owner, invitationD
         <div className={styles.previewBar}>
           <span>Live guest preview</span>
           <div className={styles.actions}>
+            <button type="button" onClick={() => setGuestPreview(true)}>Guest view</button>
             {draft.visibility === 'public' && (['public', 'invited'] as const).map(audience => <button key={audience} type="button"
               aria-pressed={previewAudience === audience} className={previewAudience === audience ? styles.selected : ''}
               onClick={() => setPreviewAudience(audience)}>{audience === 'public' ? 'Public' : 'Invited'}</button>)}
@@ -539,9 +571,14 @@ export default function EventPageEditor({ id, initial, event, owner, invitationD
         </div>
       </section>
     </div>
+    {owner && !checklistOpen && <div className={styles.mobilePublishBar}>
+      <button type="button" className={styles.primary} disabled={busy || uploading} onClick={() => setChecklistOpen(true)}>
+        {page.published ? 'Review update' : 'Review & publish'}
+      </button>
+    </div>}
     {owner && page.published && <details className={styles.requestManager}>
       <summary>Review RSVP requests</summary>
-      <EventPageRequestManager id={id} />
+        <EventPageRequestManager id={id} onGuestList={openNativeGuests} />
     </details>}
   </div>;
 }

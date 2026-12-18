@@ -1,3 +1,4 @@
+import { eventPagesAllowed } from '@/lib/plan-caps';
 import { cookies } from 'next/headers';
 import QRCode from 'qrcode';
 import GuestView from '@/components/GuestView';
@@ -51,7 +52,7 @@ export async function GuestCard({
     if (!canManage(invitation, user) && !draftOwner) notFound();
   }
   const proofToken = guest ? await guestToken(id, guest.id) : null;
-  const eventPageHref = invitation.eventPage?.published && await ownerPlan(invitation.ownerId) === 'suite'
+  const eventPageHref = invitation.eventPage?.published && eventPagesAllowed(await ownerPlan(invitation.ownerId))
     ? `/event-page/${encodeURIComponent(id)}${guest && proofToken ? '?' + new URLSearchParams({ g: guest.id, t: proofToken }) : ''}`
     : undefined;
   const cameraUrl = await guestCameraUrl(id);

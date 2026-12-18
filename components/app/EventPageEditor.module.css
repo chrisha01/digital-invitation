@@ -167,11 +167,38 @@
 .fieldError { color: var(--danger); font-size: 13px; line-height: 1.4; }
 .sectionEditor [aria-invalid=true] { border-color: var(--danger) !important; scroll-margin-top: 90px; }
 .toolbar .mobileSwitch { display: none; }
+.statusLine { min-width: 0; }
+.toolbar .iconButton { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; padding: 0; }
+.toolbar .saveStatus { font-size: 14px; }
+.toolbarActions { justify-content: flex-end; }
+.mobilePublishBar { display: none; }
+.publishedActions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 12px; }
+.publishedActions a { color: var(--accent-text); }
+.disclosure {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%;
+  min-height: 44px; padding: 0; border: 0; background: transparent; color: inherit;
+  font: inherit; text-align: left; cursor: pointer;
+}
+.disclosure span { font: 400 20px var(--font-ui, sans-serif); color: var(--muted); }
 @media (max-width: 850px) {
-  .toolbar { padding: 8px 12px; gap: 6px; }
-  .toolbar > .actions { width: 100%; flex-wrap: wrap; gap: 5px; }
-  .toolbar > .actions > button { padding: 6px 9px; white-space: nowrap; }
-  .checklist { scroll-margin-top: 160px; }
+  .editor { padding-bottom: calc(74px + env(safe-area-inset-bottom, 0px)); }
+  .toolbar { padding: 8px 12px; gap: 6px; flex-wrap: nowrap; }
+  .toolbar > .actions { width: auto; flex-wrap: nowrap; gap: 4px; }
+  .toolbar .mobileSwitch { white-space: nowrap; }
+  .toolbar .desktopPublish { display: none; }
+  .toolbar .iconButton { width: 44px; height: 44px; border-color: transparent; }
+  .toolbar .saveStatus { font-size: 13px; line-height: 1.3; }
+  .mobilePublishBar {
+    display: flex; position: fixed; z-index: 6; bottom: 0; left: 0; right: 0;
+    padding: 10px 14px calc(10px + env(safe-area-inset-bottom, 0px));
+    background: var(--surface); border-top: 1px solid var(--line);
+  }
+  .mobilePublishBar button {
+    width: 100%; min-height: 44px; border: 1px solid var(--ink); border-radius: 99px;
+    color: var(--paper); background: var(--ink); font: inherit; font-weight: 650; cursor: pointer;
+  }
+  .mobilePublishBar button:disabled { opacity: .5; cursor: not-allowed; }
+  .checklist { scroll-margin-top: 75px; }
   .sectionEditor h3, .sectionEditor [aria-invalid=true] { scroll-margin-top: 125px; }
   .columns { grid-template-columns: minmax(0, 1fr); }
   .sidebar { border-right: 0; }

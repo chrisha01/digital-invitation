@@ -2,6 +2,7 @@
 
 import { useRef, useState } from 'react';
 import { isEventBackgroundImage, type EventPageConfig, type EventPageSection } from '@/lib/event-page';
+import { eventPageItemId } from '@/lib/event-page-id';
 import type { EventPageIssue } from '@/lib/event-page-validation';
 import { uploadImage } from '@/lib/upload-image';
 import GiftLinkCard from '@/components/GiftLinkCard';
@@ -51,7 +52,7 @@ export default function EventPageExtrasEditor({ section, config, update, uploadi
       for (const gift of gifts) {
         if (!gift.url || links.length >= 12 || links.some(l => l.url === gift.url)) continue;
         links.push({
-          id: crypto.randomUUID(), label: gift.title || gift.siteName || 'Gift',
+          id: eventPageItemId(), label: gift.title || gift.siteName || 'Gift',
           url: gift.url, title: gift.title, siteName: gift.siteName,
           note: gift.note, quantity: gift.quantity, priority: gift.priority,
           ...(isEventBackgroundImage(gift.image) ? { image: gift.image } : {}),
@@ -122,7 +123,7 @@ export default function EventPageExtrasEditor({ section, config, update, uploadi
       } }))}>Remove gift</button>
     </fieldset>)}
     <button type="button" disabled={registry.links.length >= 12} onClick={() => update(c => ({ registry: {
-      note: c.registry?.note ?? '', links: [...(c.registry?.links ?? []), { id: crypto.randomUUID(), label: '', url: '' }],
+      note: c.registry?.note ?? '', links: [...(c.registry?.links ?? []), { id: eventPageItemId(), label: '', url: '' }],
     } }))}>Add a gift</button>
     {feedback}
   </>;
@@ -168,7 +169,7 @@ export default function EventPageExtrasEditor({ section, config, update, uploadi
       } }))}>Remove link</button>
     </fieldset>)}
     <button type="button" disabled={travel.links.length >= 12} onClick={() => update(c => ({ travel: {
-      text: c.travel?.text ?? '', links: [...(c.travel?.links ?? []), { id: crypto.randomUUID(), label: '', url: '' }],
+      text: c.travel?.text ?? '', links: [...(c.travel?.links ?? []), { id: eventPageItemId(), label: '', url: '' }],
     } }))}>Add travel link</button>
   </>;
 
@@ -185,7 +186,7 @@ export default function EventPageExtrasEditor({ section, config, update, uploadi
     <label>Add a photo<input type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/avif"
       disabled={uploading || gallery.length >= 12} onChange={e => {
         const file = e.target.files?.[0]; e.target.value = '';
-        if (file) void upload(file, (c, image) => ({ gallery: [...(c.gallery ?? []), { id: crypto.randomUUID(), image, caption: '' }].slice(0, 12) }));
+        if (file) void upload(file, (c, image) => ({ gallery: [...(c.gallery ?? []), { id: eventPageItemId(), image, caption: '' }].slice(0, 12) }));
       }} /></label>
     {feedback}
   </>;

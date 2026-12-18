@@ -1,6 +1,11 @@
 import { Webhook } from 'standardwebhooks';
 import { isPolarCheckoutId } from './polar-ids';
-import { PLAN_CURRENCY, PLAN_PRICES, type PlanKey } from './plan-caps';
+import { type PlanKey } from './plan-caps';
+
+// Outstanding Polar checkouts must be verified against their original USD
+// catalog, even after the public price list switches to PHP.
+const PLAN_CURRENCY = 'usd';
+const PLAN_PRICES = { note: 0, letter: 2365, suite: 7869 } as const;
 
 export const POLAR_VERSION = '2026-10';
 export type PaidPlan = 'letter' | 'suite';

@@ -24,7 +24,7 @@ export default function HomeEventPages() {
       <h3 id="event-pages-title">Event Pages</h3>
       <p>Give guests one place for schedules, venue details, gift lists and updates. Choose whether the page is public or private.</p>
       <Link className={`btn btn-ghost ${styles.link}`} href="/app">Open workspace <span aria-hidden="true">→</span></Link>
-      <p className={styles.note}>Find Event Page editor under Manage event.</p>
+      <p className={styles.note}>Included with Letter and Suite. Find the editor under Manage event.</p>
     </div>
   </article>;
 }

@@ -1,6 +1,7 @@
 import type { PoolClient, QueryResultRow } from 'pg';
 import requiredMigrations from '../app/api/health/required-migrations.json';
 import { polarConfig } from './billing';
+import { bayadGateConfig } from './bayadgate';
 import { getPool } from './db';
 import { emailSetup } from './email';
 import { smsSetup } from './sms';
@@ -10,7 +11,7 @@ export type AdminOverview = {
   billing: { unresolved: number; creationUncertain: number };
   health: {
     schema: 'current' | 'pending' | 'unknown'; database: 'up' | 'down';
-    emailConfigured: boolean; polarConfigured: boolean; smsConfigured: boolean;
+    emailConfigured: boolean; polarConfigured: boolean; bayadGateConfigured: boolean; smsConfigured: boolean;
   };
   /** False means counts are placeholders, not measurements. */
   totalsAvailable?: boolean;
@@ -129,7 +130,8 @@ export async function lookupAdminAccount(actorId: string, query: string): Promis
 export async function getAdminOverview(): Promise<AdminOverview> {
   const health: AdminOverview['health'] = {
     database: 'down', schema: 'unknown', emailConfigured: Boolean(emailSetup().provider),
-    polarConfigured: polarConfig() !== null, smsConfigured: Boolean(smsSetup().provider),
+    polarConfigured: polarConfig() !== null, bayadGateConfigured: bayadGateConfig() !== null,
+    smsConfigured: Boolean(smsSetup().provider),
   };
   const unavailable: AdminOverview = {
     counts: { accounts: 0, invitations: 0, rsvps: 0 },
