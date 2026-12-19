@@ -1,0 +1,20 @@
+.badge { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 20px; background: #754a32; color: white; font-size: 11px; line-height: 1; }
+.tabTrigger, .menuTrigger { border: 0; background: transparent; font-family: inherit; cursor: pointer; }
+.menuTrigger { padding: 0; }
+.inbox { width: min(100%, 760px); margin: 0 auto; padding: clamp(20px, 4vw, 48px); color: #26231f; }
+.heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 24px; }
+.heading h1 { font-size: clamp(28px, 4vw, 40px); margin: 0; line-height: 1.15; }
+.heading p, .empty p { margin: 8px 0 0; color: #655e55; }
+.heading button, .message button { border: 1px solid #c9bdae; border-radius: 24px; background: transparent; color: inherit; padding: 10px 16px; cursor: pointer; font: inherit; }
+.empty, .message { border: 1px solid #ded5c9; border-radius: 18px; padding: 28px; background: #faf8f4; }
+.empty h2 { margin: 12px 0 0; font-size: 20px; }
+.list { list-style: none; margin: 0; padding: 0; border: 1px solid #ded5c9; border-radius: 18px; overflow: hidden; }
+.list li + li { border-top: 1px solid #ded5c9; }
+.list a { display: flex; gap: 14px; align-items: center; padding: 16px; color: inherit; text-decoration: none; }
+.list a:hover { background: #ede7df; }
+.unread { background: #f0e9df; }
+.itemIcon { display: grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: 50%; background: #e4dace; }
+.itemText { display: grid; gap: 3px; min-width: 0; overflow-wrap: anywhere; }
+.itemText span, .itemText time { color: #655e55; font-size: 14px; }
+.itemText time { font-size: 12px; }
+.dot { margin-left: auto; flex: none; width: 9px; height: 9px; border-radius: 50%; background: #754a32; }

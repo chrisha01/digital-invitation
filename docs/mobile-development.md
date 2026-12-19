@@ -32,7 +32,27 @@ SecureStore. Signing out removes it from the device. Password changes
 invalidate previously issued tokens. Use HTTPS for any non-local API origin.
 Do not point local development at production data.
 
-Google sign-in, push notifications, native Moments capture, in-app
+Google sign-in, native Moments capture, in-app
 payments, and store distribution remain future milestones. Expo Go is for the
 initial development loop. Native builds and store submission require a
 development build and platform-specific setup.
+
+## Guest response notifications
+
+Hosts and accepted co-hosts can see new replies and changes of RSVP status in
+the notification inbox. The inbox works without phone permissions. Repeating
+the same status does not create another notification.
+
+For phone alerts, link the mobile project to EAS and configure its project ID
+through the Expo project configuration or `EXPO_PUBLIC_EAS_PROJECT_ID`.
+Configure APNs and FCM credentials for the corresponding platform, then build
+and install a new development or store build. Expo Go cannot be used for this
+feature. Open Notifications and select **Enable phone alerts** to grant permission.
+See [Expo push setup](https://docs.expo.dev/push-notifications/push-notifications-setup/).
+
+Deploy migrations 0027 and 0028 before starting the updated server. The server
+attempts delivery after each new response. Schedule `npm run push:dispatch`
+from the application root periodically using hosting cron to retry temporary
+failures. Set `APP_URL` and `CRON_SECRET` in the server environment. If Expo
+push security is enabled, set `EXPO_PUSH_ACCESS_TOKEN` on the server only.
+Phone alerts contain generic text to protect guest details on the lock screen.

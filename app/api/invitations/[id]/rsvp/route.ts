@@ -1,7 +1,9 @@
 import { randomUUID } from 'node:crypto';
-import { NextResponse } from 'next/server';
+import { after, NextResponse } from 'next/server';
 import { newId } from '@/lib/defaults';
 import { guestToken, REPLY_COOKIE, verifyGuestToken } from '@/lib/guest-token';
+import { recordReplyNotification } from '@/lib/host-notifications';
+import { dispatchHostPush } from '@/lib/host-push';
 import { replyCompanions } from '@/lib/guest-view';
 import { guestsOnPlan } from '@/lib/plan-caps';
 import { rateGate } from '@/lib/rate-limit';
@@ -106,9 +108,10 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
   const room = guestsOnPlan(await ownerPlan(stored?.ownerId));
 
   let savedGuestId: string | null = null;
+  let notificationCreated = false;
 
   try {
-    const updated = await mutateInvitation(id, (invitation) => {
+    const updated = await mutateInvitation(id, async (invitation, client) => {
       const closed = rsvpClosedReason(invitation);
       if (closed) {
         throw new RsvpError(
@@ -157,8 +160,10 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
       guest.phone = phone;
       guest.smsConsent = phone ? Boolean(body?.smsConsent) : false;
 
-      const status = attending as RsvpStatus;
+      const status = attending as Exclude<RsvpStatus, 'invited'>;
       const previousStatus = guest.status;
+      const notifyHost = !guest.respondedAt || previousStatus !== status;
+      notificationCreated = notifyHost;
       const previousApproval = guest.approvalStatus;
       const wasYes = previousStatus === 'yes';
       const alreadyAttending = signedGuestId === guest.id && wasYes && status === 'yes';
@@ -171,7 +176,10 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
       guest.respondedAt = new Date().toISOString();
       savedGuestId = guest.id;
       if (status !== 'yes') delete guest.approvalStatus;
-      if (preserveParty) return;
+      if (preserveParty) {
+        if (notifyHost) await recordReplyNotification(client, invitation, guest.name, status);
+        return;
+      }
 
       const headcount = invitation.settings.headcount;
       const companions = invitation.guests.filter((row) => row.companionOf === guest!.id);
@@ -304,9 +312,12 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
       } else {
         invitation.guests = invitation.guests.filter((row) => row.companionOf !== guest!.id);
       }
+      if (notifyHost) await recordReplyNotification(client, invitation, guest.name, status);
     });
 
     if (!updated) return NextResponse.json({ error: 'Invitation not found' }, { status: 404 });
+    // Delivery is best effort here. The durable queue can be retried by the cron job.
+    if (notificationCreated) after(async () => { await dispatchHostPush().catch(() => undefined); });
 
     const saved = updated.guests.find((g) => g.id === savedGuestId) ?? null;
     // Hand back a signature for the row this reply went into, so a correction

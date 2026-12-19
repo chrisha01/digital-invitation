@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react';
 import AppTabs from '@/components/app/AppTabs';
 import NavIndicator from '@/components/app/NavIndicator';
+import FloatingHostNotification from '@/components/app/FloatingHostNotification';
+import NotificationPopover from '@/components/app/NotificationPopover';
 
 export const dynamic = 'force-dynamic';
 
@@ -19,6 +21,8 @@ export default function AppLayout({ children }: { children: ReactNode }) {
         <NavIndicator />
       </div>
       <AppTabs />
+      <FloatingHostNotification />
+      <NotificationPopover />
     </div>
   );
 }

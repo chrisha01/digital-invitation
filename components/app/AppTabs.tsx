@@ -5,6 +5,7 @@ import { usePathname } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import BrandMark from '@/components/BrandMark';
 import GatherlyIcon from '@/components/GatherlyIcon';
+import NotificationLink from './NotificationLink';
 
 const TABS = [
   {
@@ -43,6 +44,7 @@ export default function AppTabs({ always = false, desktop = false }: { always?: 
 
   useEffect(() => {
     const dismiss = (event: PointerEvent) => {
+      if (event.target instanceof Element && event.target.closest('[data-notification-popover]')) return;
       if (moreMenu.current?.open && !moreMenu.current.contains(event.target as Node)) closeMore();
     };
     document.addEventListener('pointerdown', dismiss);
@@ -105,6 +107,7 @@ export default function AppTabs({ always = false, desktop = false }: { always?: 
         <span>More</span>
       </summary>
       <nav key={moreOpen ? 'open' : 'closed'} className="m-more-panel" aria-label="More options">
+        {!desktop && <NotificationLink menu />}
         <Link className="m-more-item" href="/app/account" onClick={closeMore}>
           <span className="m-more-label">Account</span>
           <span className="m-more-icon" aria-hidden="true">
@@ -135,7 +138,7 @@ export default function AppTabs({ always = false, desktop = false }: { always?: 
     <div className="m-sidebar">
       <Link href="/" className="brand" aria-label="Gatherly home"><BrandMark /></Link>
       <span className="m-sidebar-caption">Workspace</span>
-      <nav className="m-sidebar-nav" aria-label="App sections">{links}{more}</nav>
+      <nav className="m-sidebar-nav" aria-label="App sections">{links}<NotificationLink />{more}</nav>
     </div>
   ) : (
     <nav className={always ? 'm-tabs m-tabs-recovery' : 'm-tabs'} aria-label="App sections">{links}{more}</nav>

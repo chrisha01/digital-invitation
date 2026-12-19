@@ -25,6 +25,7 @@
     "db:rewrite-image-urls": "node --env-file-if-exists=.env scripts/db-rewrite-image-urls.mjs",
     "db:shrink-images": "node --env-file-if-exists=.env scripts/db-shrink-images.mjs",
     "scheduler": "node --env-file-if-exists=.env scripts/scheduler.mjs",
+    "push:dispatch": "node --env-file-if-exists=.env scripts/dispatch-host-push.mjs",
     "deploy": "node scripts/deploy.cjs"
   },
   "dependencies": {

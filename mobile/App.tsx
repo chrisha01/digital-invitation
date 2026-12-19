@@ -40,6 +40,9 @@ import GatherlyLoading from './src/GatherlyLoading';
 import WhatsNewModal, { useWhatsNew } from './src/WhatsNew';
 import InlineFeedback from './src/InlineFeedback';
 import DirectionalChevron from './src/DirectionalChevron';
+import { HostNotificationInbox, useHostNotifications, type NotificationAnchor } from './src/HostNotifications';
+import FloatingHostNotification from './src/FloatingHostNotification';
+import { unregisterHostPush, useHostPush, usePushResponse } from './src/host-push';
 
 type Offer = { feature: PlanFeature | null; plan: User['plan']; coHost?: boolean };
 
@@ -502,6 +505,11 @@ function Workspace() {
   const creating = pathname === '/create';
   const [token, setToken] = useState<string | null>(null);
   const [user, setUser] = useState<User | null>(null);
+  const notifications = useHostNotifications(token);
+  const push = useHostPush(token, user?.id);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const notificationBell = useRef<ComponentRef<typeof View>>(null);
+  const [notificationAnchor, setNotificationAnchor] = useState<NotificationAnchor | null>(null);
   const [offer, setOffer] = useState<Offer | null>(null);
   const [restoring, setRestoring] = useState(true);
   const [notice, setNotice] = useState<string | null>(null);
@@ -521,6 +529,22 @@ function Workspace() {
       { text: 'Discard', style: 'destructive', onPress: () => { accountDirty.current = false; leave(); } },
     ]);
   }, []);
+  const openPush = useCallback((id: string, notificationId: string) => {
+    const open = () => {
+      void notifications.markRead({ id: notificationId });
+      setNotificationsOpen(false);
+      setGuideTarget({ id, tool: 'guests' });
+      router.push({ pathname: '/invitation/[id]', params: { id } });
+    };
+    if (accountDirty.current) confirmAccountLeave(open);
+    else if (selected || creating) {
+      Alert.alert('Open guest response?', 'Your current screen may have unsaved changes.', [
+        { text: 'Stay here', style: 'cancel' },
+        { text: 'Open response', onPress: open },
+      ]);
+    } else open();
+  }, [notifications.markRead, router, confirmAccountLeave, selected, creating]);
+  usePushResponse(openPush, user?.id);
   const updateMobileToken = useCallback(async (next: string) => {
     try { await saveToken(next); setToken(next); }
     catch { setToken(next); setNotice('Your updated session could not be saved on this device. Sign in again next time.'); }
@@ -559,12 +583,14 @@ function Workspace() {
     return () => { active = false; };
   }, [restoreAttempt]);
   const signOut = useCallback(() => {
+    if (token) void unregisterHostPush();
+    setNotificationsOpen(false);
     setGuideTarget(null);
     invitationScroll.current = 0;
     invitationCache.current = null;
     setToken(null); setUser(null); router.replace('/');
     void clearToken().catch(() => setNotice('Could not remove the saved session from this device.'));
-  }, [router]);
+  }, [router, token]);
   const expired = useCallback(() => {
     signOut();
     setNotice('Your session expired. Sign in again.');
@@ -597,6 +623,18 @@ function Workspace() {
         {token && guide.progress ? <Pressable accessibilityRole="button" onPress={guide.show} style={styles.guideLink}>
           <Text style={styles.guideLinkText}>Setup guide</Text>
         </Pressable> : null}
+        {token && <View ref={notificationBell} collapsable={false}><Pressable accessibilityRole="button"
+          accessibilityLabel={notifications.unreadCount ? `Notifications, ${notifications.unreadCount} unread` : 'Notifications'}
+          accessibilityState={{ expanded: notificationsOpen }}
+          onPress={() => {
+            notificationBell.current?.measureInWindow((x, y, width, height) => {
+              setNotificationAnchor({ x, y, width, height });
+              setNotificationsOpen(true);
+            });
+          }} style={styles.whatsNewButton}>
+          <WorkspaceIcon name="bell" color={accent} size={23} />
+          {notifications.unreadCount > 0 ? <View style={styles.unreadDot} /> : null}
+        </Pressable></View>}
         <Pressable accessibilityRole="button" accessibilityLabel={whatsNew.unread ? 'What’s new, unread updates' : 'What’s new'}
           onPress={whatsNew.show} style={styles.whatsNewButton}>
           <WorkspaceIcon name="sparkles" color={accent} size={22} />
@@ -647,6 +685,21 @@ function Workspace() {
     </WorkspaceScreenTransition>
     {showNavigation ? <FloatingWorkspaceNav active={token ? tab : tab === 'explore' ? 'explore' : 'invitations'}
       onNavigate={navigate} signedIn={Boolean(token)} /> : null}
+    {token && <HostNotificationInbox visible={notificationsOpen} anchor={notificationAnchor} inbox={notifications} push={push}
+      onClose={() => setNotificationsOpen(false)} onOpen={item => {
+        const open = () => {
+          const id = item.invitationId;
+          if (!item.readAt) void notifications.markRead({ id: item.id });
+          setNotificationsOpen(false);
+          setGuideTarget({ id, tool: 'guests' });
+          router.push({ pathname: '/invitation/[id]', params: { id } });
+        };
+        if (tab === 'account') confirmAccountLeave(open); else open();
+      }} />}
+    {token && user && <FloatingHostNotification key={user.id}
+      notifications={notifications.notifications} loaded={notifications.loaded}
+      visible={!notificationsOpen && !guide.open && !whatsNew.open(Boolean(token && !selected && !creating && !publicEvent && !signingUp && !guide.open && !offer && tab === 'invitations')) && !offer && !restoreFailed && !publicEvent}
+      onOpen={openPush} />}
     <WhatsNewModal visible={whatsNew.open(Boolean(token && !selected && !creating && !publicEvent && !signingUp && !guide.open && !offer && tab === 'invitations'))}
       onClose={whatsNew.close} />
     <SetupGuideModal key={user?.id ?? 'signed-out'} visible={guide.open} step={guide.progress?.step ?? 0} token={token}

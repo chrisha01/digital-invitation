@@ -17,6 +17,11 @@ export type PublicEvent = {
   id: string; title: string; host: string; startsAt: string | null; area: string; background: string;
 };
 
+export type HostNotification = {
+  id: string; invitationId: string; invitationTitle: string; guestName: string;
+  status: 'yes' | 'no' | 'maybe'; createdAt: string; readAt: string | null;
+};
+
 const sessionKey = 'gatherly.mobile.session';
 const rawOrigin = process.env.EXPO_PUBLIC_API_URL?.trim().replace(/\/+$/, '');
 
@@ -65,6 +70,20 @@ async function request<T>(path: string, options: { token?: string; body?: unknow
 }
 
 export const api = {
+  pushDevice: async (token: string | null, device: string, removalKey?: string) => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 5000);
+    try {
+      return await request<{ ok: boolean; removalKey?: string }>('/api/mobile/notifications/device', {
+        token: token || undefined, body: { token: device, ...(removalKey ? { removalKey } : {}) },
+        method: removalKey ? 'DELETE' : 'POST', signal: controller.signal,
+      });
+    } finally { clearTimeout(timer); }
+  },
+  notifications: (token: string, signal?: AbortSignal) =>
+    request<{ notifications: HostNotification[]; unreadCount: number }>('/api/mobile/notifications', { token, signal }),
+  readNotifications: (token: string, selection: { id: string } | { all: true }) =>
+    request<{ unreadCount: number }>('/api/mobile/notifications', { token, body: selection, method: 'PATCH' }),
   accountSecurity: (token: string, body: { action: 'password'; currentPassword: string; newPassword: string } | { action: 'email'; email: string } | { action: 'delete' | 'verify' }) =>
     request<{ ok?: boolean; token?: string }>('/api/mobile/account/security', { token, body }),
   plans: (token: string) => request<{ plan: User['plan']; plans: PlanOffer[]; checkoutAvailable: boolean }>('/api/mobile/plans', { token }),

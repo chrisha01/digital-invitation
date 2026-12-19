@@ -543,7 +543,7 @@ export async function deleteInvitation(id: string): Promise<void> {
  */
 export async function mutateInvitation(
   id: string,
-  mutate: (invitation: Invitation) => void,
+  mutate: (invitation: Invitation, client: PoolClient) => unknown,
 ): Promise<Invitation | null> {
   const client = await getPool().connect();
   try {
@@ -558,7 +558,7 @@ export async function mutateInvitation(
       return null;
     }
 
-    mutate(existing);
+    await mutate(existing, client);
     existing.updatedAt = new Date().toISOString();
 
     const values = upsertValues(existing);

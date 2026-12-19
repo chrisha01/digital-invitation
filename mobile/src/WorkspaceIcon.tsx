@@ -5,11 +5,12 @@ import { useIconPressed } from './IconInteraction';
 import { useReducedMotion, workspaceMotion } from './WorkspaceMotion';
 
 /** Shared native icon family. Labels supply accessible names. */
-export type WorkspaceIconName = 'invitations' | 'mail' | 'designs' | 'explore' | 'account' | 'more' | 'close' |
+export type WorkspaceIconName = 'invitations' | 'mail' | 'designs' | 'explore' | 'account' | 'more' | 'close' | 'bell' |
   'help' | 'plus' | 'link' | 'share' | 'users' | 'calendar' | 'clock' | 'pin' | 'image' |
   'camera' | 'edit' | 'trash' | 'check' | 'layers' | 'sliders' | 'lock' | 'logout' | 'back' | 'external' | 'eye' | 'message' | 'sparkles' | 'warning' | 'info' | 'chevron';
 
 const drawings: Record<WorkspaceIconName, React.ReactNode> = {
+  bell: <Path d="M18.5 9a6.5 6.5 0 0 0-13 0c0 5-2 6-2 7.5h17c0-1.5-2-2.5-2-7.5ZM9.5 19a2.7 2.7 0 0 0 5 0" />,
   invitations: <><Rect x="3" y="5.5" width="18" height="13" rx="2" /><Path d="m4 7 8 6 8-6" /></>,
   mail: <><Rect x={3} y={5} width={18} height={14} rx={2.8} /><Path d="m4 7 6.8 5a2 2 0 0 0 2.4 0L20 7" /></>,
   designs: <><Path d="m12 3.5 8.5 8.5-8.5 8.5L3.5 12z" /><Circle cx="12" cy="12" r="2.2" /></>,

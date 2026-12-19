@@ -3,6 +3,7 @@ import styles from './GatherlyIcon.module.css';
 
 // One outline family for interface controls. Labels carry the accessible name.
 const drawings = {
+  bell: <><path d="M18 9a6 6 0 0 0-12 0c0 6-2.5 7-2.5 8h17c0-1-2.5-2-2.5-8Z" /><path d="M9.5 20a2.8 2.8 0 0 0 5 0" /></>,
   message: <path d="M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-8l-5 3v-3H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z" />,
   mail: <><rect x="3" y="5.5" width="18" height="13" rx="2" /><path d="m4 7 8 6 8-6" /></>,
   design: <><path d="m12 3.5 8.5 8.5-8.5 8.5L3.5 12z" /><circle cx="12" cy="12" r="2.2" /></>,
