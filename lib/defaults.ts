@@ -116,8 +116,6 @@ export function sampleLayers(design: Design): TextLayer[] {
   ];
 
   const layout = design.cardLayout ?? 'classic';
-  if (layout === 'classic') return layers;
-
   const compositions: Record<Exclude<CardLayout, 'classic'>, Record<string, Partial<TextLayer>>> = {
     editorial: {
       Eyebrow: { x: 12, y: 10, width: 76, size: 2, align: 'left', tracking: 0.27 },
@@ -161,7 +159,40 @@ export function sampleLayers(design: Design): TextLayer[] {
     },
   };
 
-  return layers.map((item) => ({ ...item, ...compositions[layout][item.name] }));
+  const positioned = layout === 'classic' ? layers
+    : layers.map((item) => ({ ...item, ...compositions[layout][item.name] }));
+  // The immersive cards have their own typographic arrangements within the
+  // existing editable text layers.
+  const bespoke: Record<string, Record<string, Partial<TextLayer>>> = {
+    'imperial-vault': {
+      Hosts: { x: 12, y: 24, width: 76, size: 8.8 },
+      Date: { x: 12, y: 48 }, Venue: { x: 12, y: 66 }, Note: { x: 12, y: 84 },
+    },
+    'celestial-letter': {
+      Eyebrow: { y: 12 }, Hosts: { y: 25, size: 7.5 }, Occasion: { y: 36 },
+      Note: { y: 48, size: 2.6 }, Date: { y: 61 }, Time: { y: 66 }, Venue: { y: 76 }, Address: { y: 83 },
+    },
+    'secret-garden-bloom': {
+      Eyebrow: { y: 15 }, Hosts: { x: 14, y: 27, width: 72, size: 7.8 },
+      Occasion: { y: 39 }, Date: { y: 53 }, Time: { y: 59 }, Venue: { y: 70 }, Address: { y: 77 }, Note: { y: 85 },
+    },
+    'grand-theatre': {
+      Eyebrow: { y: 10 }, Hosts: { y: 20, size: 9 }, Occasion: { y: 34 },
+      Date: { y: 47, size: 3.1 }, Time: { y: 53 }, Venue: { y: 67, size: 5.4 }, Note: { y: 86 },
+    },
+    'crystal-chamber': {
+      Eyebrow: { y: 11 }, Hosts: { y: 25, size: 9.1 }, Occasion: { y: 40 },
+      Date: { y: 54 }, Time: { y: 60 }, Venue: { y: 72 }, Address: { y: 80 }, Note: { y: 89 },
+    },
+    'japanese-puzzle': {
+      Eyebrow: { x: 16, y: 13, width: 68 }, Hosts: { x: 16, y: 25, width: 68, size: 7.1 },
+      Occasion: { x: 16, y: 37, width: 68 }, Note: { x: 16, y: 48, width: 68 },
+      Date: { x: 16, y: 60, width: 68 }, Time: { x: 16, y: 66, width: 68 },
+      Venue: { x: 16, y: 76, width: 68 }, Address: { x: 16, y: 83, width: 68 },
+    },
+  };
+  const overrides = bespoke[design.slug];
+  return overrides ? positioned.map(item => ({ ...item, ...overrides[item.name] })) : positioned;
 }
 
 /** Recompose standard invitation copy for a newly selected design while keeping

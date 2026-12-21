@@ -4,7 +4,7 @@ import { useReducedMotion } from './WorkspaceMotion';
 import { workspaceTheme as theme } from './workspace-theme';
 
 /** Native counterpart of the website's loading-brand seal and wordmark. */
-export default function GatherlyLoading({ compact = false }: { compact?: boolean }) {
+export default function GatherlyLoading({ compact = false, label = 'Loading Gatherly' }: { compact?: boolean; label?: string }) {
   const reduced = useReducedMotion();
   const [arrival] = useState(() => new Animated.Value(0));
   const [word] = useState(() => new Animated.Value(0));
@@ -30,7 +30,7 @@ export default function GatherlyLoading({ compact = false }: { compact?: boolean
   }, [arrival, word, pulse, reduced]);
 
   const sealRotation = pulse.interpolate({ inputRange: [0, .23, .43, .58, 1], outputRange: ['0deg', '-7deg', '1deg', '0deg', '0deg'] });
-  return <View style={[s.screen, compact && s.compact]} accessible accessibilityRole="progressbar" accessibilityLabel="Loading Gatherly" accessibilityState={{ busy: true }}>
+  return <View style={[s.screen, compact && s.compact]} accessible accessibilityRole="progressbar" accessibilityLabel={label} accessibilityState={{ busy: true }}>
     <Animated.View accessible={false} style={[s.brand, { opacity: arrival, transform: [{ translateY: arrival.interpolate({ inputRange: [0, 1], outputRange: [4, 0] }) }] }]}>
       <View style={s.sealSpace}>
         <Animated.View style={[s.halo, {

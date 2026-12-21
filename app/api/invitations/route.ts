@@ -38,6 +38,8 @@ export async function POST(request: NextRequest) {
     location?: string;
     discoverabilityArea?: string;
     host?: string;
+    description?: string;
+    dressCode?: string;
     visibility?: string;
     guestInfo?: unknown;
   } | null;
@@ -84,6 +86,8 @@ export async function POST(request: NextRequest) {
         layer.visible = false;
       }
     }
+    if (typeof body.description === 'string') invitation.event.description = body.description.trim().slice(0, 1000);
+    if (typeof body.dressCode === 'string') invitation.event.dressCode = body.dressCode.trim().slice(0, 160);
   }
   const title = body?.title?.trim().slice(0, 100);
   const location = body?.location?.trim().slice(0, 160);

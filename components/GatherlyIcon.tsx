@@ -22,6 +22,13 @@ const drawings = {
   text: <path d="M4 6V4h16v2M12 4v16M8 20h8" />,
   palette: <><path d="M12 3a9 9 0 1 0 0 18h1.2a2 2 0 0 0 1.3-3.5c-1-.8-.5-2.5.9-2.5H17a4 4 0 0 0 4-4c0-4.4-4-8-9-8Z" /><circle cx="8" cy="9" r=".9" /><circle cx="12" cy="7" r=".9" /><circle cx="16" cy="9" r=".9" /><circle cx="7" cy="13" r=".9" /></>,
   calendar: <><rect x="3.5" y="5.5" width="17" height="15" rx="2" /><path d="M7.5 3.5v4M16.5 3.5v4M3.5 10h17" /></>,
+  forward: <path d="M5 12h14m-7-7 7 7-7 7" />,
+  up: <path d="M12 19V5m-7 7 7-7 7 7" />,
+  down: <path d="M12 5v14m-7-7 7 7 7-7" />,
+  northwest: <path d="M18 18 6 6m0 9V6h9" />,
+  northeast: <path d="M6 18 18 6m-9 0h9v9" />,
+  southwest: <path d="M18 6 6 18m0-9v9h9" />,
+  southeast: <path d="M6 6 18 18m-9 0h9V9" />,
   clock: <><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3.5 2" /></>,
   pin: <><path d="M19 10c0 5-7 11-7 11S5 15 5 10a7 7 0 1 1 14 0Z" /><circle cx="12" cy="10" r="2.3" /></>,
   image: <><rect x="3" y="4" width="18" height="16" rx="2" /><circle cx="8" cy="9" r="1.5" /><path d="m4 17 5-5 3 3 4-5 5 6" /></>,
@@ -46,7 +53,7 @@ export default function GatherlyIcon({ name, size = 20, className }: {
   name: GatherlyIconName; size?: number; className?: string;
 }) {
   return (
-    <svg className={className} width={size} height={size} viewBox="0 0 24 24" fill="none"
+    <svg className={[styles.icon, className].filter(Boolean).join(' ')} width={size} height={size} viewBox="0 0 24 24" fill="none"
       stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"
       aria-hidden="true" focusable="false">
       {drawings[name]}

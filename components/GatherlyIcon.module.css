@@ -8,3 +8,5 @@
 .label > svg {
   flex: none;
 }
+.icon { vertical-align: -.15em; flex-shrink: 0; }
+

@@ -1,8 +1,10 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
+import Link from 'next/link';
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { IconLabel, type GatherlyIconName } from '@/components/GatherlyIcon';
+import BlockedAccounts from '@/components/BlockedAccounts';
 import styles from './AccountSettings.module.css';
 
 export type AccountSettingsData = {
@@ -10,6 +12,7 @@ export type AccountSettingsData = {
   email: string;
   emailVerified: boolean;
   googleLinked: boolean;
+  appleLinked?: boolean;
   hasPassword: boolean;
   timeZone: string;
 };
@@ -82,6 +85,7 @@ export function AccountConfirmations({ emailToken, deleteToken }: { emailToken?:
   return (
     <Section icon={deleteToken ? 'lock' : 'mail'} title={deleteToken ? 'Confirm account deletion' : 'Confirm email change'}>
       <form className={styles.form} onSubmit={confirmAction}>
+        {deleteToken && <p className={styles.hint}>This permanently deletes your account, invitations you own and their photos. Payment receipts may be retained.</p>}
         {deleteToken && <label>Type DELETE to confirm<input className="input" value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="off" /></label>}
         {!finished && <button className="btn btn-primary" disabled={action.busy || Boolean(deleteToken && confirm !== 'DELETE')}>{deleteToken ? 'Delete account' : 'Confirm email change'}</button>}
         <Feedback message={action.message} />
@@ -130,11 +134,11 @@ export function AccountIdentity({ user }: { user: AccountSettingsData }) {
       <Section title="Profile" icon="user">
         <form className={styles.form} onSubmit={saveProfile}>
           <label>Display name<input className="input" value={name} onChange={(e) => setName(e.target.value)} required maxLength={60} autoComplete="name" /></label>
-          <button className="btn btn-primary" disabled={profileAction.busy || name.trim() === user.name}>Save name</button>
+          {name.trim() !== user.name && <button className="btn btn-primary" disabled={profileAction.busy || !name.trim()}>Save name</button>}
           <Feedback message={profileAction.message} />
         </form>
       </Section>
-      <Section title="Email and security" icon="shield">
+      <Section title="Security" icon="shield">
         <div className={styles.row}><span>{user.email}</span><span className={styles.tag}>{user.emailVerified ? 'Verified' : 'Unverified'}</span></div>
         {!user.emailVerified && <p className={styles.hint}><a href="/verify?next=%2Fapp%2Faccount">Verify your email</a></p>}
         <details className={styles.details}>
@@ -147,6 +151,7 @@ export function AccountIdentity({ user }: { user: AccountSettingsData }) {
           </form>
         </details>
         <div className={styles.row}><span>Google sign-in</span><span className={styles.tag}>{user.googleLinked ? 'Connected' : 'Not connected'}</span></div>
+        {user.appleLinked && <div className={styles.row}><span>Apple sign-in</span><span className={styles.tag}>Connected</span></div>}
         {user.hasPassword ? (
           <details className={styles.details}>
             <summary>Change password</summary>
@@ -168,8 +173,17 @@ export function AccountPreferences({ timeZone, zones: availableZones }: { timeZo
   const router = useRouter();
   const action = useAction();
   const [zone, setZone] = useState(timeZone);
+  const [deviceMessage, setDeviceMessage] = useState('');
   const zones = [...availableZones];
   if (!zones.includes(timeZone)) zones.unshift(timeZone);
+  function useDeviceZone() {
+    try {
+      const detected = Intl.DateTimeFormat().resolvedOptions().timeZone;
+      if (!detected || !zones.includes(detected)) throw new Error();
+      setZone(detected);
+      setDeviceMessage(detected === timeZone ? 'Your device time zone is already saved.' : 'Device time zone selected. Save to apply it.');
+    } catch { setDeviceMessage('Could not detect your device time zone. Choose one above.'); }
+  }
   async function save(event: FormEvent) {
     event.preventDefault();
     await action.run(async () => {
@@ -182,12 +196,14 @@ export function AccountPreferences({ timeZone, zones: availableZones }: { timeZo
     <Section title="Preferences" icon="sliders">
       <form className={styles.form} onSubmit={save}>
         <label>Default event time zone
-          <select className="input" value={zone} onChange={(e) => setZone(e.target.value)}>
+          <select className="input" value={zone} onChange={(e) => { setZone(e.target.value); setDeviceMessage(''); }}>
             {zones.map((item) => <option key={item} value={item}>{item.replaceAll('_', ' ')}</option>)}
           </select>
         </label>
         <p className={styles.hint}>Used when you start a new invitation.</p>
-        <button className="btn btn-primary" disabled={action.busy || zone === timeZone}>Save preference</button>
+        <button type="button" className="btn btn-ghost" onClick={useDeviceZone}>Use device time zone</button>
+        {deviceMessage && <p className={styles.hint} role="status">{deviceMessage}</p>}
+        {zone !== timeZone && <button className="btn btn-primary" disabled={action.busy}>Save preference</button>}
         <Feedback message={action.message} />
       </form>
     </Section>
@@ -197,18 +213,19 @@ export function AccountPreferences({ timeZone, zones: availableZones }: { timeZo
 export function AccountPrivacy() {
   const action = useAction();
   return (
-    <Section title="Privacy and support" icon="lock">
+    <Section title="Privacy & safety" icon="lock">
       <div className={styles.row}><span>Your account data</span><a className="btn btn-ghost" href="/api/account/export">Download data</a></div>
+      <BlockedAccounts onlyWhenBlocked />
+      <div className={styles.row}><span>Policies and support</span><span><Link href="/privacy">Privacy</Link> · <Link href="/terms">Terms</Link> · <Link href="/support">Support</Link></span></div>
       <details className={styles.details}>
         <summary>Delete account</summary>
-        <p className={styles.hint}>We’ll email you a confirmation link. Deleting your account is permanent.</p>
+        <p className={styles.hint}>We’ll email you a confirmation link. Your account, invitations you own and their photos will be permanently deleted. Payment receipts may be retained.</p>
         <button type="button" className="btn btn-ghost" disabled={action.busy} onClick={() => void action.run(async () => {
           await request('delete', 'POST', {});
           action.setMessage({ text: 'Check your email for the deletion confirmation link.', error: false });
         })}>Send confirmation link</button>
         <Feedback message={action.message} />
       </details>
-      <div className={styles.row}><span>Need help?</span><a href="mailto:hello@withgatherly.com">Contact support</a></div>
     </Section>
   );
 }

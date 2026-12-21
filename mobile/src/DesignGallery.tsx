@@ -9,7 +9,7 @@ import { designerApi, type Design } from './designer-api';
 import { CardArtwork, EnvelopeArtwork } from './StationeryPreview';
 import WebStationeryPreview from './WebStationeryPreview';
 import EnvelopeOpeningPreview from './EnvelopeOpeningPreview';
-import { workspaceTheme as theme } from './workspace-theme';
+import { workspaceNavigation, workspaceTheme as theme } from './workspace-theme';
 
 const c = theme.colors;
 
@@ -117,8 +117,8 @@ export default function DesignGallery({ token, onStart, onExpired }: {
 
 const styles = StyleSheet.create({
   root: { flex: 1, paddingHorizontal: 22, paddingTop: 18, gap: 12 },
-  listContent: { paddingBottom: 80, gap: 10 },
-  content: { padding: 22, paddingBottom: 100, gap: 12 },
+  listContent: { paddingBottom: workspaceNavigation.listClearance, gap: 10 },
+  content: { padding: 22, paddingBottom: workspaceNavigation.contentClearance, gap: 12 },
   header: { gap: 12, marginBottom: 8 },
   title: { fontFamily: theme.fonts.display, fontSize: 32, fontWeight: '500', color: c.ink },
   description: { fontFamily: theme.fonts.ui, color: c.muted, fontSize: 15, lineHeight: 21 },

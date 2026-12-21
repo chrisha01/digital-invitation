@@ -21,7 +21,7 @@ export function checkoutPlanFromDestination(value: string): PaidPlan | undefined
 export function safeAuthDestination(value: unknown, { allowCoHost = false } = {}): string | undefined {
   // Browsers and routers can normalize backslashes and whitespace as URL syntax.
   if (typeof value !== 'string' || /[\\\s]/.test(value) || [...value].some((char) => char.charCodeAt(0) < 32)) return;
-  if (value === '/admin') return value;
+  if (value === '/admin' || value === '/admin/moderation' || /^\/event-page\/[\w-]+$/.test(value)) return value;
   if (checkoutPlanFromDestination(value) || (allowCoHost && CO_HOST_INVITATION.test(value))) return value;
   const [path] = value.split(/[?#]/, 1);
   if (STATIC_DESTINATIONS.has(path) || APP_INVITATION.test(path) || HOST_INVITATION.test(path)) return value;

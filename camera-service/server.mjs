@@ -19,8 +19,47 @@ const { Pool: PgPool } = pg;
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const MAX_UPLOAD_BYTES = 6_000_000;
 const MAX_JSON_BYTES = 8_100_000;
+function positiveSetting(name, fallback) {
+  const value = Number(process.env[name]);
+  return Number.isSafeInteger(value) && value > 0 ? value : fallback;
+}
+// The database enforces the event cap across workers. These additional limits
+// bound work in each process before buffering images or contacting storage.
+const MAX_EVENT_PHOTOS = positiveSetting('CAMERA_MAX_EVENT_PHOTOS', 10_000);
+const MAX_ACTIVE_UPLOADS = positiveSetting('CAMERA_MAX_ACTIVE_UPLOADS', 24);
+const UPLOADS_PER_MINUTE = positiveSetting('CAMERA_UPLOADS_PER_MINUTE', 600);
+const uploadWindows = new Map();
+let activeUploads = 0;
+
+function beginUpload(request, eventId) {
+  const now = Date.now();
+  // Use the socket peer unless a trusted proxy is explicitly configured at
+  // the edge. Never trust arbitrary client-supplied forwarding headers.
+  const key = `${eventId}:${request.socket.remoteAddress ?? 'unknown'}`;
+  if (uploadWindows.size >= 4096) {
+    for (const [entry, window] of uploadWindows) {
+      if (window.until <= now) uploadWindows.delete(entry);
+    }
+    if (!uploadWindows.has(key) && uploadWindows.size >= 4096) {
+      throw new HttpError(429, 'The camera is busy. Please try again shortly.');
+    }
+  }
+  let window = uploadWindows.get(key);
+  if (!window || window.until <= now) {
+    window = { count: 0, until: now + 60_000 };
+    uploadWindows.set(key, window);
+  }
+  if (window.count >= UPLOADS_PER_MINUTE || activeUploads >= MAX_ACTIVE_UPLOADS) {
+    throw new HttpError(429, 'The camera is busy. Please try again shortly.');
+  }
+  window.count++;
+  activeUploads++;
+  return () => { activeUploads--; };
+}
 const GUEST_COOKIE = 'gatherly_camera_guest';
 const HOST_COOKIE = 'gatherly_camera_host';
+// Keep in sync with lib/content-rules.ts when the published rules change.
+const CONTENT_RULES_VERSION = '2026-12-19';
 const gatherlyUrl = new URL(
   process.env.GATHERLY_PUBLIC_URL?.trim() ||
     (process.env.NODE_ENV === 'production' ? 'https://withgatherly.com' : 'http://localhost:3210'),
@@ -334,12 +373,12 @@ function cameraUrl(event) {
   return `${publicOrigin}/e/${encodeURIComponent(event.short_code)}`;
 }
 
-async function parseJson(request) {
+async function parseJson(request, limit = MAX_JSON_BYTES) {
   let size = 0;
   const chunks = [];
   for await (const chunk of request) {
     size += chunk.length;
-    if (size > MAX_JSON_BYTES) throw new HttpError(413, 'That upload is too large.');
+    if (size > limit) throw new HttpError(413, 'That upload is too large.');
     chunks.push(chunk);
   }
   try {
@@ -536,6 +575,7 @@ async function handleHandoff(request, response, url) {
 async function publicEvent(request, response, event) {
   await requireSuitePlan(event);
   const guest = await requireGuest(request, event);
+  const rules = await cameraContentRules(event, guest);
   const status = guestFacingStatus(event);
   const { rows: countRows } = await pool.query(
     'select shots_used from camera_guests where event_id = $1 and guest_id = $2',
@@ -546,16 +586,24 @@ async function publicEvent(request, response, event) {
     ? (await pool.query(
         `select id, captured_at from camera_photos
          where event_id = $1 and removed_at is null
+           and not exists (select 1 from moderation_reports mr where mr.target_type = 'moment'
+             and mr.target_id = camera_photos.id::text and mr.status = 'actioned')
+           and not exists (select 1 from moderation_blocks b where b.blocker_key = $2
+             and b.subject_key = 'moment:' || $3 || ':' || camera_photos.guest_id::text)
          order by captured_at desc`,
-        [event.id],
+        [event.id, 'moment:' + event.invitation_id + ':' + guest.guestId, event.invitation_id],
       )).rows.map((photo) => ({ id: photo.id, capturedAt: photo.captured_at, url: `/media/${photo.id}` }))
     : [];
   const teasers = status !== 'revealed'
     ? (await pool.query(
         `select id, captured_at from camera_photos
          where event_id = $1 and removed_at is null and teaser_object_key is not null
+           and not exists (select 1 from moderation_reports mr where mr.target_type = 'moment'
+             and mr.target_id = camera_photos.id::text and mr.status = 'actioned')
+           and not exists (select 1 from moderation_blocks b where b.blocker_key = $2
+             and b.subject_key = 'moment:' || $3 || ':' || camera_photos.guest_id::text)
          order by captured_at desc limit 40`,
-        [event.id],
+        [event.id, 'moment:' + event.invitation_id + ':' + guest.guestId, event.invitation_id],
       )).rows.map((photo) => ({ id: photo.id, capturedAt: photo.captured_at, url: `/teaser/${photo.id}` }))
     : [];
   json(response, 200, {
@@ -565,7 +613,84 @@ async function publicEvent(request, response, event) {
     remaining: Math.max(0, event.shot_limit - shotsUsed),
     photos,
     teasers,
+    contentRules: { version: CONTENT_RULES_VERSION, accepted: rules, termsUrl: new URL('/terms', gatherlyUrl).href },
   });
+}
+
+async function cameraContentRules(event, guest) {
+  const actor = 'moment:' + event.invitation_id + ':' + guest.guestId;
+  const { rowCount } = await pool.query('select 1 from content_rule_acceptances where actor_key=$1 and version=$2',
+    [actor, CONTENT_RULES_VERSION]);
+  return Boolean(rowCount);
+}
+
+async function acceptCameraContentRules(request, response, event) {
+  const guest = await requireGuest(request, event);
+  await requireSuitePlan(event);
+  if (request.headers.origin !== publicOrigin || !request.headers['content-type']?.startsWith('application/json')) {
+    throw new HttpError(403, 'Invalid request origin.');
+  }
+  const body = await parseJson(request, 1024);
+  if (body.accepted !== true || body.version !== CONTENT_RULES_VERSION) {
+    throw new HttpError(400, 'Accept the current content rules.');
+  }
+  await pool.query(`insert into content_rule_acceptances (actor_key, version) values ($1,$2)
+    on conflict (actor_key, version) do nothing`, ['moment:' + event.invitation_id + ':' + guest.guestId, CONTENT_RULES_VERSION]);
+  return json(response, 200, { accepted: true });
+}
+
+async function guestModeration(request, response, event) {
+  const guest = await requireGuest(request, event);
+  await requireSuitePlan(event);
+  const actor = 'moment:' + event.invitation_id + ':' + guest.guestId;
+  if (request.method === 'GET') {
+    const { rows } = await pool.query(
+      'select id, label from moderation_blocks where blocker_key=$1 order by created_at desc limit 500', [actor],
+    );
+    return json(response, 200, { blocks: rows });
+  }
+  if (request.headers.origin !== publicOrigin || !request.headers['content-type']?.startsWith('application/json')) {
+    throw new HttpError(403, 'Invalid request origin.');
+  }
+  const body = await parseJson(request, 4096);
+  if (body.action === 'unblock' && typeof body.blockId === 'string' && /^[a-f0-9-]{36}$/i.test(body.blockId)) {
+    await pool.query('delete from moderation_blocks where id=$1 and blocker_key=$2', [body.blockId, actor]);
+    return json(response, 200, { ok: true });
+  }
+  if (!['report', 'block'].includes(body.action) || typeof body.photoId !== 'string' || !/^[a-f0-9-]{36}$/i.test(body.photoId)) {
+    throw new HttpError(400, 'Invalid moderation action.');
+  }
+  const reasons = ['spam', 'harassment', 'sexual', 'privacy', 'other'];
+  const details = typeof body.details === 'string' ? body.details.trim() : '';
+  if (body.action === 'report' && (!reasons.includes(body.reason) || details.length > 1000)) {
+    throw new HttpError(400, 'Choose a reason and keep details under 1,000 characters.');
+  }
+  const { rows: [photo] } = await pool.query(
+    `select p.guest_id from camera_photos p where p.id=$1 and p.event_id=$2 and p.removed_at is null`,
+    [body.photoId, event.id],
+  );
+  if (!photo || guestFacingStatus(event) !== 'revealed' || photo.guest_id === guest.guestId) {
+    throw new HttpError(404, 'Photo not available.');
+  }
+  const subject = 'moment:' + event.invitation_id + ':' + photo.guest_id;
+  if (body.action === 'report') {
+    const { rows: [count] } = await pool.query(
+      "select count(*)::int as n from moderation_reports where reporter_key=$1 and created_at > now() - interval '10 minutes'", [actor],
+    );
+    if (count.n >= 30) throw new HttpError(429, 'Please try again later.');
+    await pool.query(
+      `insert into moderation_reports (id, reporter_key, subject_key, target_type, invitation_id, target_id, reason, details)
+       values ($1,$2,$3,'moment',$4,$5,$6,$7)
+       on conflict (reporter_key, target_type, invitation_id, target_id) do nothing`,
+      [randomUUID(), actor, subject, event.invitation_id, body.photoId, body.reason, details],
+    );
+  } else {
+    await pool.query(
+      `insert into moderation_blocks (id, blocker_key, subject_key, label) values ($1,$2,$3,'Photo contributor')
+       on conflict (blocker_key, subject_key) do nothing`, [randomUUID(), actor, subject],
+    );
+  }
+  return json(response, 200, { ok: true });
 }
 
 async function hostEvent(request, response, event) {
@@ -643,8 +768,18 @@ async function hostEvent(request, response, event) {
 }
 
 async function uploadPhoto(request, response, event) {
+  const finish = beginUpload(request, event.id);
+  try {
+    return await saveUploadedPhoto(request, response, event);
+  } finally {
+    finish();
+  }
+}
+
+async function saveUploadedPhoto(request, response, event) {
   await requireSuitePlan(event);
   const guest = await requireGuest(request, event);
+  if (!await cameraContentRules(event, guest)) throw new HttpError(403, 'Accept the content rules before sharing photos.');
   const capturedAtHeader = request.headers['x-captured-at'];
   const capturedAt = capturedAtHeader ? new Date(capturedAtHeader) : new Date();
   if (Number.isNaN(capturedAt.getTime()) || capturedAt.getTime() > Date.now() + 5 * 60_000) {
@@ -681,14 +816,29 @@ async function uploadPhoto(request, response, event) {
   if (event.status !== 'collecting') throw new HttpError(409, 'This camera is no longer taking photos.');
   if (event.camera_opens_at && Date.now() < new Date(event.camera_opens_at).getTime()) throw new HttpError(409, 'This event camera is not open yet.');
   if (event.reveal_at && Date.now() >= new Date(event.reveal_at).getTime()) throw new HttpError(409, 'The event album has already been revealed.');
+  // Reject exhausted allowances before reading or storing an image. The locked
+  // checks below remain authoritative when uploads arrive concurrently.
+  const usage = await pool.query(
+    'select shots_used from camera_guests where event_id = $1 and guest_id = $2',
+    [event.id, guest.guestId],
+  );
+  if ((usage.rows[0]?.shots_used ?? 0) >= event.shot_limit) {
+    throw new HttpError(409, 'You have used all your shots for this event.');
+  }
   const { bytes, contentType } = await readJpegUpload(request);
   const extension = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' }[contentType];
   const objectKey = `camera/${event.id}/${Date.now().toString(36)}-${randomBytes(12).toString('hex')}.${extension}`;
-  const client = await pool.connect();
-  let uploaded = false;
+  // Storage may be slow. Write the uniquely named object before taking any
+  // database locks, then recheck event state and quotas inside the transaction.
+  const bucket = getStorage();
+  let client;
+  let committed = false;
+  let commitStarted = false;
   let shotLimit = event.shot_limit;
   let shotsUsed = 0;
   try {
+    await putObject(bucket, objectKey, bytes, contentType, 'private, no-store');
+    client = await pool.connect();
     await client.query('begin');
     const eventState = await client.query(
       'select status, shot_limit, camera_opens_at, camera_closes_at, reveal_at from camera_events where id = $1 for update',
@@ -715,17 +865,24 @@ async function uploadPhoto(request, response, event) {
     );
     if (duplicate.rows[0]) {
       shotsUsed = rows[0].shots_used;
+      commitStarted = true;
       await client.query('commit');
+      committed = true;
+      // This request's object was never referenced by the existing photo.
+      await deleteObject(bucket, objectKey).catch((error) => console.error('camera duplicate cleanup failed:', error));
       return json(response, 201, { saved: true, shotsUsed, remaining: Math.max(0, shotLimit - shotsUsed) });
     }
     if (rows[0].shots_used >= shotLimit) {
       throw new HttpError(409, 'You have used all your shots for this event.');
     }
     shotsUsed = rows[0].shots_used + 1;
-
-    const bucket = getStorage();
-    await putObject(bucket, objectKey, bytes, contentType, 'private, no-store');
-    uploaded = true;
+    const photoCount = await client.query(
+      'select count(*)::int as count from (select 1 from camera_photos where event_id = $1 limit $2) as bounded_photos',
+      [event.id, MAX_EVENT_PHOTOS],
+    );
+    if (photoCount.rows[0].count >= MAX_EVENT_PHOTOS) {
+      throw new HttpError(409, 'This event has reached its photo storage limit.');
+    }
     await client.query(
       `insert into camera_photos (id, event_id, guest_id, object_key, content_type, byte_size, captured_at)
        values ($1, $2, $3, $4, $5, $6, $7)`,
@@ -735,12 +892,15 @@ async function uploadPhoto(request, response, event) {
       'update camera_guests set shots_used = shots_used + 1 where event_id = $1 and guest_id = $2',
       [event.id, guest.guestId],
     );
+    commitStarted = true;
     await client.query('commit');
+    committed = true;
   } catch (error) {
-    await client.query('rollback').catch(() => undefined);
-    if (uploaded) {
+    if (client) await client.query('rollback').catch(() => undefined);
+    // A failed COMMIT can have an unknown outcome. Never delete an object
+    // that may already be referenced by a committed photo.
+    if (!committed && !commitStarted) {
       try {
-        const bucket = getStorage();
         await deleteObject(bucket, objectKey);
       } catch (cleanupError) {
         console.error('camera upload cleanup failed:', cleanupError);
@@ -748,7 +908,7 @@ async function uploadPhoto(request, response, event) {
     }
     throw error;
   } finally {
-    client.release();
+    client?.release();
   }
 
   json(response, 201, {
@@ -788,16 +948,21 @@ async function uploadPhotoTeaser(request, response, event, photoId) {
 async function servePhotoTeaser(request, response, photoId) {
   if (!/^[a-f0-9-]{36}$/i.test(photoId)) throw new HttpError(404, 'Photo not found.');
   const { rows } = await pool.query(
-    `select p.teaser_object_key, e.id as event_id, e.invitation_id
+    `select p.teaser_object_key, p.guest_id, e.id as event_id, e.invitation_id
      from camera_photos p join camera_events e on e.id = p.event_id
      where p.id = $1 and p.removed_at is null and p.teaser_object_key is not null
+       and not exists (select 1 from moderation_reports mr where mr.target_type = 'moment'
+         and mr.target_id = p.id::text and mr.status = 'actioned')
        and e.status <> 'revealed' and (e.reveal_at is null or e.reveal_at > now())`,
     [photoId],
   );
   const photo = rows[0];
   if (!photo) throw new HttpError(404, 'Photo not found.');
   await requireSuitePlan({ id: photo.event_id, invitation_id: photo.invitation_id });
-  await requireGuest(request, { id: photo.event_id });
+  const guest = await requireGuest(request, { id: photo.event_id });
+  const blocked = await pool.query('select 1 from moderation_blocks where blocker_key=$1 and subject_key=$2',
+    ['moment:' + photo.invitation_id + ':' + guest.guestId, 'moment:' + photo.invitation_id + ':' + photo.guest_id]);
+  if (blocked.rowCount) throw new HttpError(404, 'Photo not found.');
   const bucket = getStorage();
   const bytes = await getObjectBytes(bucket, photo.teaser_object_key);
   if (!bytes) throw new HttpError(404, 'Photo not found.');
@@ -962,10 +1127,11 @@ async function removePhoto(request, response, photoId) {
 async function servePhoto(request, response, photoId, download = false) {
   if (!/^[a-f0-9-]{36}$/i.test(photoId)) throw new HttpError(404, 'Photo not found.');
   const { rows } = await pool.query(
-    `select p.object_key, p.content_type, p.byte_size, p.event_id, p.removed_at,
+    `select p.object_key, p.content_type, p.byte_size, p.event_id, p.removed_at, p.guest_id,
             e.invitation_id, e.status, e.reveal_at, e.manual_hidden_at
      from camera_photos p join camera_events e on e.id = p.event_id
-     where p.id = $1`,
+     where p.id = $1 and not exists (select 1 from moderation_reports mr
+       where mr.target_type = 'moment' and mr.target_id = p.id::text and mr.status = 'actioned')`,
     [photoId],
   );
   const photo = rows[0];
@@ -982,6 +1148,14 @@ async function servePhoto(request, response, photoId, download = false) {
   await requireSuitePlan(event);
   const authorizedHost = Boolean(hostClaims(request, event));
   if (!authorizedHost && photo.status !== 'revealed') throw new HttpError(404, 'Photo not found.');
+  if (!authorizedHost) {
+    const guest = await requireGuest(request, event);
+    const { rowCount } = await pool.query(
+      'select 1 from moderation_blocks where blocker_key=$1 and subject_key=$2',
+      ['moment:' + photo.invitation_id + ':' + guest.guestId, 'moment:' + photo.invitation_id + ':' + photo.guest_id],
+    );
+    if (rowCount) throw new HttpError(404, 'Photo not found.');
+  }
 
   const bucket = getStorage();
   const bytes = await getObjectBytes(bucket, photo.object_key);
@@ -1102,6 +1276,18 @@ async function handle(request, response) {
     const event = await findEvent(publicMatch[1]);
     if (!event) throw new HttpError(404, 'That event camera could not be found.');
     return publicEvent(request, response, event);
+  }
+  const moderationMatch = pathname.match(/^\/api\/events\/([A-Za-z0-9_-]{12,32})\/moderation$/);
+  if (['GET', 'POST'].includes(method) && moderationMatch) {
+    const event = await findEvent(moderationMatch[1]);
+    if (!event) throw new HttpError(404, 'That event camera could not be found.');
+    return guestModeration(request, response, event);
+  }
+  const rulesMatch = pathname.match(/^\/api\/events\/([A-Za-z0-9_-]{12,32})\/content-rules$/);
+  if (method === 'POST' && rulesMatch) {
+    const event = await findEvent(rulesMatch[1]);
+    if (!event) throw new HttpError(404, 'That event camera could not be found.');
+    return acceptCameraContentRules(request, response, event);
   }
   const uploadMatch = pathname.match(/^\/api\/events\/([A-Za-z0-9_-]{12,32})\/photos$/);
   if (method === 'POST' && uploadMatch) {

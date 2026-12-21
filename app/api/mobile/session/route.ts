@@ -54,7 +54,7 @@ export async function POST(request: Request) {
     if (!email || email.length > 200 || !password || password.length > 200) {
       return respond({ error: 'Enter your email and password.' }, 400);
     }
-    const address = rateLimit(`signin:address:${email}`, 10, 10 * 60 * 1000);
+    const address = (await rateLimit(`signin:address:${email}`, 10, 10 * 60 * 1000));
     if (!address.ok) return respond(tooManyRequests(address.retryAfterSeconds), 429, {
       'retry-after': String(address.retryAfterSeconds),
     });

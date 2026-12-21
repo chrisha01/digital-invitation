@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import GatherlyIcon from './GatherlyIcon';
 import styles from './GiftLinkCard.module.css';
 
 export function giftLinkHost(url: string) {
@@ -41,7 +42,7 @@ export default function GiftLinkCard({ url, title, siteName, image, note, quanti
       {priority === 'favorite' && <span className={styles.favorite}>Host favorite</span>}
       {quantity !== undefined && quantity > 1 && <span className={styles.quantity}>Quantity wanted · {quantity}</span>}
       {note && <span className={styles.note}>{note}</span>}
-      <span className={styles.action}>View product <span aria-hidden="true">↗</span></span>
+      <span className={styles.action}>View product <GatherlyIcon name="external" size={15} /></span>
     </span>
   </>;
   return preview ? <div className={`${styles.card} ${styles.compact}`}>{content}</div>

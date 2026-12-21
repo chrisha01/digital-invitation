@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { listPublicEvents } from '@/lib/store';
 import { rateGate } from '@/lib/rate-limit';
+import { moderationActor } from '@/lib/moderation';
 
 export const dynamic = 'force-dynamic';
 
@@ -19,7 +20,8 @@ export async function GET(request: Request) {
     ));
   }
   try {
-    const page = await listPublicEvents(city, offset);
+    const viewer = await moderationActor(request);
+    const page = await listPublicEvents(city, offset, viewer?.key);
     return gate.applyCookie(NextResponse.json(page, {
       headers: { 'cache-control': 'no-store' },
     }));

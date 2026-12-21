@@ -1,3 +1,4 @@
+import GatherlyIcon from '@/components/GatherlyIcon';
 import Link from 'next/link';
 import EventGardenArtwork from '@/components/EventGardenArtwork';
 import styles from './HomeEventPages.module.css';
@@ -23,7 +24,7 @@ export default function HomeEventPages() {
     <div className={styles.copy}>
       <h3 id="event-pages-title">Event Pages</h3>
       <p>Give guests one place for schedules, venue details, gift lists and updates. Choose whether the page is public or private.</p>
-      <Link className={`btn btn-ghost ${styles.link}`} href="/app">Open workspace <span aria-hidden="true">→</span></Link>
+      <Link className={`btn btn-ghost ${styles.link}`} href="/app">Open workspace <GatherlyIcon name="forward" size={16} /></Link>
       <p className={styles.note}>Included with Letter and Suite. Find the editor under Manage event.</p>
     </div>
   </article>;

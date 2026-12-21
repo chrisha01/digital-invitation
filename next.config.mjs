@@ -3,8 +3,8 @@
 const reportOnlyCsp = [
   // Next's App Router emits inline bootstrap scripts whose hashes change on
   // every response, so no hash list can satisfy this directive and only a
-  // per-request nonce could. Until that lands, mirror the enforced header: a
-  // stricter value here reports every page load and buries real violations.
+  // per-request nonce could. Keep inline scripts permitted while reporting
+  // violations of the remaining directives.
   "script-src 'self' 'unsafe-inline'",
   "default-src 'self'",
   "base-uri 'self'",
@@ -17,6 +17,7 @@ const reportOnlyCsp = [
   "frame-src 'self' https://maps.google.com https://www.google.com",
   "connect-src 'self'",
   "worker-src 'self' blob:",
+  "report-uri /api/security/csp-report",
 ].join('; ');
 
 /** @type {import('next').NextConfig} */
@@ -41,7 +42,7 @@ const nextConfig = {
             ? "frame-ancestors 'none'; script-src 'self' 'unsafe-inline'"
             : "frame-ancestors 'none'" },
           { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
-          { key: 'Permissions-Policy', value: 'camera=(self), microphone=(), geolocation=()' },
+          { key: 'Permissions-Policy', value: 'camera=(self), microphone=(), geolocation=(self)' },
           ...(production ? [
             { key: 'Strict-Transport-Security', value: 'max-age=31536000' },
             { key: 'Content-Security-Policy-Report-Only', value: reportOnlyCsp },

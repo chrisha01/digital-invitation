@@ -1,5 +1,8 @@
 import { Platform } from 'react-native';
 
+/** Floating navigation sits above the SafeAreaView's bottom edge. */
+export const workspaceNavigation = { bottom: 24, contentClearance: 112, listClearance: 92 } as const;
+
 /** Native equivalents of the workspace tokens in app/globals.css. */
 export const workspaceTheme = {
   colors: {

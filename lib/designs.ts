@@ -2731,6 +2731,36 @@ DESIGNS.push(...signatureDesigns.map((d) => distinctEnvelopeDesign({
   form:d.form,templateId:d.templateId,motion:d.motion,backdrop:d.backdrop,page:d.page,sample:signatureSample,
 })));
 
+const immersiveDesigns: Array<{
+  slug: string; name: string; category: string; blurb: string; templateId: EnvelopeTemplateId;
+  stock: string; lining: string; foil: string; card: string; ink: string; heading: string;
+  layout: CardLayout; backdrop: Design['backdrop'];
+}> = [
+  { slug:'imperial-vault', name:'Imperial Vault', category:'Formal', blurb:'Brass lock rings release hinged emerald vault doors.', templateId:'immersive-imperial-vault', stock:'#173c33', lining:'#285348', foil:'#bd9a58', card:'#f5ecda', ink:'#28392e', heading:'"Bodoni Moda", Georgia, serif', layout:'editorial', backdrop:{pattern:'gradient',color1:'#18352e',color2:'#101d1a'} },
+  { slug:'celestial-letter', name:'Celestial Letter', category:'Evening', blurb:'A crescent clasp releases a midnight constellation letter.', templateId:'immersive-celestial-letter', stock:'#17243d', lining:'#263857', foil:'#ceb475', card:'#202d48', ink:'#f3e8cf', heading:'"Cormorant Garamond", Georgia, serif', layout:'letter', backdrop:{pattern:'stars',color1:'#101b31',color2:'#253650'} },
+  { slug:'secret-garden-bloom', name:'Secret Garden Bloom', category:'Garden', blurb:'Overlapping botanical petals unfold around a stationary invitation.', templateId:'immersive-secret-garden', stock:'#849578', lining:'#e4e7d1', foil:'#a18a56', card:'#f5f2df', ink:'#334333', heading:'"Cormorant Garamond", Georgia, serif', layout:'classic', backdrop:{pattern:'botanical',color1:'#e0e5d5',color2:'#b9c9ae'} },
+  { slug:'grand-theatre', name:'Grand Theatre', category:'Evening', blurb:'Burgundy velvet gathers into the wings of a gilded stage.', templateId:'immersive-grand-theatre', stock:'#692738', lining:'#9c4553', foil:'#c6a36a', card:'#f7e9d1', ink:'#422c31', heading:'"Playfair Display", Georgia, serif', layout:'program', backdrop:{pattern:'gradient',color1:'#48222e',color2:'#21151d'} },
+  { slug:'crystal-chamber', name:'Crystal Chamber', category:'Modern', blurb:'Frosted, beveled crystal facets unfold from a gemstone clasp.', templateId:'immersive-crystal-chamber', stock:'#a7bbc5', lining:'#dce5e8', foil:'#9b849f', card:'#f3f4ed', ink:'#344552', heading:'"Bodoni Moda", Georgia, serif', layout:'poster', backdrop:{pattern:'gradient',color1:'#dbe4e7',color2:'#a8b8c5'} },
+  { slug:'japanese-puzzle', name:'Japanese Puzzle', category:'Keepsake', blurb:'Kumiko wood panels slide along separate tracks in sequence.', templateId:'immersive-japanese-puzzle', stock:'#916444', lining:'#c59a6b', foil:'#765238', card:'#f4e8d1', ink:'#423327', heading:'"Cormorant Garamond", Georgia, serif', layout:'letter', backdrop:{pattern:'paper',color1:'#d6bd9e',color2:'#b49a7c'} },
+];
+
+DESIGNS.push(...immersiveDesigns.map((d) => distinctEnvelopeDesign({
+  slug:d.slug, name:d.name, category:d.category, blurb:d.blurb, cardLayout:d.layout,
+  cardBackground:d.card, cardInk:d.ink, accent:d.foil, motif:null, drift:null, cardBorder:'none',
+  heading:d.heading, body:'"Jost", "Helvetica Neue", Arial, sans-serif', envelopeColor:d.stock,
+  linerColor:d.lining, linerColor2:d.foil, seal:'none', stamp:'ornament', stampColor:d.foil,
+  form:'folio', templateId:d.templateId, motion:'classic', backdrop:d.backdrop,
+  page:{ background:d.card, text:d.ink, accent:d.foil },
+  sample: { ...signatureSample, occasion: ({
+    'imperial-vault': 'for a black-tie evening',
+    'celestial-letter': 'for a night under the stars',
+    'secret-garden-bloom': 'for a garden celebration',
+    'grand-theatre': 'for an evening at the theatre',
+    'crystal-chamber': 'for a winter celebration',
+    'japanese-puzzle': 'for an intimate gathering',
+  } as Record<string, string>)[d.slug] ?? signatureSample.occasion },
+})));
+
 // Keep the established collection varied too: formal and minimal events lean
 // editorial, celebrations use poster/program hierarchy, and softer occasions
 // use a letter-like arrangement. Existing saved invitations keep their layers.

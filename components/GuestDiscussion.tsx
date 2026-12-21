@@ -2,7 +2,10 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { DiscussionReaction } from '@/lib/guest-discussion';
+import ModerationActions from './ModerationActions';
+import BlockedAccounts from './BlockedAccounts';
 import styles from './GuestDiscussion.module.css';
+import { ensureContentRules } from '@/lib/client-content-rules';
 
 type Post = {
   id: string; authorName: string; authorRole: 'host' | 'guest'; body: string;
@@ -32,7 +35,7 @@ export default function GuestDiscussion({ invitationId, access, manage = false, 
   const revision = useRef(0);
   const compose = useRef<HTMLTextAreaElement>(null);
   const endpoint = `/api/invitations/${encodeURIComponent(invitationId)}/discussion`;
-  const headers = useCallback(() => ({
+  const headers = useCallback((): Record<string, string> => ({
     ...(access ? { 'X-Gatherly-Guest-Id': access.guestId, 'X-Gatherly-Guest-Token': access.token } : {}),
   }), [access?.guestId, access?.token]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -89,6 +92,8 @@ export default function GuestDiscussion({ invitationId, access, manage = false, 
   }
   async function submit(event: React.FormEvent) {
     event.preventDefault();
+    try { if (!await ensureContentRules(invitationId, headers())) return; }
+    catch (problem) { setError(problem instanceof Error ? problem.message : 'Could not load content rules.'); return; }
     if (await action({ action: 'post', text, private: privateQuestion, parentId: replyTo })) {
       setText(''); setReplyTo(null); setPrivateQuestion(false);
     }
@@ -120,6 +125,8 @@ export default function GuestDiscussion({ invitationId, access, manage = false, 
             <button type="button" disabled={busy} onClick={() => void action({ action: post.hidden ? 'show' : 'hide', postId: post.id })}>{post.hidden ? 'Show' : 'Hide'}</button>
           </>}
         </div>}
+        {!post.deleted && !post.own && <ModerationActions invitationId={invitationId} access={access}
+          signedIn={data?.role === 'host'} targetType="comment" targetId={post.id} />}
       </article>
     );
   }
@@ -158,6 +165,7 @@ export default function GuestDiscussion({ invitationId, access, manage = false, 
         </div>)}
       </details>}
       {!configure && open && data && (data.enabled ? <>
+        {access && <BlockedAccounts context={{ invitationId, access }} />}
         <p className={styles.note}>Invited guests and hosts can see group messages. Private questions are visible only to their author and the host team.</p>
         {data.role === 'guest' && <label className={styles.check}><input type="checkbox" checked={data.watching}
           disabled={busy} onChange={e => void action({ action: 'watch', enabled: e.target.checked })} />

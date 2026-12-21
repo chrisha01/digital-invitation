@@ -43,7 +43,7 @@ export async function POST(request: Request, context: Context) {
   try {
     const check = await access(request, context, true);
     if (check.error) return check.error;
-    const limit = rateLimit('mobile-cohost:' + check.user.id, 20, 60 * 60 * 1000);
+    const limit = (await rateLimit('mobile-cohost:' + check.user.id, 20, 60 * 60 * 1000));
     if (!limit.ok) return respond(tooManyRequests(limit.retryAfterSeconds), 429);
     const body = await readMobileInvitationBody(request);
     const email = body && typeof body === 'object' && 'email' in body && typeof body.email === 'string'

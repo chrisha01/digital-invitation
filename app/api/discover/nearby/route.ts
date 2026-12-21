@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server';
 import { listNearbyPublicEvents } from '@/lib/store';
 import { rateGate } from '@/lib/rate-limit';
+import { moderationActor } from '@/lib/moderation';
+import { readJsonObject } from '@/lib/bounded-json';
 
 export const dynamic = 'force-dynamic';
 
@@ -11,11 +13,7 @@ export async function POST(request: Request) {
   const gate = await rateGate(request, 'nearby-event-search', SEARCHES_PER_WINDOW, WINDOW_MS);
   if (!gate.ok) return gate.response;
 
-  const body = (await request.json().catch(() => null)) as {
-    latitude?: unknown;
-    longitude?: unknown;
-    radiusKm?: unknown;
-  } | null;
+  const body = await readJsonObject(request, 1024);
   const latitude = body?.latitude;
   const longitude = body?.longitude;
   const radiusKm = body?.radiusKm ?? 30;
@@ -33,7 +31,8 @@ export async function POST(request: Request) {
   try {
     // Coordinates are used for this query only; the request body is never stored
     // or included in logs. The public response deliberately contains no point.
-    const events = await listNearbyPublicEvents(latitude, longitude, radiusKm);
+    const viewer = await moderationActor(request);
+    const events = await listNearbyPublicEvents(latitude, longitude, radiusKm, viewer?.key);
     return gate.applyCookie(NextResponse.json({ events }, {
       headers: { 'cache-control': 'no-store' },
     }));

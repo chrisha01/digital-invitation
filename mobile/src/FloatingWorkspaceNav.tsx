@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Animated, Keyboard, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import WorkspaceIcon, { type WorkspaceIconName } from './WorkspaceIcon';
 import Pressable from './IconInteraction';
-import { workspaceTheme as theme } from './workspace-theme';
+import { workspaceNavigation, workspaceTheme as theme } from './workspace-theme';
 import { useReducedMotion, workspaceMotion } from './WorkspaceMotion';
 
 export type WorkspaceDestination = 'invitations' | 'designs' | 'explore' | 'account';
@@ -17,9 +17,9 @@ function NavigationTab({ destination, active, onNavigate }: {
   destination: typeof destinations[number]; active: boolean;
   onNavigate: (destination: WorkspaceDestination) => void;
 }) {
-  return <Pressable accessibilityRole="tab" accessibilityState={{ selected: active }}
+  return <Pressable accessibilityRole="tab" accessibilityLabel={destination.label} accessibilityState={{ selected: active }}
     onPress={() => onNavigate(destination.key)} style={s.tab}>
-    <WorkspaceIcon name={destination.icon} size={22} selected={active}
+    <WorkspaceIcon name={destination.icon} size={24} selected={active}
       color={active ? theme.colors.ink : theme.colors.muted} />
     <Text style={[s.label, active && s.active]}>{destination.label}</Text>
   </Pressable>;
@@ -65,7 +65,7 @@ export default function FloatingWorkspaceNav({ active, onNavigate, signedIn }: {
       <View style={s.bar} accessibilityRole="tablist">
         {activeIndex >= 0 ? <Animated.View pointerEvents="none" accessibilityElementsHidden
           importantForAccessibility="no-hide-descendants"
-          style={[s.indicator, { width: tabWidth, transform: [{ translateX: position }] }]} /> : null}
+          style={[s.indicator, { width: Math.max(0, tabWidth - 6), transform: [{ translateX: position }] }]} /> : null}
         {visible.map(destination => <NavigationTab key={destination.key} destination={destination}
           active={active === destination.key} onNavigate={onNavigate} />)}
       </View>
@@ -75,12 +75,12 @@ export default function FloatingWorkspaceNav({ active, onNavigate, signedIn }: {
 
 const s = StyleSheet.create({
   overlay: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, zIndex: 30 },
-  anchor: { position: 'absolute', bottom: 12, alignSelf: 'center' },
+  anchor: { position: 'absolute', bottom: workspaceNavigation.bottom, alignSelf: 'center' },
   bar: { flexDirection: 'row', padding: 6, borderRadius: 999, borderWidth: 1, borderColor: theme.colors.line,
     backgroundColor: '#fffcf7', shadowColor: '#302412', shadowOpacity: .2, shadowRadius: 14,
     shadowOffset: { width: 0, height: 6 }, elevation: 7 },
-  tab: { flex: 1, minHeight: 48, alignItems: 'center', justifyContent: 'center', gap: 3, borderRadius: 999 },
-  indicator: { position: 'absolute', left: 7, top: 7, bottom: 7, borderRadius: 999, backgroundColor: theme.colors.paperAlt },
-  label: { fontFamily: theme.fonts.ui, fontSize: 14, color: theme.colors.muted },
+  tab: { flex: 1, minHeight: 52, alignItems: 'center', justifyContent: 'center', gap: 3, borderRadius: 999 },
+  indicator: { position: 'absolute', left: 10, top: 7, bottom: 7, borderRadius: 999, backgroundColor: theme.colors.paperAlt },
+  label: { fontFamily: theme.fonts.ui, fontSize: 13, color: theme.colors.muted },
   active: { color: theme.colors.ink, fontWeight: '600' },
 });

@@ -1,8 +1,9 @@
+import { fetchWithDeadline } from './fetch-with-deadline';
 import InlineFeedback from './InlineFeedback';
 import { workspaceTheme as theme } from './workspace-theme';
 import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
 import {
-  AccessibilityInfo, ActivityIndicator, Alert, FlatList, Keyboard, KeyboardAvoidingView, Modal,
+  AccessibilityInfo, Alert, FlatList, Keyboard, KeyboardAvoidingView, Modal,
   Platform, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -11,7 +12,7 @@ import { ShareGuestLink } from './InvitationSharing';
 import WorkspaceIcon from './WorkspaceIcon';
 import Pressable from './IconInteraction';
 import { FloatingBackFrame, floatingBackSpacing } from './FloatingInvitationFrame';
-import { MotionReveal } from './WorkspaceMotion';
+import { ContentSkeleton, MotionReveal } from './WorkspaceMotion';
 
 type Guest = { id: string; name: string; email: string; status: string; approvalStatus?: string; checkedInAt?: string | null };
 type Props = { id: string; token: string; onBack: () => void; onExpired: () => void;
@@ -52,7 +53,7 @@ export default function GuestManager({ id, token, onBack, onExpired, guestLimit,
       (guestId ? '?guestId=' + encodeURIComponent(guestId) : '');
     let response: Response;
     try {
-      response = await fetch(url, {
+      response = await fetchWithDeadline(url, {
         method, signal, headers: { Authorization: 'Bearer ' + token, Accept: 'application/json',
           ...(body ? { 'Content-Type': 'application/json' } : {}) },
         ...(body ? { body: JSON.stringify(body) } : {}),
@@ -106,7 +107,7 @@ export default function GuestManager({ id, token, onBack, onExpired, guestLimit,
     if (busy) return;
     setBusy(true); setError(null);
     try {
-      const response = await fetch(apiOrigin() + '/api/mobile/invitations/' + encodeURIComponent(id) + '/check-in', {
+      const response = await fetchWithDeadline(apiOrigin() + '/api/mobile/invitations/' + encodeURIComponent(id) + '/check-in', {
         method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
         body: JSON.stringify({ guestId: guest.id, undo: Boolean(guest.checkedInAt) }),
       });
@@ -168,7 +169,7 @@ export default function GuestManager({ id, token, onBack, onExpired, guestLimit,
       contentContainerStyle={[s.content, floatingBackSpacing]} onScroll={onScroll} scrollEventThrottle={16}
       keyboardShouldPersistTaps="handled" ListHeaderComponent={header}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={retry} tintColor="#745531" />}
-      ListEmptyComponent={loading ? <ActivityIndicator color="#745531" accessibilityLabel="Loading guests" />
+      ListEmptyComponent={loading ? <ContentSkeleton kind="guests" label="Loading guests" />
         : loadError ? undefined : <View style={s.notice}>
           <Text style={s.heading}>{query ? 'No matching guests' : 'No guests yet'}</Text>
           <Text style={s.muted}>{query ? 'Try another name or clear your search.' : 'Add a guest to start your list.'}</Text>

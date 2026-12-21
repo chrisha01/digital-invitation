@@ -1,12 +1,16 @@
+import { fetchWithDeadline } from './fetch-with-deadline';
 import InlineFeedback from './InlineFeedback';
 import { FloatingBackFrame, floatingBackSpacing } from './FloatingInvitationFrame';
 import { workspaceTheme as theme } from './workspace-theme';
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Image, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ContentSkeleton } from './WorkspaceMotion';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { apiOrigin, ApiError } from './api';
 import { eventPagePalette, type EventPagePalette } from './event-page-palette';
+import WorkspaceIcon from './WorkspaceIcon';
+import ModerationActions from './ModerationActions';
 
 type Item = { title?: string; text?: string; time?: string; url?: string; image?: string };
 type Page = {
@@ -44,7 +48,7 @@ function Ornament({ palette }: { palette: EventPagePalette }) {
   </View>;
 }
 
-export default function PublicEventPage({ id, onBack }: { id: string; onBack: () => void }) {
+export default function PublicEventPage({ id, onBack, token, onSignIn }: { id: string; onBack: () => void; token: string | null; onSignIn: () => void }) {
   const [page, setPage] = useState<Page | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -55,8 +59,8 @@ export default function PublicEventPage({ id, onBack }: { id: string; onBack: ()
     const controller = new AbortController();
     async function load() {
       try {
-        const response = await fetch(apiOrigin() + '/api/mobile/event-pages/' + encodeURIComponent(id), {
-          signal: controller.signal, headers: { Accept: 'application/json' },
+        const response = await fetchWithDeadline(apiOrigin() + '/api/mobile/event-pages/' + encodeURIComponent(id), {
+          signal: controller.signal, headers: { Accept: 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) },
         });
         const data = await response.json().catch(() => null) as { page?: Page; error?: string } | null;
         if (!response.ok) throw new ApiError(data?.error || 'This Event Page is unavailable.', response.status);
@@ -71,7 +75,7 @@ export default function PublicEventPage({ id, onBack }: { id: string; onBack: ()
     }
     void load();
     return () => controller.abort();
-  }, [id, revision]);
+  }, [id, revision, token]);
 
   const openLink = useCallback(async (value: string) => {
     setLinkError('');
@@ -86,7 +90,7 @@ export default function PublicEventPage({ id, onBack }: { id: string; onBack: ()
   return <SafeAreaView style={[styles.safe, { backgroundColor: palette.background }]} edges={['top', 'bottom']}>
 
     <FloatingBackFrame label="Explore" onBack={onBack}>{onScroll => <>
-    {loading ? <View style={styles.center}><ActivityIndicator color="#725737" accessibilityLabel="Loading Event Page" /></View>
+    {loading ? <View style={[styles.content, floatingBackSpacing]}><ContentSkeleton kind="event" label="Loading Event Page" /></View>
       : error ? <View style={styles.center}>
         <InlineFeedback tone="error">{error}</InlineFeedback>
         <Pressable accessibilityRole="button" onPress={() => { setLoading(true); setError(''); setPage(null); setRevision(n => n + 1); }} style={styles.action}><Text style={styles.actionText}>Try again</Text></Pressable>
@@ -113,10 +117,15 @@ export default function PublicEventPage({ id, onBack }: { id: string; onBack: ()
             {!!item.title && !item.url && <Text style={[styles.itemTitle, { color: palette.ink }]}>{item.title}</Text>}
             {!!item.text && <Text style={[styles.body, { color: palette.muted }]}>{item.text}</Text>}
             {!!item.url && <Pressable accessibilityRole="link" style={styles.link} onPress={() => void openLink(item.url!)}>
-              <Text style={[styles.linkText, { color: palette.ink }]}>{item.title || 'Open link'} ↗</Text>
+              <Text style={[styles.linkText, { color: palette.ink }]}>{item.title || 'Open link'}</Text>
+              <WorkspaceIcon name="external" color={palette.ink} size={16} />
             </Pressable>}
+            {!!item.image && /^\/api\/event-pages\/[A-Za-z0-9_-]+\/assets\/gallery-[A-Za-z0-9_-]+$/.test(item.image) &&
+              <ModerationActions token={token} onSignIn={onSignIn} target={{ targetType: 'photo', invitationId: id,
+                targetId: item.image.split('/').pop()!.replace(/^gallery-/, '') }} />}
           </View>)}
         </View>)}
+        <ModerationActions token={token} onSignIn={onSignIn} target={{ targetType: 'event', invitationId: id, targetId: id }} />
       </ScrollView>}
     </>}</FloatingBackFrame>
   </SafeAreaView>;
@@ -141,7 +150,7 @@ const styles = StyleSheet.create({
   itemTitle: { fontSize: 16, fontWeight: '700', color: '#302820' },
   body: { fontSize: 16, lineHeight: 23, color: '#51473c' },
   time: { fontSize: 13, color: '#705b43', fontWeight: '600' },
-  link: { minHeight: 48, justifyContent: 'center', alignSelf: 'flex-start' },
+  link: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 5, alignSelf: 'flex-start' },
   linkText: { fontSize: 16, fontWeight: '600', color: '#674829', textDecorationLine: 'underline' },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 16 },
   error: { fontSize: 16, color: '#753b2e', textAlign: 'center' },

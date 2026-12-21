@@ -1,3 +1,4 @@
+import { fetchWithDeadline } from './fetch-with-deadline';
 import { apiOrigin, ApiError } from './api';
 
 export type Layer = {
@@ -61,7 +62,7 @@ function withAssetSources(result: DesignResponse, id: string, token: string): St
 async function call<T>(path: string, token: string, body?: unknown, signal?: AbortSignal): Promise<T> {
   let response: Response;
   try {
-    response = await fetch(apiOrigin() + path, {
+    response = await fetchWithDeadline(apiOrigin() + path, {
       method: body === undefined ? 'GET' : 'PATCH',
       headers: { Accept: 'application/json', Authorization: 'Bearer ' + token,
         ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },

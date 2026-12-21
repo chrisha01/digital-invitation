@@ -1,10 +1,13 @@
+import { fetchWithDeadline } from './fetch-with-deadline';
 import InlineFeedback from './InlineFeedback';
+import { ContentSkeleton, MotionMeter } from './WorkspaceMotion';
 import DirectionalChevron from './DirectionalChevron';
-import { workspaceTheme as theme } from './workspace-theme';
-import { MotionMeter } from './WorkspaceMotion';
+import { workspaceNavigation, workspaceTheme as theme } from './workspace-theme';
 import AccountSecurity from './AccountSecurity';
+import LegalLinks from './LegalLinks';
+import { BlockedAccounts } from './ModerationActions';
 import { useCallback, useEffect, useState } from 'react';
-import { AccessibilityInfo, ActivityIndicator, Alert, FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { AccessibilityInfo, Alert, FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { apiOrigin, ApiError, type User } from './api';
 
@@ -14,7 +17,8 @@ function zones() {
   try { return ['UTC', ...Intl.supportedValuesOf('timeZone')]; } catch { return fallbackZones; }
 }
 
-export default function AccountSettings({ token, user, onSaved, onSignOut, onExpired, onHelp, onOffer, onWhatsNew, onDirtyChange, onTokenChanged }: {
+export default function AccountSettings({ token, user, onSaved, onSignOut, onExpired, onHelp, onOffer, onWhatsNew, onDirtyChange, onTokenChanged, floatingGuide, onFloatingGuideChange, guidePreferenceReady }: {
+  floatingGuide: boolean; onFloatingGuideChange: (value: boolean) => void; guidePreferenceReady: boolean;
   token: string; user: User; onSaved: (name: string) => void; onSignOut: () => void; onExpired: () => void; onHelp?: () => void; onOffer: () => void; onWhatsNew: () => void;
   onDirtyChange: (dirty: boolean) => void; onTokenChanged: (token: string) => Promise<void>;
 }) {
@@ -40,7 +44,7 @@ export default function AccountSettings({ token, user, onSaved, onSignOut, onExp
     return () => { active = false; subscription.remove(); };
   }, []);
   const request = useCallback(async (change?: { name: string; timeZone: string }) => {
-    const response = await fetch(apiOrigin() + '/api/mobile/account', {
+    const response = await fetchWithDeadline(apiOrigin() + '/api/mobile/account', {
       method: change ? 'PATCH' : 'GET',
       headers: { Authorization: 'Bearer ' + token, Accept: 'application/json', ...(change ? { 'Content-Type': 'application/json' } : {}) },
       ...(change ? { body: JSON.stringify(change) } : {}),
@@ -105,8 +109,7 @@ export default function AccountSettings({ token, user, onSaved, onSignOut, onExp
   return <KeyboardAvoidingView style={s.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
     <ScrollView contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
       <Text accessibilityRole="header" style={s.title}>Account</Text>
-      {loading ? <View style={s.panel}><ActivityIndicator color={theme.colors.accentText} accessibilityLabel="Loading account settings" />
-        <Text style={s.muted}>Loading account settings…</Text></View> : !settings ? <View style={s.panel}>
+      {loading ? <ContentSkeleton kind="form" label="Loading account settings" /> : !settings ? <View style={s.panel}>
         <InlineFeedback tone="error">{error || 'Account settings are unavailable.'}</InlineFeedback>
         <Pressable accessibilityRole="button" onPress={() => void load()} style={s.secondary}><Text style={s.link}>Try again</Text></Pressable>
       </View> : <><View style={s.panel}>
@@ -126,6 +129,14 @@ export default function AccountSettings({ token, user, onSaved, onSignOut, onExp
         <Text style={s.muted}>Used for new invitations.</Text>
         {deviceZone !== zone && allZones.includes(deviceZone) ? <Pressable accessibilityRole="button" style={s.inputButton}
           onPress={() => { setZone(deviceZone); setSaved(false); }}><Text style={s.link}>Use device time zone · {deviceZone}</Text></Pressable> : null}
+        <View style={s.zoneValue}>
+          <View style={{ flex: 1, gap: 4 }}>
+            <Text style={s.label}>Floating setup guide</Text>
+            <Text style={s.muted}>On this device, keep the guide over the app. Turn off to use Invitations.</Text>
+          </View>
+          <Switch accessibilityLabel="Floating setup guide" value={floatingGuide} disabled={!guidePreferenceReady}
+            onValueChange={onFloatingGuideChange} trackColor={{ true: theme.colors.accentText }} />
+        </View>
       </View>
       {(changed || error || saved) ? <View style={s.panel}>
         {error ? <InlineFeedback tone="error">{error}</InlineFeedback> : null}
@@ -144,16 +155,21 @@ export default function AccountSettings({ token, user, onSaved, onSignOut, onExp
         <Text style={s.value}>{plan[0].toUpperCase() + plan.slice(1)} plan</Text>
         {usageError ? <Pressable accessibilityRole="button" onPress={() => void retryUsage()} style={s.secondary}>
           <Text style={s.link}>Retry loading usage</Text></Pressable> : usage === null || limit === null ? <Text style={s.muted}>Loading invitation usage…</Text> : <>
-          <Text style={s.muted}>{usage} of {limit} invitation slots used</Text>
+          <Text style={s.muted}>{usage} of {limit} invitation {limit === 1 ? 'slot' : 'slots'} used · {Math.max(0, limit - usage)} left</Text>
           <MotionMeter value={usage} max={limit} />
         </>}
         {plan !== 'suite' ? <Pressable accessibilityRole="button" onPress={onOffer} style={s.secondary}>
-          <Text style={s.link}>View upgrade options</Text></Pressable> : null}
+          <Text style={s.link}>{Platform.OS === 'ios' ? 'View plan details' : 'View upgrade options'}</Text></Pressable> : null}
       </View>
       <View style={s.panel}>
       <Text accessibilityRole="header" style={s.heading}>Help &amp; updates</Text>
       <Pressable accessibilityRole="button" onPress={onWhatsNew} style={s.secondary}><Text style={s.link}>What’s new</Text></Pressable>
       {onHelp ? <Pressable accessibilityRole="button" onPress={onHelp} style={s.secondary}><Text style={s.link}>Help &amp; FAQ</Text></Pressable> : null}
+      </View>
+      <View style={s.panel}>
+        <Text accessibilityRole="header" style={s.heading}>Privacy &amp; safety</Text>
+        <LegalLinks />
+        <BlockedAccounts token={token} onExpired={onExpired} />
       </View>
       <Pressable accessibilityRole="button" onPress={() => Alert.alert('Sign out?', 'Your saved session will be removed from this device.', [
         { text: 'Cancel', style: 'cancel' }, { text: 'Sign out', style: 'destructive', onPress: onSignOut },
@@ -183,7 +199,7 @@ export default function AccountSettings({ token, user, onSaved, onSignOut, onExp
 
 const s = StyleSheet.create({
   zoneValue: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  flex: { flex: 1 }, content: { padding: 22, gap: 16, paddingBottom: 100 },
+  flex: { flex: 1 }, content: { padding: 22, gap: 16, paddingBottom: workspaceNavigation.contentClearance },
   title: { fontFamily: theme.fonts.display, fontSize: 31, lineHeight: 36, color: theme.colors.ink },
   heading: { fontFamily: theme.fonts.display, fontSize: 19, lineHeight: 24, fontWeight: '600', color: theme.colors.ink },
   panel: { padding: 18, gap: 9, borderWidth: 1, borderColor: theme.colors.line, borderRadius: 16, backgroundColor: theme.colors.surface },

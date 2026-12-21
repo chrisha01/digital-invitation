@@ -1,24 +1,9 @@
 import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { sessionSecret } from './auth';
+import { sharedLimit, type RateLimitResult } from './shared-rate-limit';
+export type { RateLimitResult } from './shared-rate-limit';
 
-/**
- * A fixed-window limiter kept in process memory. The app already stores its data
- * in one file on one machine, so a single-process limiter fits the same shape:
- * it stops a script hammering sign-in or the public RSVP endpoint, and it resets
- * when the server restarts.
- */
-
-type Bucket = { count: number; resetAt: number };
-
-const buckets = new Map<string, Bucket>();
-
-/** Anonymous callers share token buckets; see `anonymousPool`. */
-type Pool = { tokens: number; updatedAt: number };
-const pools = new Map<string, Pool>();
-
-/** Well above the number of live keys any real traffic creates. */
-const MAX_BUCKETS = 5000;
 
 export const CLIENT_COOKIE = 'gatherly_client';
 const CLIENT_MAX_AGE = 60 * 60 * 24 * 365;
@@ -33,66 +18,12 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const PROBATION_MS = 60 * 1000;
 const PROBATION_REQUESTS = 5;
 
-export type RateLimitResult = { ok: true } | { ok: false; retryAfterSeconds: number };
-
-/**
- * Callers with no id yet share one pool. It is a token bucket whose refill rate
- * is the route's own rate — `limit` per `window` — so a starved pool recovers
- * continuously instead of staying empty for the whole window, without letting
- * more traffic through over time than the route is configured to allow.
- */
-function anonymousPool(key: string, limit: number, windowMs: number): RateLimitResult {
-  const now = Date.now();
-  const perMs = limit / windowMs;
-  const capacity = Math.max(1, limit);
-
-  if (pools.size >= MAX_BUCKETS) {
-    // Oldest buckets have had the most time to refill; dropping them is harmless.
-    const oldest = [...pools.entries()].sort((a, b) => a[1].updatedAt - b[1].updatedAt)[0];
-    if (oldest) pools.delete(oldest[0]);
-  }
-
-  const pool = pools.get(key) ?? { tokens: capacity, updatedAt: now };
-  const tokens = Math.min(capacity, pool.tokens + (now - pool.updatedAt) * perMs);
-
-  if (tokens >= 1) {
-    pools.set(key, { tokens: tokens - 1, updatedAt: now });
-    return { ok: true };
-  }
-
-  pools.set(key, { tokens, updatedAt: now });
-  return { ok: false, retryAfterSeconds: Math.max(1, Math.ceil((1 - tokens) / perMs / 1000)) };
+export function rateLimit(key: string, limit: number, windowMs: number): Promise<RateLimitResult> {
+  return sharedLimit(key, limit, windowMs, false);
 }
 
-export function rateLimit(key: string, limit: number, windowMs: number): RateLimitResult {
-  const now = Date.now();
-
-  // Sweep expired buckets rather than letting the map grow without bound.
-  if (buckets.size >= MAX_BUCKETS) {
-    for (const [entryKey, bucket] of buckets) {
-      if (bucket.resetAt <= now) buckets.delete(entryKey);
-    }
-    // Still full of live keys: drop the oldest so memory stays bounded.
-    if (buckets.size >= MAX_BUCKETS) {
-      const oldest = [...buckets.entries()].sort((a, b) => a[1].resetAt - b[1].resetAt)[0];
-      if (oldest) buckets.delete(oldest[0]);
-    }
-  }
-
-  const bucket = buckets.get(key);
-  if (!bucket || bucket.resetAt <= now) {
-    buckets.set(key, { count: 1, resetAt: now + windowMs });
-    return { ok: true };
-  }
-
-  bucket.count += 1;
-  if (bucket.count > limit) {
-    return {
-      ok: false,
-      retryAfterSeconds: Math.max(1, Math.ceil((bucket.resetAt - now) / 1000)),
-    };
-  }
-  return { ok: true };
+function anonymousPool(key: string, limit: number, windowMs: number): Promise<RateLimitResult> {
+  return sharedLimit(key, limit, windowMs, true);
 }
 
 /** The 429 every limited route returns, with a Retry-After the browser honours. */
@@ -207,13 +138,13 @@ export async function rateGate(
   let result: RateLimitResult;
 
   if (!address && !known) {
-    result = anonymousPool(`${scope}:pool`, limit, windowMs);
+    result = await anonymousPool(`${scope}:pool`, limit, windowMs);
   } else {
     const key = `${scope}:${address ? `ip:${address}` : `client:${known?.id}`}`;
     // New ids prove themselves on a small allowance before getting the full one.
     const probation = !address && known ? known.ageMs < PROBATION_MS : false;
     const allowance = probation ? Math.min(limit, PROBATION_REQUESTS) : limit;
-    result = rateLimit(key, allowance, windowMs);
+    result = await rateLimit(key, allowance, windowMs);
   }
   if (!result.ok) {
     return {

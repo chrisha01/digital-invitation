@@ -1,0 +1,23 @@
+.page {
+  width: min(100% - 32px, 520px);
+  margin: clamp(32px, 8vh, 90px) auto;
+  padding: clamp(20px, 5vw, 36px);
+  border: 1px solid var(--line, #ded3c3);
+  border-radius: 20px;
+  background: #fffaf4;
+  color: #28231e;
+}
+.brand { display: inline-block; color: inherit; font-family: Georgia, serif; font-size: 22px; text-decoration: none; }
+.page h1 { margin: 20px 0 12px; font-family: Georgia, serif; font-size: clamp(30px, 7vw, 40px); line-height: 1.12; }
+.page p { margin: 0; line-height: 1.55; color: #51473c; }
+.form, .message { display: grid; gap: 16px; margin-top: 20px; }
+.field { display: grid; gap: 8px; font-weight: 600; }
+.field input { min-height: 48px; width: 100%; padding: 10px 14px; border: 1px solid #b8a78f; border-radius: 10px; background: #fffdf9; color: #28231e; font: inherit; font-weight: 400; }
+.button { min-height: 48px; padding: 10px 20px; border: 0; border-radius: 999px; background: #28231e; color: #fffaf4; font: inherit; font-weight: 600; cursor: pointer; justify-self: start; }
+.button:disabled { opacity: .55; cursor: default; }
+.danger { background: #843c2f; }
+.links { display: flex; flex-wrap: wrap; gap: 16px; margin-top: 24px; }
+.links a, .message a { color: #67482c; text-decoration: underline; text-underline-offset: 3px; }
+.links a { min-height: 44px; display: inline-flex; align-items: center; }
+.page :focus-visible { outline: 2px solid #76532e; outline-offset: 3px; }
+.page [role='alert'] { color: #843c2f; }

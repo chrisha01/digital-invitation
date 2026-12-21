@@ -49,6 +49,9 @@ export async function POST(request: Request) {
     const setup = emailSetup();
     const origin = appOrigin();
     const canConfirm = Boolean(setup.provider && origin);
+    if (!canConfirm && process.env.NODE_ENV === 'production') {
+      return respond({ error: 'Account verification is temporarily unavailable. Please try again later.' }, 503);
+    }
     const user = await createUser(checked.name, checked.email, checked.password, { verified: !canConfirm });
     if (!user) return respond({ error: 'That email already has an account. Sign in instead.' }, 409);
 
@@ -59,9 +62,9 @@ export async function POST(request: Request) {
       } catch { verification = 'failed'; }
     }
     const publicUser = { id: user.id, name: user.name, email: user.email, plan: user.plan };
-    if (!user.emailVerified) return respond({ verification }, 201);
+    if (!user.emailVerified) return respond({ verification, newAccountId: user.id }, 201);
     const token = await issueMobileSession(user.id, user.sessionVersion);
-    return respond({ token, user: publicUser, verification }, 201);
+    return respond({ token, user: publicUser, verification, newAccountId: user.id }, 201);
   } catch {
     return NextResponse.json({ error: 'Sign-up is temporarily unavailable. Please try again.' }, { status: 503, headers });
   }

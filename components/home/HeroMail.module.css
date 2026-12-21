@@ -1,0 +1,41 @@
+.preview {
+  position: relative;
+  aspect-ratio: 4 / 5;
+  width: 100%;
+  max-width: 440px;
+  justify-self: end;
+  min-width: 0;
+}
+
+.scene {
+  position: absolute;
+  inset: 0;
+  opacity: 1;
+  transition: opacity 300ms ease-in-out;
+  pointer-events: none;
+}
+
+.scene.hidden { opacity: 0; }
+
+.scene > :global(.hero-art) {
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  aspect-ratio: auto;
+}
+
+@media (max-width: 980px) {
+  .preview { max-width: 320px; justify-self: start; }
+}
+
+@media (max-width: 720px) {
+  .preview { justify-self: center; }
+}
+
+@media (max-width: 600px) {
+  .preview { max-width: 280px; aspect-ratio: 1.5; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scene { transition: none; }
+}

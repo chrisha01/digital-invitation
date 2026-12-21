@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import NearbyEvents from '@/components/NearbyEvents';
+import GatherlyIcon from '@/components/GatherlyIcon';
 
 export const metadata: Metadata = {
   title: 'Discover Public Events | Gatherly',
@@ -11,7 +12,7 @@ export default function DiscoverPage() {
   return (
     <main className="discover-page">
       <header className="discover-header">
-        <Link href="/" className="discover-home">← Back to Gatherly</Link>
+        <Link href="/" className="discover-home"><GatherlyIcon name="back" size={17} /> Back to Gatherly</Link>
       </header>
       <NearbyEvents />
     </main>

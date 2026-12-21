@@ -17,6 +17,7 @@ type UserRow = {
   email: string;
   salt: string;
   hash: string;
+  password_enabled: boolean;
   created_at: Date;
   password_changed_at: Date;
   reset_hash: string | null;
@@ -118,7 +119,7 @@ export async function verifyUser(email: string, password: string): Promise<Sessi
     email.trim().toLowerCase(),
   ]);
   const user = rows[0];
-  if (!user) return null;
+  if (!user || !user.password_enabled) return null;
 
   const attempt = Buffer.from(digest(password, user.salt), 'hex');
   const expected = Buffer.from(user.hash, 'hex');
@@ -223,14 +224,18 @@ export async function revokeVerifyToken(email: string, token: string): Promise<v
   );
 }
 
-export async function confirmEmail(token: string): Promise<SessionUser | null> {
+export async function confirmEmail(token: string, password: string): Promise<SessionUser | null> {
+  const salt = randomBytes(16).toString('hex');
   const { rows } = await getPool().query<UserRow>(
-    `update users set email_verified_at = clock_timestamp(),
-       verify_hash = null, verify_expires = null
+    `update users set email_verified_at = clock_timestamp(), salt = $2, hash = $3,
+       password_enabled = true,
+       password_changed_at = greatest(clock_timestamp(), date_trunc('milliseconds', password_changed_at) + interval '1 millisecond'),
+       verify_hash = null, verify_expires = null, reset_hash = null, reset_expires = null
      where verify_hash = $1
+       and email_verified_at is null
        and verify_expires > extract(epoch from clock_timestamp()) * 1000
      returning *`,
-    [tokenHash(token)],
+    [tokenHash(token), salt, digest(password, salt)],
   );
   const user = rows[0];
   if (!user) return null;
@@ -242,11 +247,46 @@ export async function confirmEmail(token: string): Promise<SessionUser | null> {
  * Signs in from a Google ID token that `verifyGoogleIdToken` already checked.
  * Google verified the address, so the account it creates or links is confirmed.
  */
+export async function signInWithApple(profile: {
+  sub: string; email?: string; name?: string;
+}): Promise<{ user: SessionUser; created: boolean } | null> {
+  const pool = getPool();
+  if (!profile.sub) return null;
+  const linked = await pool.query<UserRow>('select * from users where apple_sub = $1', [profile.sub]);
+  if (linked.rows[0]) return { user: toPublic(linked.rows[0]), created: false };
+
+  const email = profile.email?.trim().toLowerCase() ?? '';
+  if (email.length > 200 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return null;
+  // Only link an existing account whose email was already verified.
+  const existing = await pool.query<UserRow>(
+    `update users set apple_sub = $2 where email = $1 and apple_sub is null
+     and email_verified_at is not null returning *`, [email, profile.sub],
+  );
+  if (existing.rows[0]) {
+    forgetUser(existing.rows[0].id);
+    return { user: toPublic(existing.rows[0]), created: false };
+  }
+  const id = `user_${randomBytes(8).toString('hex')}`;
+  const salt = randomBytes(16).toString('hex');
+  const now = new Date();
+  const name = profile.name?.trim().slice(0, 60) || email.split('@')[0].slice(0, 60);
+  const inserted = await pool.query<UserRow>(
+    `insert into users (id, name, email, salt, hash, created_at, password_changed_at,
+     email_verified_at, apple_sub, password_enabled)
+     values ($1, $2, $3, $4, $5, $6, $6, $6, $7, false)
+     on conflict do nothing returning *`,
+    [id, name, email, salt, digest(randomBytes(32).toString('hex'), salt), now, profile.sub],
+  );
+  if (inserted.rows[0]) return { user: toPublic(inserted.rows[0]), created: true };
+  const raced = await pool.query<UserRow>('select * from users where apple_sub = $1', [profile.sub]);
+  return raced.rows[0] ? { user: toPublic(raced.rows[0]), created: false } : null;
+}
+
 export async function signInWithGoogle(profile: {
   sub: string;
   email: string;
   name: string;
-}): Promise<SessionUser | null> {
+}, onCreated?: () => void): Promise<SessionUser | null> {
   const pool = getPool();
   const email = profile.email.trim().toLowerCase();
   const name = profile.name.trim().slice(0, 60) || email.split('@')[0];
@@ -256,11 +296,11 @@ export async function signInWithGoogle(profile: {
   const linked = await pool.query<UserRow>('select * from users where google_sub = $1', [profile.sub]);
   if (linked.rows[0]) return toPublic(linked.rows[0]);
 
-  // Google verified the address, so it also confirms a password account with it.
+  // An unverified password account may have been created by someone else.
+  // Never attach a provider identity while preserving that person's password.
   const existing = await pool.query<UserRow>(
-    `update users set google_sub = $2,
-       email_verified_at = coalesce(email_verified_at, clock_timestamp())
-     where email = $1 and google_sub is null
+    `update users set google_sub = $2
+     where email = $1 and google_sub is null and email_verified_at is not null
      returning *`,
     [email, profile.sub],
   );
@@ -284,7 +324,11 @@ export async function signInWithGoogle(profile: {
      returning *`,
     [id, name, email, salt, digest(randomBytes(32).toString('hex'), salt), now, profile.sub],
   );
-  return inserted.rows[0] ? toPublic(inserted.rows[0]) : null;
+  if (inserted.rows[0]) {
+    onCreated?.();
+    return toPublic(inserted.rows[0]);
+  }
+  return null;
 }
 
 // Kept on globalThis so `next dev` reloading this module does not throw the

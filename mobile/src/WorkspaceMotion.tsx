@@ -93,8 +93,7 @@ export function MotionMeter({ value, max }: { value: number; max: number }) {
     width: progress.interpolate({ inputRange: [0, 1], outputRange: ['0%', '100%'] }) }} /></View>;
 }
 
-/** Placeholder shapes preserve the layout while a list is taking time to load. */
-export function ListSkeleton({ kind }: { kind: 'designs' | 'invitations' }) {
+function useSkeletonPulse() {
   const reduced = useReducedMotion();
   const [shown, setShown] = useState(false);
   const [pulse] = useState(() => new Animated.Value(1));
@@ -111,6 +110,12 @@ export function ListSkeleton({ kind }: { kind: 'designs' | 'invitations' }) {
     loop.start();
     return () => loop.stop();
   }, [shown, reduced, pulse]);
+  return { shown, pulse };
+}
+
+/** Placeholder shapes preserve the layout while a list is taking time to load. */
+export function ListSkeleton({ kind }: { kind: 'designs' | 'invitations' }) {
+  const { shown, pulse } = useSkeletonPulse();
   if (!shown) return null;
   const block = { backgroundColor: theme.colors.paperAlt, borderRadius: 8 };
   return <Animated.View accessibilityLabel={`Loading ${kind}`} accessible accessibilityRole="progressbar"
@@ -125,5 +130,42 @@ export function ListSkeleton({ kind }: { kind: 'designs' | 'invitations' }) {
         <View style={{ flex: 1, gap: 8 }}><View style={[block, { height: 18, width: '75%' }]} />
           <View style={[block, { height: 14, width: '50%' }]} /></View>
       </View>)}
+  </Animated.View>;
+}
+
+/** Content-shaped placeholders for pages whose controls have not loaded yet. */
+export function ContentSkeleton({ kind, label }: {
+  kind: 'form' | 'panel' | 'album' | 'floor' | 'options' | 'guests' | 'studio' | 'event';
+  label: string;
+}) {
+  const { shown, pulse } = useSkeletonPulse();
+  if (!shown) return null;
+  const block = { backgroundColor: theme.colors.paperAlt, borderRadius: 8 };
+  const panel = { borderWidth: 1, borderColor: theme.colors.line, borderRadius: 16, padding: 16, gap: 12 };
+  const line = (width: `${number}%`, height = 15) => <View style={[block, { width, height }]} />;
+  return <Animated.View accessible accessibilityRole="progressbar" accessibilityLabel={label}
+    accessibilityState={{ busy: true }} style={{ opacity: pulse, gap: 14 }}>
+    <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ gap: 14 }}>
+      {kind === 'form' || kind === 'options' ? Array.from({ length: 2 }, (_, i) =>
+        <View key={i} style={panel}>{line('48%', 20)}{line('30%', 13)}
+          <View style={[block, { height: kind === 'form' ? 46 : 64 }]} />{line('65%', 13)}</View>)
+        : kind === 'guests' ? Array.from({ length: 3 }, (_, i) =>
+          <View key={i} style={[panel, { flexDirection: 'row', alignItems: 'center' }]}>
+            <View style={[block, { width: 40, height: 40, borderRadius: 20 }]} />
+            <View style={{ flex: 1, gap: 8 }}>{line('62%')}{line('38%', 12)}</View>
+          </View>)
+        : kind === 'studio' || kind === 'event' ? <View style={panel}>
+          {line('55%', 20)}<View style={[block, { width: '100%', aspectRatio: kind === 'studio' ? 1 / 1.4 : 1.5 }]} />
+          {line('75%')}{line('45%')}
+        </View> : <>
+          <View style={panel}>{line('35%', 14)}{line('70%', 23)}{line('48%')}
+            {kind === 'floor' ? <View style={[block, { height: 190 }]} /> :
+              <View style={[block, { height: 46, marginTop: 4 }]} />}
+          </View>
+          {kind === 'album' && <><View style={panel}>{line('56%', 19)}{line('80%')}</View>
+            <View style={{ flexDirection: 'row', gap: 8 }}>{[0, 1, 2].map(i =>
+              <View key={i} style={[block, { flex: 1, aspectRatio: 1 }]} />)}</View></>}
+        </>}
+    </View>
   </Animated.View>;
 }

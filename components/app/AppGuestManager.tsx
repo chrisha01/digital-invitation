@@ -13,6 +13,7 @@ import { eventPagesAllowed, guestsOnPlan, PLAN_LABELS, type PlanKey } from '@/li
 import type { Guest, Invitation, RsvpStatus } from '@/lib/types';
 import { isAwaitingApproval, isBlockedFromCheckIn, isConfirmedAttendee, isWaitlisted } from '@/lib/rsvp-status';
 import styles from './AppGuestManager.module.css';
+import { ensureContentRules } from '@/lib/client-content-rules';
 
 const guestRowId = (id: string) => `guest-row-${id}`;
 
@@ -217,6 +218,8 @@ export default function AppGuestManager({
   async function shareGuestLink(guest: Guest, eventPage = false) {
     const code = guestLinks[guest.id];
     if (!code) return;
+    try { if (!await ensureContentRules(initial.id)) return; }
+    catch (problem) { setError(problem instanceof Error ? problem.message : 'Could not load content rules.'); return; }
     clearCopy();
     const path = `/g/${encodeURIComponent(code)}${eventPage ? '?page=event' : ''}`;
     const shareKey = eventPage ? `${guest.id}:event` : guest.id;

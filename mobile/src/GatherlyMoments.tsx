@@ -1,8 +1,10 @@
+import { fetchWithDeadline } from './fetch-with-deadline';
 import InlineFeedback from './InlineFeedback';
+import ModerationActions from './ModerationActions';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AccessibilityInfo, ActivityIndicator, Alert, BackHandler, FlatList, Image, Modal, Platform, Pressable,
-  ScrollView, Share, StyleSheet, Text, View,
+  ScrollView, Share, StyleSheet, Text, View, useWindowDimensions,
 } from 'react-native';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -10,7 +12,8 @@ import { SvgXml } from 'react-native-svg';
 import { apiOrigin, ApiError } from './api';
 import { FloatingBackFrame, floatingBackSpacing } from './FloatingInvitationFrame';
 import { workspaceTheme as theme } from './workspace-theme';
-import { DisclosureChevron, MotionReveal } from './WorkspaceMotion';
+import { ContentSkeleton, DisclosureChevron, MotionReveal } from './WorkspaceMotion';
+import WorkspaceIcon from './WorkspaceIcon';
 
 type Props = { id: string; token: string; onBack: () => void; onExpired: () => void };
 type CameraEvent = {
@@ -46,7 +49,13 @@ function Action({ title, onPress, primary, disabled, danger }: {
   </Pressable>;
 }
 
+function QrMark() {
+  return <SvgXml width={20} height={20} xml={'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="' + c.ink + '" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h3v3h-3zM21 14v3m-4 4h4v-2m-7 2v-2"/></svg>'} />;
+}
+
 export default function GatherlyMoments({ id, token, onBack, onExpired }: Props) {
+  const { width, fontScale } = useWindowDimensions();
+  const stackShareActions = width < 350 || fontScale > 1.35;
   const [album, setAlbum] = useState<Album | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -64,7 +73,7 @@ export default function GatherlyMoments({ id, token, onBack, onExpired }: Props)
   const [reduceMotion, setReduceMotion] = useState(true);
   const inFlight = useRef(false);
   const request = useCallback(async (method: 'GET' | 'POST' | 'PATCH' = 'GET', body?: object, signal?: AbortSignal): Promise<Album> => {
-    const response = await fetch(apiOrigin() + '/api/mobile/invitations/' + encodeURIComponent(id) + '/moments', {
+    const response = await fetchWithDeadline(apiOrigin() + '/api/mobile/invitations/' + encodeURIComponent(id) + '/moments', {
       method, signal, headers: { Authorization: 'Bearer ' + token, Accept: 'application/json',
         ...(body ? { 'Content-Type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}),
     });
@@ -96,7 +105,7 @@ export default function GatherlyMoments({ id, token, onBack, onExpired }: Props)
   useEffect(() => {
     if (!qrOpen) return;
     const controller = new AbortController();
-    void fetch(apiOrigin() + '/api/mobile/invitations/' + encodeURIComponent(id) + '/moments?qr=1', {
+    void fetchWithDeadline(apiOrigin() + '/api/mobile/invitations/' + encodeURIComponent(id) + '/moments?qr=1', {
       signal: controller.signal, headers: { Authorization: 'Bearer ' + token },
     }).then(async response => {
       if (response.status === 401) { onExpired(); return; }
@@ -191,9 +200,12 @@ export default function GatherlyMoments({ id, token, onBack, onExpired }: Props)
     <FloatingBackFrame label="Invitation" onBack={onBack} disabled={busy}>{onScroll =>
     <FlatList data={album?.photos ?? []} numColumns={3} keyExtractor={photo => photo.id}
       contentContainerStyle={[s.content, floatingBackSpacing]} onScroll={onScroll} scrollEventThrottle={16} columnWrapperStyle={s.grid}
-      ListHeaderComponent={<>
-      <Text accessibilityRole="header" style={s.title}>Gatherly Moments</Text>
-      {loading && <ActivityIndicator color={c.accentText} accessibilityLabel="Loading Moments" />}
+      ListHeaderComponent={<View style={s.header}>
+      <View style={s.pageIntro}>
+        <Text accessibilityRole="header" style={s.title}>Gatherly Moments</Text>
+        <Text style={s.body}>Your event’s shared camera</Text>
+      </View>
+      {loading && !album && <ContentSkeleton kind="album" label="Loading Moments" />}
       {!!error && <InlineFeedback tone="error">{error}</InlineFeedback>}
       {!!notice && <InlineFeedback tone="info">{notice}</InlineFeedback>}
       {planBlocked && <View style={s.panel}>
@@ -208,22 +220,50 @@ export default function GatherlyMoments({ id, token, onBack, onExpired }: Props)
           onPress={() => void mutate('POST', { action: 'create' }, 'Camera created.')} />
       </View>}
       {event && <>
-        <View style={s.panel}>
-          <Text style={s.eyebrow}>{event.status === 'revealed' ? 'Album revealed' : event.manualRevealPaused ? 'Album hidden' :
-            event.status === 'scheduled' ? 'Scheduled' : event.status === 'collecting' ? 'Camera open' : 'Camera closed'}</Text>
+        <View style={s.hero}>
+          <View style={s.status}>
+            <View style={[s.statusDot, event.status === 'collecting' && !event.manualRevealPaused && s.liveDot]} />
+            <Text style={s.eyebrow}>{event.status === 'revealed' ? 'Album revealed' : event.manualRevealPaused ? 'Album hidden' :
+              event.status === 'scheduled' ? 'Scheduled' : event.status === 'collecting' ? 'Camera open' : 'Camera closed'}</Text>
+          </View>
           <Text accessibilityRole="header" style={s.heading}>{event.title}</Text>
-          <Text style={s.body}>{album?.stats.photos ?? 0} photos · {album?.stats.guests ?? 0} guests</Text>
-          <Action title="Share guest link" primary disabled={busy || !album?.guestUrl} onPress={() => void share()} />
-          <Action title="Show guest QR code" disabled={busy || !album?.guestUrl} onPress={() => {
-            setQr(''); setQrError(''); setQrOpen(true);
-          }} />
-          <Action title={revealed ? 'Hide album' : 'Reveal album'} disabled={busy} onPress={() => confirmAction(revealed ? 'hide' : 'reveal')} />
-          {event.status === 'collecting' && <Action title="Close camera" disabled={busy} onPress={() => confirmAction('close')} />}
+          <View style={s.metrics}>
+            <View style={s.metric}><WorkspaceIcon name="image" size={18} color={c.accentText} />
+              <Text style={s.value}>{album?.stats.photos ?? 0} photos</Text></View>
+            <View style={s.metricDivider} />
+            <View style={s.metric}><WorkspaceIcon name="users" size={18} color={c.accentText} />
+              <Text style={s.value}>{album?.stats.guests ?? 0} guests</Text></View>
+          </View>
+          <View style={[s.shareRow, stackShareActions && s.shareStack]}>
+            <Pressable accessibilityRole="button" accessibilityState={{ disabled: busy || !album?.guestUrl }}
+              disabled={busy || !album?.guestUrl} onPress={() => void share()}
+              style={({ pressed }) => [s.sharePrimary, (busy || !album?.guestUrl) && s.disabled, pressed && s.pressed]}>
+              <WorkspaceIcon name="share" size={19} color={c.surface} /><Text style={[s.actionText, s.primaryText]}>Share guest link</Text>
+            </Pressable>
+            <Pressable accessibilityRole="button" accessibilityLabel="Show guest QR code"
+              accessibilityState={{ disabled: busy || !album?.guestUrl }} disabled={busy || !album?.guestUrl}
+              onPress={() => { setQr(''); setQrError(''); setQrOpen(true); }}
+              style={({ pressed }) => [s.qrAction, (busy || !album?.guestUrl) && s.disabled, pressed && s.pressed]}>
+              <QrMark /><Text style={s.actionText}>QR</Text>
+            </Pressable>
+          </View>
+          <View style={s.manageRow}>
+            <Pressable accessibilityRole="button" accessibilityState={{ disabled: busy }} disabled={busy}
+              onPress={() => confirmAction(revealed ? 'hide' : 'reveal')} style={({ pressed }) => [s.quietAction, busy && s.disabled, pressed && s.pressed]}>
+              <WorkspaceIcon name="eye" size={18} color={c.accentText} />
+              <Text style={s.quietText}>{revealed ? 'Hide album' : 'Reveal album'}</Text>
+            </Pressable>
+            {event.status === 'collecting' && <Pressable accessibilityRole="button" accessibilityState={{ disabled: busy }} disabled={busy}
+              onPress={() => confirmAction('close')} style={({ pressed }) => [s.quietAction, busy && s.disabled, pressed && s.pressed]}>
+              <WorkspaceIcon name="camera" size={18} color={c.accentText} /><Text style={s.quietText}>Close camera</Text>
+            </Pressable>}
+          </View>
         </View>
         <View style={s.panel}>
           <Pressable accessibilityRole="button" accessibilityState={{ expanded: settingsOpen }}
             onPress={() => setSettingsOpen(value => !value)} style={s.disclosure}>
-            <Text accessibilityRole="header" style={s.heading}>Camera settings</Text>
+            <View style={s.settingsLabel}><WorkspaceIcon name="sliders" size={21} color={c.accentText} />
+              <Text accessibilityRole="header" style={s.subheading}>Camera settings</Text></View>
             <DisclosureChevron expanded={settingsOpen} />
           </Pressable>
           {settingsOpen && <MotionReveal>
@@ -242,16 +282,28 @@ export default function GatherlyMoments({ id, token, onBack, onExpired }: Props)
           <Action title="Edit timing" disabled={busy || revealed} onPress={editTiming} />
           </MotionReveal>}
         </View>
-        <Text accessibilityRole="header" style={s.heading}>{revealed ? 'Revealed photos' : 'Private preview'}</Text>
-        {!album?.photos.length && <Text style={s.body}>No photos yet. Share the guest link to start collecting.</Text>}
+        <View style={s.albumSection}>
+          <View style={s.albumHeader}>
+            <Text accessibilityRole="header" style={[s.heading, s.albumTitle]}>{revealed ? 'Revealed photos' : 'Private preview'}</Text>
+            <Pressable accessibilityRole="button" accessibilityLabel="Refresh album" accessibilityState={{ disabled: busy || loading }}
+              disabled={busy || loading} onPress={() => void refresh()} style={({ pressed }) => [s.refresh, pressed && s.pressed]}>
+              <Text style={s.quietText}>Refresh</Text>
+            </Pressable>
+          </View>
+          {!album?.photos.length && <View style={s.empty}>
+            <View style={s.emptyArt}><WorkspaceIcon name="image" size={27} color={c.accentText} /></View>
+            <Text style={s.emptyTitle}>No photos yet</Text>
+            <Text style={[s.body, s.emptyCopy]}>Guest photos will appear here when they add them to the camera.</Text>
+          </View>}
+        </View>
       </>}
-      </>}
+      </View>}
       renderItem={({ item, index }) => <Pressable accessibilityRole="button" accessibilityLabel={'View photo ' + (index + 1)}
         onPress={() => setSelected(item)} style={s.thumbnail}>
         <Image source={photoSource(item)} resizeMode="cover" style={s.image} />
       </Pressable>}
       ListFooterComponent={<View style={s.footer}>
-      {album && <Action title="Refresh album" disabled={busy || loading} onPress={() => void refresh()} />}
+      {album && !event && <Action title="Refresh album" disabled={busy || loading} onPress={() => void refresh()} />}
       {busy && <ActivityIndicator color={c.accentText} accessibilityLabel="Updating Moments" />}
       </View>} />}</FloatingBackFrame>
     <Modal visible={!!timing} animationType={reduceMotion ? 'none' : 'slide'} onRequestClose={closeTiming}>
@@ -308,6 +360,7 @@ export default function GatherlyMoments({ id, token, onBack, onExpired }: Props)
             <Action title="Close" disabled={busy} onPress={() => setSelected(null)} />
             {!revealed && <Action title="Delete photo" danger disabled={busy} onPress={() => confirmAction('removePhoto', selected.id)} />}
           </View>
+            <ModerationActions token={token} target={{ targetType: 'moment', invitationId: id, targetId: selected.id }} />
           {!!error && <InlineFeedback tone="error">{error}</InlineFeedback>}
         </>}
       </SafeAreaView>
@@ -318,10 +371,35 @@ export default function GatherlyMoments({ id, token, onBack, onExpired }: Props)
 const s = StyleSheet.create({
   root: { flex: 1, backgroundColor: c.paper },
   content: { padding: 20, paddingBottom: 40, gap: 14 },
+  header: { gap: 18 },
+  pageIntro: { gap: 3 },
   back: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 8, alignSelf: 'flex-start' },
   link: { fontFamily: theme.fonts.ui, fontSize: 16, fontWeight: '600', color: c.accentText },
   title: { fontFamily: theme.fonts.display, fontSize: 31, lineHeight: 37, color: c.ink },
   panel: { backgroundColor: c.surface, borderWidth: 1, borderColor: c.line, borderRadius: 16, padding: 18, gap: 12 },
+  hero: { backgroundColor: c.surface, borderWidth: 1, borderColor: c.line, borderRadius: 20, padding: 18, gap: 12 },
+  status: { flexDirection: 'row', alignItems: 'center', gap: 7, alignSelf: 'flex-start', backgroundColor: c.paperAlt, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 20 },
+  statusDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: c.accentText },
+  liveDot: { backgroundColor: '#397450' },
+  metrics: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 12 },
+  metric: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  metricDivider: { width: StyleSheet.hairlineWidth, height: 18, backgroundColor: c.lineStrong },
+  shareRow: { flexDirection: 'row', alignItems: 'stretch', gap: 8, marginTop: 3 },
+  shareStack: { flexDirection: 'column' },
+  sharePrimary: { flex: 1, minHeight: 48, paddingHorizontal: 10, borderRadius: 24, backgroundColor: c.ink, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  qrAction: { minHeight: 48, paddingHorizontal: 12, borderRadius: 24, borderWidth: 1, borderColor: c.lineStrong, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5 },
+  manageRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', columnGap: 18, borderTopWidth: StyleSheet.hairlineWidth, borderColor: c.line, paddingTop: 3 },
+  quietAction: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 6 },
+  quietText: { fontFamily: theme.fonts.ui, fontSize: 15, fontWeight: '600', color: c.accentText },
+  settingsLabel: { flexDirection: 'row', alignItems: 'center', gap: 9, flexShrink: 1 },
+  albumSection: { gap: 10 },
+  albumHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  albumTitle: { flexShrink: 1 },
+  refresh: { minHeight: 44, paddingHorizontal: 4, justifyContent: 'center' },
+  empty: { backgroundColor: c.surface, borderWidth: 1, borderColor: c.line, borderRadius: 16, alignItems: 'center', paddingHorizontal: 20, paddingVertical: 22, gap: 7 },
+  emptyArt: { width: 48, height: 48, borderRadius: 14, backgroundColor: c.paperAlt, alignItems: 'center', justifyContent: 'center', marginBottom: 3 },
+  emptyTitle: { fontFamily: theme.fonts.ui, fontSize: 17, fontWeight: '600', color: c.ink },
+  emptyCopy: { textAlign: 'center', maxWidth: 300 },
   disclosure: { minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   heading: { fontFamily: theme.fonts.display, fontSize: 23, color: c.ink },
   subheading: { fontFamily: theme.fonts.ui, fontSize: 17, fontWeight: '600', color: c.ink },

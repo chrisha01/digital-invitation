@@ -1,0 +1,100 @@
+.scene {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 400 / 470;
+  isolation: isolate;
+  overflow: hidden;
+}
+.back, .front { position: absolute; left: -25%; top: -4.25532%; width: 150%; height: 106.38298%; pointer-events: none; }
+.back { z-index: 0; }
+.front { z-index: 2; }
+.cardSeat {
+  position: absolute;
+  z-index: 1;
+  left: 21%;
+  top: 14.3617%;
+  width: 58%;
+  aspect-ratio: 5 / 7;
+  transition: transform 1050ms cubic-bezier(.18,.72,.22,1) 850ms;
+}
+.cardSeat > :global(.inv-card) { width: 100%; }
+.completion { position: absolute; width: 1px; height: 1px; pointer-events: none; animation: complete 2600ms linear; }
+@keyframes complete { from { opacity: 0; } to { opacity: 0; } }
+.recipient { transition: opacity 180ms ease; }
+.scene:not([data-phase='idle']) .recipient { opacity: 0; }
+.celestialFlap, .moon, .petal, .flower, .curtainLeft, .curtainRight, .valance,
+.medallion, .facet, .gem, .glint, .panel0, .panel1, .panel2, .panel3, .woodRail {
+  transform-box: view-box;
+  transform-origin: var(--pivot, 0 0);
+}
+.vaultDoors { position: absolute; inset: 0; z-index: 2; perspective: 650px; perspective-origin: 50% 48%; pointer-events: none; }
+.doorLeft, .doorRight { position: absolute; top: 7.234%; width: 38.75%; height: 80.851%; transform-style: preserve-3d;
+  transition: transform 1450ms cubic-bezier(.23,.55,.22,1) 720ms; }
+.doorLeft { left: 11.25%; transform-origin: left center; }
+.doorRight { left: 50%; transform-origin: right center; }
+.doorFace { position: absolute; inset: 0; backface-visibility: hidden; filter: drop-shadow(1px 3px 3px #10171066); }
+.doorFace svg { display: block; width: 100%; height: 100%; overflow: hidden; }
+.doorBack { position: absolute; inset: 0; backface-visibility: hidden; transform: rotateY(180deg);
+  background: linear-gradient(110deg,#26352b,#495448 42%,#202b23 80%); border: 3px solid #887342; }
+.doorBack::after { content: ''; position: absolute; inset: 5%; border: 1px solid #ad955e; }
+.doorEdge { position: absolute; top: 0; bottom: 0; width: 8%; backface-visibility: visible;
+  background: linear-gradient(90deg,#202b24,#a38b58 35%,#333d31 70%,#19231c); }
+.doorLeft .doorEdge { left: 100%; transform-origin: left; transform: rotateY(90deg); }
+.doorRight .doorEdge { right: 100%; transform-origin: right; transform: rotateY(-90deg); }
+.outerRing, .innerRing { transform-box: fill-box; transform-origin: center; transition: transform 440ms cubic-bezier(.3,.1,.3,1); }
+.boltLeft, .boltRight { transition: transform 300ms ease-in 380ms; }
+.scene:not([data-phase='idle']) .outerRing { transform: rotate(95deg); }
+.scene:not([data-phase='idle']) .innerRing { transform: rotate(-125deg); }
+.scene:not([data-phase='idle']) .doorLeft { transform: rotateY(-105deg); }
+.scene:not([data-phase='idle']) .doorRight { transform: rotateY(105deg); }
+.scene:not([data-phase='idle']) .boltLeft { transform: translateX(-12px); }
+.scene:not([data-phase='idle']) .boltRight { transform: translateX(12px); }
+.scene [data-vault-light] { opacity: 0; transition: opacity 950ms ease 850ms; }
+.scene:not([data-phase='idle']) [data-vault-light] { opacity: .8; }
+
+.moon { transition: transform 420ms ease-in; }
+.celestialFlap { transition: transform 850ms cubic-bezier(.25,.55,.2,1) 220ms; }
+.scene:not([data-phase='idle']) .moon { transform: translate(-24px,-18px) rotate(-35deg) scale(.75); }
+.scene:not([data-phase='idle']) .celestialFlap { transform: scaleY(.025); }
+.scene[data-kind='immersive-celestial-letter']:not([data-phase='idle']) .cardSeat { transform: translateY(-7%); }
+
+.petal { transition: transform 1150ms cubic-bezier(.24,.62,.2,1) var(--delay); }
+.flower { transition: transform 500ms cubic-bezier(.2,.6,.3,1); }
+.scene:not([data-phase='idle']) .flower { transform: translateY(-220px) scale(.65) rotate(12deg); }
+.scene:not([data-phase='idle']) .petal { transform: translate(var(--travel-x),var(--travel-y)) rotate(var(--turn)) scale(.42); }
+
+.curtainLeft, .curtainRight { transition: transform 1550ms cubic-bezier(.22,.58,.18,1) 350ms; }
+.valance { transition: transform 900ms ease 350ms; }
+.medallion { transition: transform 350ms ease; }
+.scene:not([data-phase='idle']) .curtainLeft, .scene:not([data-phase='idle']) .curtainRight { transform: scaleX(.17); }
+.scene:not([data-phase='idle']) .valance { transform: scaleY(.73); }
+.scene:not([data-phase='idle']) .medallion { transform: translateY(-155px) scale(.65); }
+
+.facet { transition: transform 1050ms cubic-bezier(.25,.65,.2,1) var(--delay); }
+.gem { transition: transform 380ms ease-in; }
+.glint { transition: transform 600ms ease; }
+.scene:not([data-phase='idle']) .facet { transform: scale(.12); }
+.scene:not([data-phase='idle']) .gem { transform: translateY(-170px) scale(.65); }
+.scene:not([data-phase='idle']) .glint { transform: rotate(8deg); }
+
+.panel0, .panel1, .panel2, .panel3 { transition: transform 660ms cubic-bezier(.38,.05,.24,1) var(--delay); }
+.woodRail { transition: transform 550ms cubic-bezier(.3,.1,.3,1); }
+.scene:not([data-phase='idle']) .woodRail { transform: translateX(-150px); }
+.scene:not([data-phase='idle']) .panel0 { transform: translateX(-38px); }
+.scene:not([data-phase='idle']) .panel1 { transform: translateX(-116px); }
+.scene:not([data-phase='idle']) .panel2 { transform: translateX(116px); }
+.scene:not([data-phase='idle']) .panel3 { transform: translateX(38px); }
+.scene[data-phase='opened'] * { transition: none !important; }
+.scene[data-phase='idle'] * { transition: none !important; }
+
+.preview { width: min(100%, 600px); margin-inline: auto; }
+.actionScene { position: relative; }
+.sceneAction { position: absolute; inset: 0; border: 0; background: transparent; cursor: pointer; border-radius: 6px; }
+.sceneAction:focus-visible { outline: 3px solid currentColor; outline-offset: 3px; }
+.controls { display: flex; flex-wrap: wrap; justify-content: center; gap: .65rem; margin: .75rem 0; }
+.controls button { min-height: 44px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .scene * { transition-duration: 0ms !important; transition-delay: 0ms !important; }
+  .completion { animation-duration: 1ms; }
+}

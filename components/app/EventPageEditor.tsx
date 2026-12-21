@@ -1,6 +1,7 @@
 'use client';
 
 import { Fragment, useEffect, useRef, useState } from 'react';
+import GatherlyIcon from '@/components/GatherlyIcon';
 import EventPageView, { SECTION_LABELS, type EventPageContext } from '@/components/EventPageView';
 import GuestDiscussion from '@/components/GuestDiscussion';
 import EventPageShare from './EventPageShare';
@@ -528,8 +529,8 @@ export default function EventPageEditor({ id, initial, event, owner, invitationD
                 <div className={styles.rowActions}>
                   <button type="button" aria-label={`Edit ${SECTION_LABELS[key]}`} className={selected === key ? styles.selected : ''}
                     aria-expanded={selected === key} aria-controls={selected === key ? `event-editor-${key}` : undefined} onClick={() => edit(key)}>Edit</button>
-                  <button type="button" aria-label={`Move ${SECTION_LABELS[key]} up`} disabled={index === 0} onClick={() => moveSection(key, -1)}>↑</button>
-                  <button type="button" aria-label={`Move ${SECTION_LABELS[key]} down`} disabled={index === sections.length - 1} onClick={() => moveSection(key, 1)}>↓</button>
+                  <button type="button" aria-label={`Move ${SECTION_LABELS[key]} up`} disabled={index === 0} onClick={() => moveSection(key, -1)}><GatherlyIcon name="up" size={16} /></button>
+                  <button type="button" aria-label={`Move ${SECTION_LABELS[key]} down`} disabled={index === sections.length - 1} onClick={() => moveSection(key, 1)}><GatherlyIcon name="down" size={16} /></button>
                 </div>
               </div>
               {renderEditor(key)}
@@ -539,7 +540,7 @@ export default function EventPageEditor({ id, initial, event, owner, invitationD
         </div>
         <h2>Guest access</h2>
         {page.published && <div className={styles.publishedActions}>
-          <a href={`/event-page/${encodeURIComponent(id)}`} target="_blank" rel="noopener noreferrer">View live ↗</a>
+          <a href={`/event-page/${encodeURIComponent(id)}`} target="_blank" rel="noopener noreferrer">View live <GatherlyIcon name="external" size={16} /></a>
           <EventPageShare id={id} privateEvent={page.published.visibility !== 'public'} onGuestList={openNativeGuests} />
         </div>}
         <div id="discussion">{selectButton('discussion', 'Discussion settings')}</div>

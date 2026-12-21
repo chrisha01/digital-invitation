@@ -15,6 +15,8 @@ import eventStyles from '@/components/EventPageView.module.css';
 import { guestFacing } from '@/lib/guest-view';
 import { guestToken, verifyGuestToken } from '@/lib/guest-token';
 import { getInvitation, ownerPlan } from '@/lib/store';
+import { moderationExcluded } from '@/lib/moderation';
+import ModerationActions from '@/components/ModerationActions';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { robots: { index: false, follow: false }, referrer: 'no-referrer' as const };
@@ -27,9 +29,15 @@ export default async function PublishedEventPage({ params, searchParams }: {
   if (!inv?.eventPage?.published || !eventPagesAllowed(await ownerPlan(inv.ownerId))) notFound();
   const candidate = g ? inv.guests.find(guest => guest.id === g) : null;
   const guest = candidate && await verifyGuestToken(id, candidate.id, t) ? candidate : null;
-  const host = !guest && canManage(inv, await currentUser());
+  const user = await currentUser();
+  const host = !guest && canManage(inv, user);
   const published = inv.eventPage.published;
   if (published.visibility !== 'public' && !guest && !host) notFound();
+  const viewerKey = guest ? 'guest:' + guest.id : user ? 'user:' + user.id : undefined;
+  const ownerKey = inv.ownerId ? 'user:' + inv.ownerId : undefined;
+  if (!host && (await moderationExcluded('event', id, [{ id, subject: ownerKey }], viewerKey)).has(id)) notFound();
+  const excludedPhotos = await moderationExcluded('photo', id,
+    (published.gallery ?? []).map(photo => ({ id: photo.id, subject: ownerKey })), host ? undefined : viewerKey);
   const startsAt = inv.event.startsAt ? new Date(inv.event.startsAt).getTime() : NaN;
   const requestsOpen = published.visibility === 'public' && published.allowRequests === true &&
     (!Number.isFinite(startsAt) || startsAt > Date.now());
@@ -79,7 +87,7 @@ export default async function PublishedEventPage({ params, searchParams }: {
         ...link, ...(link.image ? { image: assetUrl(`registry-${link.id}`) } : {}),
       })),
     } } : {}),
-    ...(safeCover.gallery ? { gallery: safeCover.gallery.map(item => ({
+    ...(safeCover.gallery ? { gallery: safeCover.gallery.filter(item => !excludedPhotos.has(item.id)).map(item => ({
       ...item, image: assetUrl(`gallery-${item.id}`),
     })) } : {}),
   };
@@ -89,7 +97,9 @@ export default async function PublishedEventPage({ params, searchParams }: {
     <DesignFonts />
     {recapPending && <EventPageRecapRefresh endsAt={inv.event.endsAt} />}
     {(guest || host) && <Link href={`/i/${encodeURIComponent(id)}?${query}`} className="m-back">‹ Invitation</Link>}
+    {publicViewer && <ModerationActions invitationId={id} targetType="event" targetId={id} signedIn={Boolean(user)} />}
     <EventPageView config={pageConfig} backgroundImage={viewerImage} event={context}
+      moderation={{ invitationId: id, access: proof ?? undefined, signedIn: Boolean(user) }}
       invitationHref={guest || host ? `/i/${encodeURIComponent(id)}?${query}` : undefined}
       requestForm={requestsOpen && !guest && !host
         ? <EventPageRequestForm id={id} /> : undefined}

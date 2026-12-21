@@ -3,6 +3,7 @@ import DirectionalChevron from './DirectionalChevron';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import FloatingGuidePanel from './FloatingGuidePanel';
 import * as SecureStore from 'expo-secure-store';
 import { workspaceTheme as theme } from './workspace-theme';
 import SetupGuideVisual from './SetupGuideVisual';
@@ -17,6 +18,13 @@ const steps = [
   { title: 'Share and follow replies', text: 'Open your invitation and use its sharing options to send the guest link. Return to the guest list to follow RSVPs.', action: 'Open invitations', destination: 'invitations' },
   { title: 'Set up an Event Page', text: 'If your plan includes Event Pages, open the Event Page editor from your invitation. Preview the page and choose its visibility before publishing.', action: 'Open invitations', destination: 'invitations' },
 ] as const;
+const compactTips = [
+  'Add a title and date. Location and host name are optional.',
+  'Edit the card wording, paper and envelope opening.',
+  'Add guests to create personal links and track replies.',
+  'Share your invitation, then follow RSVPs in the guest list.',
+  'Preview your Event Page and choose who can see it before publishing.',
+];
 
 type Progress = { step: number; dismissed: boolean; finished: boolean; sharedIds?: string[] };
 const initial: Progress = { step: 0, dismissed: false, finished: false };
@@ -73,8 +81,10 @@ export function SetupGuidePrompt({ onStart, onDismiss }: { onStart: () => void; 
   </View>;
 }
 
-export function SetupGuideModal({ visible, step, token, sharedIds, onMarkShared, onClose, onStep, onFinish, onOpenInvitation, onCreate, onBrowseDesigns }: {
+export function SetupGuide({ visible, floating, launchPoint, step, token, sharedIds, onMarkShared, onClose, onStep, onFinish, onOpenInvitation, onCreate, onBrowseDesigns }: {
   visible: boolean; step: number; onClose: () => void; onStep: (step: number) => void; onFinish: () => void;
+  floating: boolean;
+  launchPoint?: { x: number; y: number } | null;
   token: string | null; sharedIds: string[]; onMarkShared: (id: string, shared: boolean) => void;
   onOpenInvitation: (id: string, step: number) => void; onCreate: () => void; onBrowseDesigns: () => void;
 }) {
@@ -93,6 +103,8 @@ export function SetupGuideModal({ visible, step, token, sharedIds, onMarkShared,
   const [picker, setPicker] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const [summaryView, setSummaryView] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
+  const [fieldsVisible, setFieldsVisible] = useState(false);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     if (!visible || !token) return;
@@ -135,47 +147,51 @@ export function SetupGuideModal({ visible, step, token, sharedIds, onMarkShared,
     initialized.current = true;
     onStep(nextIndex < 0 ? 0 : nextIndex);
   }, [visible, loading, error, selectedId, ready, nextIndex, onStep]);
-  const statusLabel: Record<CheckState, string> = { complete: 'Done', partial: 'Needs details', empty: 'To do', unknown: 'Unknown', optional: 'Optional' };
+  const statusLabel: Record<CheckState, string> = { complete: 'Done', partial: 'Needs details', empty: 'Not set up', unknown: 'Unknown', optional: 'Optional' };
+  const missingFields = ready && step < 4 ? checks[step].fields.filter(field => !field.filled && !field.optional) : [];
   function go(index: number) {
-    setSummaryView(false); setExpanded(false); onStep(index);
+    setSummaryView(false); setExpanded(false); setFieldsVisible(false); onStep(index);
     scroll.current?.scrollTo({ y: 0, animated: reduced === false });
   }
   function close() {
-    initialized.current = false; setExpanded(false); setPicker(false); setSummaryView(false);
+    initialized.current = false; setExpanded(false); setPicker(false); setSummaryView(false); setCollapsed(false); setFieldsVisible(false);
     // Refresh saved details when returning from an editor.
     setAttempt(n => n + 1); onClose();
   }
   function finish() {
-    initialized.current = false; setExpanded(false); setPicker(false); setSummaryView(false);
+    initialized.current = false; setExpanded(false); setPicker(false); setSummaryView(false); setCollapsed(false); setFieldsVisible(false);
     setAttempt(n => n + 1); onFinish();
   }
   const current = steps[step];
   const actions = ['Edit event details', 'Open card editor', 'Add guests', 'Open sharing actions', 'Open Event Page'];
   const canOpen = ready && Boolean(invitation) && (step !== 4 || page?.allowed);
+  function leaveForTask() {
+    if (floating) setCollapsed(true);
+    else close();
+  }
   function openCurrent() {
-    if (invitation && canOpen) { close(); onOpenInvitation(invitation.id, step); }
-    else if (!invitation && !loading && !error) { close(); onCreate(); }
+    if (invitation && canOpen) { leaveForTask(); onOpenInvitation(invitation.id, step); }
+    else if (!invitation && !loading && !error) { leaveForTask(); onCreate(); }
   }
   function viewInvitation() {
-    if (invitation) { close(); onOpenInvitation(invitation.id, -1); }
-    else { close(); onCreate(); }
+    leaveForTask();
+    if (invitation) onOpenInvitation(invitation.id, -1);
+    else onCreate();
   }
   function showSummary() {
     setSummaryView(true); setExpanded(false); scroll.current?.scrollTo({ y: 0, animated: false });
   }
-  return <Modal visible={visible} animationType={reduced === false ? 'slide' : 'none'} onRequestClose={close} presentationStyle="fullScreen">
-    <SafeAreaView style={s.screen}>
+  if (!visible) return null;
+  const content = (
+    <ScrollView ref={scroll} contentContainerStyle={s.panelScroll} nestedScrollEnabled>
       <View style={s.guideHeader}>
-        <View style={s.rowBetween}>
-          <Text accessibilityRole="header" style={s.promptTitle}>Setup guide</Text>
-          <Pressable accessibilityRole="button" onPress={close} style={s.plain}><Text style={s.link}>Close</Text></Pressable>
-        </View>
         {!loading && !error && !detailLoading && !detailError ? <>
           <Text style={s.hint}>{completed} of 4 setup tasks complete</Text>
           <View style={s.progress} accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: 4, now: completed }}>
             {checks.slice(0, 4).map((check, index) => <View key={index} style={[s.segment, check.state === 'complete' && s.filled,
               check.state === 'partial' && s.partial]} />)}
           </View>
+          {invitation && completed < 4 ? <Text style={s.attentionText}>{4 - completed} setup {4 - completed === 1 ? 'task' : 'tasks'} remaining</Text> : null}
           {invitations.length > 1 ? <>
             <Pressable accessibilityRole="button" accessibilityState={{ expanded: picker }} onPress={() => setPicker(value => !value)} style={s.selector}>
               <View style={s.rowBetween}><Text style={s.link}>{selected?.title || 'Untitled invitation'}</Text>
@@ -189,7 +205,7 @@ export function SetupGuideModal({ visible, step, token, sharedIds, onMarkShared,
           </> : selected ? <Text style={s.hint}>{selected.title || 'Untitled invitation'}</Text> : null}
         </> : null}
       </View>
-      <ScrollView ref={scroll} contentContainerStyle={s.guideContent}>
+      <View style={s.guideContent}>
         {loading || detailLoading ? <View style={s.row}><ActivityIndicator color={c.accentText} /><Text style={s.hint}>Checking saved details…</Text></View> :
           error || detailError ? <View style={s.fieldList}>
             <InlineFeedback tone="error">{error || detailError}</InlineFeedback>
@@ -201,20 +217,34 @@ export function SetupGuideModal({ visible, step, token, sharedIds, onMarkShared,
             </View> : <MotionReveal key={step} style={s.stepContent}>
               <Text style={s.eyebrow}>{step === 4 ? 'Optional' : 'Step ' + (step + 1) + ' of 4'}</Text>
               <Text accessibilityRole="header" style={s.title}>{!invitation ? 'Start an invitation' : current.title}</Text>
-              <SetupGuideVisual step={step} />
-              <Text style={s.body}>{!invitation ? 'Choose a design and add your event details. You can change them later.' : current.text}</Text>
+              {!floating ? <SetupGuideVisual step={step} /> : null}
+              <Text style={s.body}>{!invitation ? 'Choose a design and add your event details. You can change them later.' : floating ? compactTips[step] : current.text}</Text>
+              {floating ? <>
+                {missingFields.length ? <View style={s.attentionBox} accessibilityLiveRegion="polite">
+                  <Text style={s.attentionText}>Needs setup</Text>
+                  {missingFields.map(field => <Text key={field.label} style={s.attentionField}>• {field.label}</Text>)}
+                </View> : null}
+                {invitation && canOpen ? <Pressable accessibilityRole="button" style={s.primary} onPress={openCurrent}>
+                  <Text style={s.primaryText}>{actions[step]}</Text></Pressable> : null}
+                {ready && step === 3 && selectedId && !((invitation?.repliedCount ?? 0) > 0) ? <Pressable accessibilityRole="button" style={s.secondary}
+                  onPress={() => onMarkShared(selectedId, !shared)}><Text style={s.link}>{shared ? 'Undo shared mark' : 'Mark as shared'}</Text></Pressable> : null}
+                {ready && step === 4 && page && !page.allowed ? <Text style={s.hint}>Available on Letter and Suite.</Text> : null}
+                {ready ? <Pressable accessibilityRole="button" accessibilityState={{ expanded: fieldsVisible }} style={s.compactDisclosure}
+                  onPress={() => setFieldsVisible(value => !value)}><Text style={s.link}>{fieldsVisible ? 'Hide step details' : 'Step details'}</Text></Pressable> : null}
+                {fieldsVisible ? <SetupGuideVisual step={step} /> : null}
+              </> : null}
               {ready && step === 4 && !page ? <View style={s.fieldList}>
                 <Text style={s.hint}>{pageError ? 'Could not check Event Page status.' : 'Checking Event Page status…'}</Text>
                 {pageError ? <Pressable accessibilityRole="button" style={s.plain} onPress={() => setAttempt(n => n + 1)}><Text style={s.link}>Try again</Text></Pressable> : null}
-              </View> : ready ? <View style={s.fieldList}>
+              </View> : ready && (!floating || fieldsVisible) ? <View style={s.fieldList}>
                 {checks[step].fields.map(field => <View key={field.label} style={s.checkRow}>
                   <Text style={s.checkTitle}>{field.label}{field.optional ? ' (optional)' : ''}</Text>
-                  <Text style={[s.checkStatus, field.filled && s.completeText]}>{field.filled ? 'Done' : 'Empty'}</Text>
+                  <Text style={[s.checkStatus, field.filled ? s.completeText : !field.optional && s.attentionText]}>{field.filled ? 'Done' : field.optional ? 'Optional' : 'Missing'}</Text>
                 </View>)}
                 {checks[step].note ? <Text style={s.hint}>{checks[step].note}</Text> : null}
-                {step === 3 && selectedId && !((invitation?.repliedCount ?? 0) > 0) ? <Pressable accessibilityRole="button" style={s.secondary}
+                {!floating && step === 3 && selectedId && !((invitation?.repliedCount ?? 0) > 0) ? <Pressable accessibilityRole="button" style={s.secondary}
                   onPress={() => onMarkShared(selectedId, !shared)}><Text style={s.link}>{shared ? 'Undo shared mark' : 'Mark as shared'}</Text></Pressable> : null}
-              </View> : <Text style={s.hint}>Create an invitation to start tracking saved details.</Text>}
+              </View> : !ready ? <Text style={s.hint}>Create an invitation to start tracking saved details.</Text> : null}
             </MotionReveal>}
             <Pressable accessibilityRole="button" accessibilityState={{ expanded }} style={s.disclosure} onPress={() => setExpanded(value => !value)}>
               <View style={s.rowBetween}><Text style={s.link}>{expanded ? 'Hide setup steps' : 'View all setup steps'}</Text>
@@ -225,25 +255,26 @@ export function SetupGuideModal({ visible, step, token, sharedIds, onMarkShared,
                 accessibilityState={{ selected: !summaryView && step === index }} onPress={() => go(index)}
                 style={[s.checkRow, !summaryView && step === index && s.currentRow]}>
                 <Text style={s.checkTitle}>{steps[index].title}</Text>
-                <Text style={[s.checkStatus, check.state === 'complete' && s.completeText]}>{statusLabel[check.state]}</Text>
+                <Text style={[s.checkStatus, check.state === 'complete' ? s.completeText :
+                  index < 4 && (check.state === 'empty' || check.state === 'partial') && s.attentionText]}>{statusLabel[check.state]}</Text>
               </Pressable>)}
               <Text style={s.hint}>Event Pages are optional and do not count toward setup progress.</Text>
             </View> : null}
           </>}
-      </ScrollView>
+      </View>
       <View style={s.guideFooter}>
         {summaryView ? <Pressable accessibilityRole="button" style={s.primary} onPress={viewInvitation}>
           <Text style={s.primaryText}>{invitation ? 'Open invitation' : 'Create invitation'}</Text>
         </Pressable> : loading || error || detailLoading || detailError ? null :
           !invitation ? <View style={s.rowBetween}>
-            <Pressable accessibilityRole="button" style={s.plain} onPress={() => { close(); onBrowseDesigns(); }}><Text style={s.link}>Browse designs</Text></Pressable>
+            <Pressable accessibilityRole="button" style={s.plain} onPress={() => { leaveForTask(); onBrowseDesigns(); }}><Text style={s.link}>Browse designs</Text></Pressable>
             <Pressable accessibilityRole="button" style={s.primary} onPress={openCurrent}><Text style={s.primaryText}>Create invitation</Text></Pressable>
           </View> : <>
-            {step !== 4 && checks[step].state === 'complete' ? <Pressable accessibilityRole="button" style={s.primary}
+            {!floating && step !== 4 && checks[step].state === 'complete' ? <Pressable accessibilityRole="button" style={s.primary}
               onPress={() => nextIndex >= 0 ? go(nextIndex) : showSummary()}>
               <Text style={s.primaryText}>{nextIndex >= 0 ? 'Continue to ' + steps[nextIndex].title.toLowerCase() : 'View setup summary'}</Text>
-            </Pressable> : canOpen ? <Pressable accessibilityRole="button" style={s.primary} onPress={openCurrent}><Text style={s.primaryText}>{actions[step]}</Text></Pressable> : null}
-            {step !== 4 && checks[step].state === 'complete' && canOpen ? <Pressable accessibilityRole="button" style={s.plain} onPress={openCurrent}>
+            </Pressable> : !floating && canOpen ? <Pressable accessibilityRole="button" style={s.primary} onPress={openCurrent}><Text style={s.primaryText}>{actions[step]}</Text></Pressable> : null}
+            {!floating && step !== 4 && checks[step].state === 'complete' && canOpen ? <Pressable accessibilityRole="button" style={s.plain} onPress={openCurrent}>
               <Text style={s.link}>{actions[step]}</Text></Pressable> : null}
             <View style={s.rowBetween}>
               {step > 0 ? <Pressable accessibilityRole="button" style={s.plain} onPress={() => go(step - 1)}><Text style={s.link}>Back</Text></Pressable> : <View />}
@@ -255,15 +286,32 @@ export function SetupGuideModal({ visible, step, token, sharedIds, onMarkShared,
           </>}
         {summaryView ? <Pressable accessibilityRole="button" style={s.plain} onPress={finish}><Text style={s.link}>Finish walkthrough</Text></Pressable> : null}
       </View>
+    </ScrollView>
+  );
+  return floating ? <FloatingGuidePanel collapsed={collapsed} launchPoint={launchPoint} onClose={close} onCollapse={() => {
+    if (collapsed) setAttempt(n => n + 1);
+    setCollapsed(value => !value);
+  }}>{content}</FloatingGuidePanel> : <Modal visible animationType={reduced === false ? 'slide' : 'none'} onRequestClose={close}>
+    <SafeAreaView style={s.screen}>
+      <View style={[s.guideHeader, s.rowBetween]}>
+        <Text accessibilityRole="header" style={s.promptTitle}>Setup guide</Text>
+        <Pressable accessibilityRole="button" style={s.plain} onPress={close}><Text style={s.link}>Close</Text></Pressable>
+      </View>
+      {content}
     </SafeAreaView>
   </Modal>;
 }
 const c = theme.colors;
 const s = StyleSheet.create({
   screen: { flex: 1, backgroundColor: c.paper },
-  guideHeader: { paddingHorizontal: 24, paddingBottom: 12, gap: 6, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: c.line },
-  guideContent: { padding: 24, gap: 16, width: '100%', maxWidth: 560, alignSelf: 'center' },
-  guideFooter: { paddingHorizontal: 24, paddingTop: 10, paddingBottom: 8, gap: 4, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.line },
+  compactDisclosure: { minHeight: 44, justifyContent: 'center' },
+  attentionBox: { backgroundColor: '#fff3e3', borderRadius: 12, padding: 12, gap: 3 },
+  attentionText: { color: '#87480e', fontFamily: theme.fonts.ui, fontSize: 14, fontWeight: '700' },
+  attentionField: { color: '#75451c', fontFamily: theme.fonts.ui, fontSize: 14, lineHeight: 20 },
+  panelScroll: { paddingBottom: 12 },
+  guideHeader: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 12, gap: 6, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: c.line },
+  guideContent: { padding: 16, gap: 12, width: '100%' },
+  guideFooter: { paddingHorizontal: 16, paddingTop: 10, paddingBottom: 8, gap: 4, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.line },
   disclosure: { minHeight: 48, justifyContent: 'center', borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.line },
   pickerList: { maxHeight: 180 },
   content: { padding: 24, gap: 20, maxWidth: 560, width: '100%', alignSelf: 'center' },

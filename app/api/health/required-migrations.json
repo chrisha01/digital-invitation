@@ -21,5 +21,13 @@
   "0019_nearby_event_discovery.sql",
   "0020_account_settings.sql",
   "0021_event_page_requests.sql",
-  "0022_bayadgate_checkout.sql"
+  "0022_bayadgate_checkout.sql",
+  "0023_account_deletion_receipts.sql",
+  "0024_moderation.sql",
+  "0025_google_play_purchases.sql",
+  "0026_content_rule_acceptances.sql",
+  "0027_host_notifications.sql",
+  "0028_host_push.sql",
+  "0029_apple_sign_in.sql",
+  "0030_shared_rate_limits.sql"
 ]

@@ -6,7 +6,7 @@ import { useReducedMotion, workspaceMotion } from './WorkspaceMotion';
 
 /** Shared native icon family. Labels supply accessible names. */
 export type WorkspaceIconName = 'invitations' | 'mail' | 'designs' | 'explore' | 'account' | 'more' | 'close' | 'bell' |
-  'help' | 'plus' | 'link' | 'share' | 'users' | 'calendar' | 'clock' | 'pin' | 'image' |
+  'help' | 'plus' | 'link' | 'share' | 'users' | 'calendar' | 'clock' | 'pin' | 'image' | 'forward' | 'up' | 'down' |
   'camera' | 'edit' | 'trash' | 'check' | 'layers' | 'sliders' | 'lock' | 'logout' | 'back' | 'external' | 'eye' | 'message' | 'sparkles' | 'warning' | 'info' | 'chevron';
 
 const drawings: Record<WorkspaceIconName, React.ReactNode> = {
@@ -36,6 +36,9 @@ const drawings: Record<WorkspaceIconName, React.ReactNode> = {
   lock: <><Rect x={5} y={10} width={14} height={11} rx={2.8} /><Path d="M8 10V7.5a4 4 0 0 1 8 0V10M12 14v3" /></>,
   logout: <Path d="M10 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5M14 8l4 4-4 4M8 12h10" />,
   back: <Path d="m12 5-7 7 7 7M5 12h15" />,
+  forward: <Path d="M5 12h14m-7-7 7 7-7 7" />,
+  up: <Path d="M12 19V5m-7 7 7-7 7 7" />,
+  down: <Path d="M12 5v14m-7-7 7 7 7-7" />,
   external: <Path d="M7 17 18 6M9 6h9v9" />,
   eye: <><Path d="M2.5 12s3.5-7 9.5-7 9.5 7 9.5 7-3.5 7-9.5 7-9.5-7-9.5-7Z" /><Circle cx="12" cy="12" r="3" /></>,
   message: <Path d="M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-8l-5 3v-3H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z" />,
@@ -51,15 +54,14 @@ function navigationDrawing(name: WorkspaceIconName, color: string, selected: boo
   switch (name) {
     case 'invitations':
       return <>
-        <Path d="M3.5 9.5 10.8 4a2 2 0 0 1 2.4 0l7.3 5.5V18a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"
-          fill={fill} fillOpacity={.14} />
-        <Path d="m4 10 6.8 4.6a2 2 0 0 0 2.4 0L20 10M4.5 18.5l5.2-4.2m9.8 4.2-5.2-4.2" />
+        <Rect x={3} y={5.5} width={18} height={13} rx={2.5} fill={fill} fillOpacity={.14} />
+        <Path d="m4.2 7.2 6.6 4.9a2 2 0 0 0 2.4 0l6.6-4.9" />
       </>;
     case 'designs':
       return <>
-        <Path d="M7 5V3.8a1.8 1.8 0 0 1 1.8-1.8h8.5A1.7 1.7 0 0 1 19 3.7V16" />
-        <Rect x={4.5} y={6} width={13} height={15} rx={2.2} fill={fill} fillOpacity={.14} />
-        <Path d="M8 16v-3.5a3 3 0 0 1 6 0V16M8 18h6" />
+        <Path d="M7.5 4.5V4A2 2 0 0 1 9.5 2h8A2 2 0 0 1 19.5 4v12" />
+        <Rect x={4.5} y={6} width={13} height={15} rx={2.5} fill={fill} fillOpacity={.14} />
+        <Path d="M8 15.5v-3a3 3 0 0 1 6 0v3" />
       </>;
     case 'explore':
       return <>

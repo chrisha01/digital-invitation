@@ -1,5 +1,7 @@
 'use client';
 
+import { ensureContentRules } from '@/lib/client-content-rules';
+
 import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { parseEventPage, type EventPageConfig, type EventPageState } from '@/lib/event-page';
 
@@ -54,6 +56,10 @@ export function useEventPageDraft(id: string, initial: EventPageState) {
         ? 'Complete the page title and any schedule, FAQ or link entries before publishing.'
         : 'Some draft settings could not be saved. Check your entries.');
       return false;
+    }
+    if (action === 'publish') {
+      try { if (!await ensureContentRules(id)) return false; }
+      catch (problem) { setError(problem instanceof Error ? problem.message : 'Could not load content rules.'); return false; }
     }
     setBusy(true);
     setError(''); setMessage('');

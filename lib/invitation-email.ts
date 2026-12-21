@@ -8,6 +8,7 @@ import { guestUpdateEmail } from '@/lib/email-templates';
 import { guestLink } from '@/lib/guest-token';
 import { getInvitation, mutateInvitation } from '@/lib/store';
 import type { EmailBlast, EmailFailure, TextAudience } from '@/lib/types';
+import { hasContentRules } from '@/lib/content-rules';
 
 const AUDIENCES: TextAudience[] = ['attending', 'pending', 'all'];
 
@@ -29,6 +30,9 @@ export async function sendInvitationEmail(request: Request, id: string, user: Se
   const invitation = await getInvitation(id);
   if (!invitation || !canManage(invitation, user)) {
     return NextResponse.json({ error: 'Not found' }, { status: 404 });
+  }
+  if (!user || !await hasContentRules('user:' + user.id)) {
+    return NextResponse.json({ error: 'Accept the content rules before sending messages.', code: 'CONTENT_RULES_REQUIRED' }, { status: 403 });
   }
 
   const recipients = emailRecipients(invitation.guests, audience);

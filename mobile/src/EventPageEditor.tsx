@@ -1,6 +1,7 @@
 import InlineFeedback from './InlineFeedback';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, BackHandler, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, BackHandler, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import GatherlyLoading from './GatherlyLoading';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 import { apiOrigin } from './api';
 import { workspaceTheme as theme } from './workspace-theme';
@@ -75,7 +76,7 @@ export default function EventPageEditor({ id, token, onBack, onExpired, onGuests
         }}
         javaScriptEnabled domStorageEnabled setSupportMultipleWindows={false}
         mixedContentMode="never" allowsBackForwardNavigationGestures={false} />
-      {loading ? <View pointerEvents="none" style={s.loading}><ActivityIndicator color={theme.colors.accentText} accessibilityLabel="Loading Event Page editor" /></View> : null}
+      {loading ? <View pointerEvents="none" style={s.loading}><GatherlyLoading label="Loading Event Page editor" /></View> : null}
     </View>}
   </View>}</FloatingBackFrame>;
 }

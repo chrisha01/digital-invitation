@@ -22,19 +22,19 @@ export default function BotanicalRomance({ envelope, initial }: EnvelopeTemplate
         <path d="M24 4H576V236L300 142 24 236Z" fill="none" stroke="#fffdf7" strokeOpacity=".5" strokeWidth="1" />
       </svg>
 
-      <svg className={styles.leftFold} viewBox="0 0 600 400" preserveAspectRatio="none">
+      <svg className={styles.leftFold} data-paper-layer="left-fold" viewBox="0 0 600 400" preserveAspectRatio="none">
         <path d="M0 0L300 190 0 400Z" fill={paper} />
         <path d="M4 9L288 190 4 388" fill="none" stroke="#fffdf7" strokeOpacity=".48" strokeWidth="2" />
         <path d="M0 0L300 190" fill="none" stroke={olive} strokeOpacity=".28" strokeWidth="1.5" />
       </svg>
 
-      <svg className={styles.rightFold} viewBox="0 0 600 400" preserveAspectRatio="none">
+      <svg className={styles.rightFold} data-paper-layer="right-fold" viewBox="0 0 600 400" preserveAspectRatio="none">
         <path d="M600 0L300 190 600 400Z" fill={paper} />
         <path d="M596 9L312 190 596 388" fill="none" stroke="#fffdf7" strokeOpacity=".48" strokeWidth="2" />
         <path d="M600 0L300 190" fill="none" stroke={olive} strokeOpacity=".28" strokeWidth="1.5" />
       </svg>
 
-      <svg className={styles.pocket} viewBox="0 0 600 400" preserveAspectRatio="none">
+      <svg className={styles.pocket} data-paper-layer="pocket" viewBox="0 0 600 400" preserveAspectRatio="none">
         <path d="M0 0L300 188 600 0V400H0Z" fill={paper} />
         <path d="M0 2L300 187 600 2" fill="none" stroke={olive} strokeOpacity=".36" strokeWidth="1.5" />
         <path d="M12 398V20L300 198 588 20V398" fill="none" stroke="#fffdf7" strokeOpacity=".38" strokeWidth="1.3" />
@@ -53,7 +53,7 @@ export default function BotanicalRomance({ envelope, initial }: EnvelopeTemplate
         </g>
       </svg>
 
-      <svg className={styles.flap} viewBox="0 0 600 250" preserveAspectRatio="none">
+      <svg className={styles.flap} data-paper-layer="flap" viewBox="0 0 600 250" preserveAspectRatio="none">
         <defs>
           <linearGradient id={`${id}-flap-stock`} x1="0" y1="0" x2=".8" y2="1">
             <stop offset="0" stopColor="#fffdf7" stopOpacity=".78" />
@@ -68,7 +68,7 @@ export default function BotanicalRomance({ envelope, initial }: EnvelopeTemplate
       </svg>
 
       {envelope.seal !== 'none' ? (
-        <svg className={styles.waxSeal} viewBox="0 0 100 100">
+        <svg className={styles.waxSeal} data-paper-layer="seal" viewBox="0 0 100 100">
           <defs>
             <radialGradient id={`${id}-wax`} cx="32%" cy="22%" r="80%">
               <stop offset="0" stopColor="#fff" stopOpacity=".4" />

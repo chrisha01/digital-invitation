@@ -11,6 +11,8 @@ import { newId } from '@/lib/defaults';
 import { rateGate } from '@/lib/rate-limit';
 import { getInvitation, mutateInvitation, ownerPlan } from '@/lib/store';
 import type { Invitation } from '@/lib/types';
+import { failsModerationFilter, moderationExcluded } from '@/lib/moderation';
+import { hasContentRules } from '@/lib/content-rules';
 
 export const dynamic = 'force-dynamic';
 type Context = { params: Promise<{ id: string }> };
@@ -49,8 +51,12 @@ function allowed(invitation: Invitation, actor: DiscussionActor) {
     d.invitedGuestIds.includes(actor.guestId) && !d.blockedGuestIds.includes(actor.guestId));
 }
 
-function projection(d: GuestDiscussion, actor: DiscussionActor, owner: boolean, invitation: Invitation) {
-  const posts = visibleDiscussionPosts(d, actor);
+const subjectKey = (key: string) => key.startsWith('host:') ? 'user:' + key.slice(5) : key;
+async function projection(d: GuestDiscussion, actor: DiscussionActor, owner: boolean, invitation: Invitation) {
+  const visible = visibleDiscussionPosts(d, actor);
+  const excluded = await moderationExcluded('comment', invitation.id,
+    visible.map(p => ({ id: p.id, subject: subjectKey(p.authorKey) })), subjectKey(actor.key));
+  const posts = visible.filter(p => !excluded.has(p.id) && (!p.parentId || !excluded.has(p.parentId)));
   const lastRead = d.readAt[actor.key] ?? '';
   const unread = posts.filter(p => !p.deleted && !p.hidden && p.authorKey !== actor.key &&
     p.createdAt > lastRead && (actor.role === 'host' ||
@@ -79,7 +85,7 @@ export async function GET(request: Request, ctx: Context) {
   const { id } = await ctx.params;
   const access = await context(request, id);
   if (!access) return missing();
-  return reply(projection(discussionFor(access.invitation.guestDiscussion), access.actor, access.owner, access.invitation));
+  return reply(await projection(discussionFor(access.invitation.guestDiscussion), access.actor, access.owner, access.invitation));
 }
 
 export async function POST(request: Request, ctx: Context) {
@@ -94,14 +100,26 @@ export async function POST(request: Request, ctx: Context) {
   const body = await request.json().catch(() => null) as Record<string, unknown> | null;
   if (!body || typeof body !== 'object') return reply({ error: 'Invalid action.' }, 400);
   const { actor, owner } = access;
+  if (body.action === 'post' && !await hasContentRules(subjectKey(actor.key))) {
+    return reply({ error: 'Accept the content rules before posting.', code: 'CONTENT_RULES_REQUIRED' }, 403);
+  }
   try {
-    const updated = await mutateInvitation(id, current => {
+    const updated = await mutateInvitation(id, async (current, client) => {
       // Recheck grants while the invitation row is locked, including revocations.
       if (actor.role === 'host' && (current.ownerId !== access.invitation.ownerId ||
           (current.ownerId !== actor.key.slice(5) && !current.collaboratorAccountIds?.includes(actor.key.slice(5)))) ||
           !allowed(current, actor)) throw new DiscussionError('Access changed. Refresh the page.', 403);
       const d = current.guestDiscussion ??= discussionFor(undefined);
       const action = body.action;
+      const requestedPostId = action === 'post' ? body.parentId : body.postId;
+      if (typeof requestedPostId === 'string') {
+        const excluded = await moderationExcluded('comment', id,
+          d.posts.map(p => ({ id: p.id, subject: subjectKey(p.authorKey) })), subjectKey(actor.key), client);
+        const requested = d.posts.find(p => p.id === requestedPostId);
+        if (excluded.has(requestedPostId) || (requested?.parentId && excluded.has(requested.parentId))) {
+          throw new DiscussionError('Message not found.', 404);
+        }
+      }
       if (action === 'settings') {
         if (!owner || current.ownerId !== actor.key.slice(5)) {
           throw new DiscussionError('Only the owner can change discussion access.', 403);
@@ -126,6 +144,7 @@ export async function POST(request: Request, ctx: Context) {
         } else if (action === 'post') {
           const text = typeof body.text === 'string' ? body.text.trim() : '';
           if (!text || text.length > 1000) throw new DiscussionError('Write 1 to 1,000 characters.');
+          if (failsModerationFilter(text)) throw new DiscussionError('Please revise this message before posting.');
           if (d.posts.length >= 500) throw new DiscussionError('This discussion has reached its message limit.', 409);
           let parent: DiscussionPost | undefined;
           if (body.parentId) {
@@ -156,7 +175,7 @@ export async function POST(request: Request, ctx: Context) {
       }
     });
     if (!updated) return missing();
-    return gate.applyCookie(reply(projection(discussionFor(updated.guestDiscussion), actor, owner, updated)));
+    return gate.applyCookie(reply(await projection(discussionFor(updated.guestDiscussion), actor, owner, updated)));
   } catch (error) {
     if (error instanceof DiscussionError) return reply({ error: error.message }, error.status);
     throw error;

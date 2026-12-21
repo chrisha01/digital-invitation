@@ -519,7 +519,7 @@ export default function SeatingPlanEditor({ inv }: { inv: Invitation }) {
                 seated them —{' '}
                 {drift
                   .slice(0, 3)
-                  .map((entry) => `${entry.guest.name} (${entry.held}→${entry.now})`)
+                  .map((entry) => `${entry.guest.name} (${entry.held} to ${entry.now})`)
                   .join(', ')}
                 .
               </p>

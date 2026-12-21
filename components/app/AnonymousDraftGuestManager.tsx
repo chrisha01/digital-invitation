@@ -7,6 +7,7 @@ import CopyFallback from '@/components/CopyFallback';
 import { useCopy } from '@/components/useCopy';
 import { guestsOnPlan } from '@/lib/plan-caps';
 import type { Guest, Invitation } from '@/lib/types';
+import { ensureContentRules } from '@/lib/client-content-rules';
 
 async function readGuests(response: Response): Promise<Guest[]> {
   const body = await response.json().catch(() => null) as { guests?: Guest[]; error?: string } | null;
@@ -114,6 +115,8 @@ export default function AnonymousDraftGuestManager({
   async function shareGuestLink(guest: Guest) {
     const code = guestLinks[guest.id];
     if (!code) return;
+    try { if (!await ensureContentRules(invitation.id)) return; }
+    catch (problem) { setError(problem instanceof Error ? problem.message : 'Could not load content rules.'); return; }
     clear();
     const url = `${window.location.origin}/g/${encodeURIComponent(code)}`;
     if (typeof navigator.share === 'function') {

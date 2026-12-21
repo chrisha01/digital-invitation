@@ -1,8 +1,10 @@
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import SignOutButton from '@/components/SignOutButton';
 import { adminAccess } from '@/lib/admin-access';
-import { getAdminOverview } from '@/lib/admin-data';
+import { getAdminOverview, listAdminAccounts } from '@/lib/admin-data';
+import AccountRows from './AccountRows';
 import AccountLookup from './AccountLookup';
 import styles from './admin.module.css';
 
@@ -35,13 +37,44 @@ function Config({ label, configured }: { label: string; configured: boolean }) {
   return <div><dt>{label}</dt><dd>{configured ? 'Configured' : 'Not configured'}</dd></div>;
 }
 
-export default async function AdminPage() {
+function AccountDirectory({ data }: { data: Awaited<ReturnType<typeof listAdminAccounts>> | null }) {
+  if (!data) return <p role="status" className={styles.notice}>Account list unavailable. Reload the page to try again.</p>;
+  if (!data.total) return <p className={styles.lookupStatus}>No accounts have been created yet.</p>;
+  const { accounts, total, page, pageSize } = data;
+  const start = (page - 1) * pageSize;
+  const pages = Math.ceil(total / pageSize);
+  return (
+    <div className={styles.directory} id="account-list">
+      <div className={styles.directoryBar}>
+        <h3>All accounts</h3>
+        <span>{number.format(start + 1)}–{number.format(start + accounts.length)} of {number.format(total)} · Newest first</span>
+      </div>
+      <AccountRows accounts={accounts} />
+      {pages > 1 && (
+        <nav className={styles.directoryBar} aria-label="Account pages">
+          {page > 1 && <a href={`/admin?accountsPage=${page - 1}#account-list`}>Previous</a>}
+          <span>Page {number.format(page)} of {number.format(pages)}</span>
+          {page < pages && <a href={`/admin?accountsPage=${page + 1}#account-list`}>Next</a>}
+        </nav>
+      )}
+    </div>
+  );
+}
+
+export default async function AdminPage({ searchParams }: {
+  searchParams?: Promise<{ accountsPage?: string | string[] }>;
+}) {
   const access = await adminAccess();
   if (access.status === 'signed-out') redirect('/signin?next=%2Fadmin');
   if (access.status === 'mfa-required') redirect('/admin/unlock');
   if (access.status !== 'authorized') notFound();
 
-  const overview = await getAdminOverview().catch(() => null);
+  const rawPage = (await searchParams)?.accountsPage;
+  const page = typeof rawPage === 'string' && /^[1-9]\d{0,8}$/.test(rawPage) ? Number(rawPage) : 1;
+  const [overview, directory] = await Promise.all([
+    getAdminOverview().catch(() => null),
+    listAdminAccounts(access.user.id, page).catch(() => null),
+  ]);
   const health = overview?.health;
   const databaseUp = health?.database === 'up';
   const totalsAvailable = databaseUp && overview?.totalsAvailable !== false;
@@ -77,6 +110,7 @@ export default async function AdminPage() {
             <p className={styles.eyebrow}>Operations desk</p>
             <h1>Admin dashboard</h1>
             <p className={styles.muted}>Review recorded activity, look up accounts and events, and check system configuration.</p>
+            <Link href="/admin/moderation">Review moderation reports</Link>
           </div>
           {!overview && <p role="status" className={styles.notice}>Overview data is temporarily unavailable. Try reloading this page.</p>}
           <div className={styles.monitorGrid}>
@@ -100,8 +134,9 @@ export default async function AdminPage() {
           </div>
           <section id="accounts" className={styles.panel} aria-labelledby="accounts-title">
             <h2 id="accounts-title">Accounts &amp; events</h2>
-            <p className={styles.muted}>Find one account by its full email address or by an exact event ID.</p>
+            <p className={styles.muted}>Browse all accounts or look up an email address or event ID for details.</p>
             <AccountLookup />
+            <AccountDirectory data={directory} />
           </section>
           <div className={styles.detailGrid}>
             <section id="billing" className={styles.panel} aria-labelledby="billing-title">

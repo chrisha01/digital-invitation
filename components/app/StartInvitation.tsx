@@ -2,7 +2,9 @@
 
 import { useEffect, useState, type ReactNode } from 'react';
 import { localTimeToIso } from '@/lib/zoned-time';
-import { NEW_DRAFT_KEY } from '@/lib/workspace-draft';
+import { openNewDraft } from '@/lib/workspace-draft';
+import EventAssist from './EventAssist';
+import type { EventSuggestion } from '@/lib/ai-event';
 
 
 export default function StartInvitation({
@@ -30,6 +32,7 @@ export default function StartInvitation({
     if (!defaultTimeZone) setTimeZone(Intl.DateTimeFormat().resolvedOptions().timeZone);
   }, [defaultTimeZone]);
   const [location, setLocation] = useState('');
+  const [aiDetails, setAiDetails] = useState<EventSuggestion | null>(null);
 
   async function start() {
     if (busy) return;
@@ -40,13 +43,15 @@ export default function StartInvitation({
       const response = await fetch('/api/invitations', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ design, ...(quickSetup ? {
+        body: JSON.stringify({ design: aiDetails?.design || design, ...(quickSetup ? {
           quickSetup: true,
           title: eventTitle.trim(),
           occasion,
           startsAt: startsAtInstant,
           timeZone,
           location,
+          ...(aiDetails ? { description: aiDetails.description, dressCode: aiDetails.dressCode,
+            guestInfo: { giftNote: aiDetails.giftNote } } : {}),
           visibility: 'private',
         } : {}) }),
       });
@@ -56,13 +61,7 @@ export default function StartInvitation({
       if (!response.ok || !body?.invitation) {
         throw new Error(body?.error ?? 'Could not start that invitation.');
       }
-      const id = body.invitation.id;
-      try {
-        window.sessionStorage.setItem(NEW_DRAFT_KEY, id);
-      } catch {
-        // Storage can be blocked; the fresh-document path still works.
-      }
-      window.location.assign(`/app/i/${encodeURIComponent(id)}`);
+      openNewDraft(body.invitation.id);
     } catch (problem) {
       setError(problem instanceof Error ? problem.message : 'Could not start that invitation.');
       setBusy(false);
@@ -73,21 +72,26 @@ export default function StartInvitation({
     return (
       <form className="m-quick-setup" onSubmit={(event) => { event.preventDefault(); void start(); }}>
         <p className="m-quick-setup-intro">Add the essentials now. You can fill in every detail and style the card later.</p>
+        <EventAssist timeZone={timeZone} onApply={suggestion => {
+          setEventTitle(suggestion.title); setOccasion(suggestion.occasion); setStartsAt(suggestion.startsAtLocal);
+          setLocation(suggestion.location); setAiDetails(suggestion);
+        }} />
         <label>
           Event title <span>Optional · main heading</span>
-          <input value={eventTitle} onChange={(event) => setEventTitle(event.target.value)} maxLength={100} placeholder="e.g. Tom & Jerry’s Birthday" />
+          <input value={eventTitle} onChange={(event) => setEventTitle(event.target.value)} maxLength={100} placeholder="e.g. Maya’s 30th Birthday" />
         </label>
         <label>
           Occasion <span>Optional · shown below the title</span>
-          <input value={occasion} onChange={(event) => setOccasion(event.target.value)} maxLength={100} placeholder="e.g. A celebration with friends" />
+          <input value={occasion} onChange={(event) => setOccasion(event.target.value)} maxLength={100} placeholder="e.g. Birthday celebration" />
         </label>
         <label>
           Date and time <span>Optional · {timeZone.replaceAll('_', ' ')}</span>
           <input type="datetime-local" value={startsAt} onChange={(event) => setStartsAt(event.target.value)} />
+          {!startsAt && <span>Example · June 20, 3:00 PM</span>}
         </label>
         <label>
           Location <span>Optional</span>
-          <input value={location} onChange={(event) => setLocation(event.target.value)} maxLength={160} placeholder="Venue or neighborhood" />
+          <input value={location} onChange={(event) => setLocation(event.target.value)} maxLength={160} placeholder="e.g. The Garden House, Manila" />
         </label>
         <p className="m-meta">Invitations stay private. Letter and Suite hosts can publish an Event Page separately.</p>
         <button type="submit" className={className} disabled={busy}>

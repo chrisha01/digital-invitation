@@ -63,6 +63,12 @@ export type EnvelopeForm = 'classic' | 'gatefold' | 'belly-band' | 'square' | 'f
 
 /** Independent renderer family for a premium stationery template. */
 export type EnvelopeTemplateId =
+  | 'immersive-imperial-vault'
+  | 'immersive-celestial-letter'
+  | 'immersive-secret-garden'
+  | 'immersive-grand-theatre'
+  | 'immersive-crystal-chamber'
+  | 'immersive-japanese-puzzle'
   | 'opera-gatefold'
   | 'vellum-belly-band'
   | 'square-mailer'

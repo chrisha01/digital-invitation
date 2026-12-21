@@ -12,8 +12,8 @@ export async function POST(request: Request) {
   if (!gate.ok) return gate.response;
   const origin = appOrigin();
   if (!origin || !googleSetup()) return NextResponse.json({ error: 'Google sign-in is unavailable right now.' }, { status: 503, headers });
-  const body = await readMobileInvitationBody(request) as { returnUrl?: unknown } | null;
-  const returnUrl = mobileGoogleReturn(body?.returnUrl);
+  const body = await readMobileInvitationBody(request) as { returnUrl?: unknown; handoff?: unknown } | null;
+  const returnUrl = body?.handoff === true ? 'handoff' : mobileGoogleReturn(body?.returnUrl);
   if (!returnUrl) return NextResponse.json({ error: 'Unsupported app return address.' }, { status: 400, headers });
   const verifier = newMobileGoogleVerifier();
   const url = new URL('/api/mobile/google/authorize', origin.origin);

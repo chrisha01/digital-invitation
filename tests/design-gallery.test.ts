@@ -7,7 +7,7 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({}) }));
 vi.mock('@/lib/auth', () => ({ requireUser: async () => ({ id: 'test-user', plan: 'note' }) }));
 
 const choices = (markup: string) => [...markup.matchAll(/aria-label="Preview ([^"]+)"/g)]
-  .map((match) => match[1].replaceAll('&amp;', '&'));
+  .map((match) => match[1].replaceAll('&amp;', '&').replace(/ — new design$/, ''));
 
 describe('signed-in design gallery', () => {
   it('shows the full catalog on the free plan', async () => {

@@ -1,12 +1,15 @@
+import { fetchWithDeadline } from './fetch-with-deadline';
 import InlineFeedback from './InlineFeedback';
+import { ContentSkeleton } from './WorkspaceMotion';
 import { FloatingBackFrame, floatingBackSpacing } from './FloatingInvitationFrame';
 import { workspaceTheme as theme } from './workspace-theme';
 import { useCallback, useEffect, useState } from 'react';
 import {
-  ActivityIndicator, Alert, BackHandler, KeyboardAvoidingView, Platform, Pressable,
+  Alert, BackHandler, KeyboardAvoidingView, Platform, Pressable,
   ScrollView, StyleSheet, Switch, Text, TextInput, View,
 } from 'react-native';
 import { apiOrigin, ApiError } from './api';
+import { ensureContentRules } from './content-rules';
 
 type Visibility = 'private' | 'public';
 type Draft = {
@@ -23,7 +26,7 @@ type Props = { id: string; token: string; onBack: () => void; onExpired: () => v
 async function request(id: string, token: string, body?: unknown, signal?: AbortSignal): Promise<State> {
   let response: Response;
   try {
-    response = await fetch(apiOrigin() + '/api/mobile/invitations/' + encodeURIComponent(id) + '/publishing', {
+    response = await fetchWithDeadline(apiOrigin() + '/api/mobile/invitations/' + encodeURIComponent(id) + '/publishing', {
       method: body ? 'PATCH' : 'GET',
       headers: { Accept: 'application/json', Authorization: 'Bearer ' + token,
         ...(body ? { 'Content-Type': 'application/json' } : {}) },
@@ -92,6 +95,7 @@ export default function PublishingSettings({ id, token, onBack, onExpired, onEdi
     if (!state || !form || busy) return;
     setBusy(true); setError(''); setMessage('');
     try {
+      if (action === 'publish' && !await ensureContentRules(token)) return;
       const { title, description, visibility, publicArea, publicHost, allowRequests } = form;
       const result = await request(id, token, {
         action, version: state.version,
@@ -133,7 +137,7 @@ export default function PublishingSettings({ id, token, onBack, onExpired, onEdi
     <ScrollView onScroll={onScroll} scrollEventThrottle={16} contentContainerStyle={[s.content, floatingBackSpacing]} keyboardShouldPersistTaps="handled">
             <Text accessibilityRole="header" style={s.title}>Publishing settings</Text>
       <Text style={s.description}>Your invitation card and envelope stay private. Publish an Event Page separately.</Text>
-      {loading ? <ActivityIndicator color="#745531" accessibilityLabel="Loading publishing settings" /> : null}
+      {loading && !state ? <ContentSkeleton kind="form" label="Loading publishing settings" /> : null}
       {!loading && !state ? <Button title="Try again" onPress={reload} /> : null}
       {error ? <InlineFeedback tone="error">{error}</InlineFeedback> : null}
       {message ? <InlineFeedback tone="success">{message}</InlineFeedback> : null}

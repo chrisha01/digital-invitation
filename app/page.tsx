@@ -2,6 +2,7 @@ import type { Metadata, ResolvingMetadata } from 'next';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import BrandMark from '@/components/BrandMark';
+import GatherlyIcon from '@/components/GatherlyIcon';
 import CategoryNav from '@/components/CategoryNav';
 import HomeNavigation from '@/components/home/HomeNavigation';
 import HeroMail from '@/components/home/HeroMail';
@@ -13,6 +14,8 @@ import DesignFonts from '@/components/DesignFonts';
 import EnvelopeCard from '@/components/EnvelopeCard';
 import GuideSteps from '@/components/home/GuideSteps';
 import HomeEventPages from '@/components/home/HomeEventPages';
+import HomeDesignCard from '@/components/home/HomeDesignCard';
+import HomePlanGuide from '@/components/home/HomePlanGuide';
 import HomeFaq, { HOME_FAQ } from '@/components/home/HomeFaq';
 import InvitationCard from '@/components/InvitationCard';
 import { buildInvitation } from '@/lib/defaults';
@@ -45,63 +48,6 @@ export async function generateMetadata(
   // '/'. Pass an already absolute string without asking it to resolve again.
   return { metadataBase: null, alternates: { canonical: canonical.href } };
 }
-
-/** A few useful moments under the tour, paired with a preview of the app. */
-const EXTRAS: { title: string; body: string; visual: 'checkin' | 'seating' | 'reminders' | 'wrapup' }[] = [
-  {
-    title: 'Check in guests',
-    body: 'Scan a pass or search by name.',
-    visual: 'checkin',
-  },
-  {
-    title: 'Plan seating',
-    body: 'Arrange tables and share seats with guests.',
-    visual: 'seating',
-  },
-  {
-    title: 'Send reminders',
-    body: 'Nudge guests when you’re ready.',
-    visual: 'reminders',
-  },
-  {
-    title: 'Wrap up',
-    body: 'Export your guest list and check-in report.',
-    visual: 'wrapup',
-  },
-];
-
-const ENVELOPE_FORM_NAMES: Record<string, string> = {
-  classic: 'Classic pocket',
-  gatefold: 'Opera gatefold',
-  'belly-band': 'Vellum belly band',
-  square: 'Square mailer',
-  folio: 'Booklet folio',
-  slipcase: 'Side-slip sleeve',
-  'ribbon-wrap': 'Ribbon wrap',
-};
-
-const ENVELOPE_MOTION_NAMES: Record<string, string> = {
-  classic: 'classic peel',
-  quick: 'quick open',
-  slow: 'slow reveal',
-  wide: 'wide reveal',
-  gatefold: 'doors swing wide',
-  band: 'band slides away',
-  pop: 'pocket lift',
-  folio: 'folio folds open',
-  slide: 'sleeve glides away',
-  untie: 'bow unties, card lifts',
-  'heirloom-turn': 'pressed seal lifts, folio turns',
-  'veil-slip': 'silk band slips away',
-  'grand-open': 'velvet box hinges open',
-  'garden-doors': 'engraved doors part',
-  'letter-unfold': 'letter unfolds in sequence',
-  'sculpture-release': 'paper facets unfold',
-  'celestial-turn': 'circular folio turns',
-  'theatre-rise': 'theatre wings rise',
-  'origami-unfold': 'folded facets release',
-  'lace-unveil': 'lace overlay lifts',
-};
 
 // A mix of everyday occasions and distinctive stationery mechanisms starts
 // the gallery with range. The remaining designs stay available through the
@@ -156,8 +102,14 @@ export default async function HomePage({
   // If the check is unavailable, open the workspace rather than starting a draft.
   const showWorkspace = user ? await hasManageableInvitation(user.id).catch(() => true) : false;
   // Use the real invitation and envelope, without the invitation’s optional particles.
-  const hero = buildInvitation('gilded-arch');
-  const heroCard = { ...hero, card: { ...hero.card, drift: null } };
+  const heroScenes = ['gilded-arch', 'botanical-romance', 'balloon-bunch'].map(slug => {
+    const invitation = buildInvitation(slug);
+    return {
+      id: slug,
+      envelope: <EnvelopeCard envelope={invitation.envelope} designSlug={slug} guestName="Sample Guest" />,
+      card: <InvitationCard inv={{ ...invitation, card: { ...invitation.card, drift: null } }} />,
+    };
+  });
   const alternate = buildInvitation('ivory-vow');
 
   const categories = [...new Set(DESIGNS.map((design) => design.category))];
@@ -259,27 +211,27 @@ export default async function HomePage({
       <section className="hero">
         <div className="hero-copy">
           <div className="hero-intro">
-            <h1>Create free invitations and track RSVPs</h1>
+            <p className="home-hero-kicker">Online invitations &amp; RSVP tracking</p>
+            <h1>Send the invite. Know who’s coming.</h1>
             <p className="hero-sub">
-              Choose a design, add your event details, and share a link. Guests can RSVP without an account.
+              Send a beautifully designed invitation and see replies in your guest list as they arrive. Start your draft free, without signing up.
             </p>
             <div className="hero-actions">
               {showWorkspace ? (
                 <Link href="/app/create" className="btn btn-primary btn-large">Create an invitation</Link>
               ) : (
-                <CreateCta signedIn={Boolean(user)} className="btn btn-primary btn-large">Create an invitation</CreateCta>
+                <CreateCta signedIn={Boolean(user)} className="btn btn-primary btn-large">{user ? 'Create an invitation' : 'Create a free invitation'}</CreateCta>
               )}
+              <a className="home-hero-secondary" href="#designs">Explore designs <GatherlyIcon name="forward" size={16} /></a>
             </div>
           </div>
           <p className="hero-trust">
-            Invite up to {NOTE_GUEST_LIMIT} guests. All {DESIGNS.length} designs are included, with no credit card required.
+            Free for up to {NOTE_GUEST_LIMIT} guests · All {DESIGNS.length} designs included.
+            {' '}<a href="#plans">See plan limits</a>
           </p>
         </div>
 
-        <HeroMail
-          envelope={<EnvelopeCard envelope={hero.envelope} designSlug={hero.designSlug} guestName="Sample Guest" />}
-          card={<InvitationCard inv={heroCard} />}
-        />
+        <HeroMail scenes={heroScenes} />
       </section>
 
       <section className="section" aria-labelledby="designs">
@@ -324,25 +276,13 @@ export default async function HomePage({
                     {design.newTemplate ? <span className="gallery-new-badge">New</span> : null}
                   </div>
                   <strong>{design.name}</strong>
-                  <span className="muted small">{design.blurb}</span>
-                  {(() => {
-                    const form = ENVELOPE_FORM_NAMES[design.envelope.form ?? 'classic'];
-                    const motion = ENVELOPE_MOTION_NAMES[design.envelope.openAnimation ?? 'classic'];
-                    const highlights = [
-                      form !== 'Classic pocket' ? form : null,
-                      motion !== 'classic peel' ? motion : null,
-                    ].filter(Boolean);
-                    return highlights.length ? (
-                      <span className="gallery-envelope-meta">{highlights.join(' · ')}</span>
-                    ) : null;
-                  })()}
                 </div>
               </>
             );
             return (
-              <Link key={design.slug} className="gallery-item" href={`/create?design=${design.slug}`} aria-label={`Start with ${design.name}`}>
+              <HomeDesignCard key={design.slug} href={`/create?design=${design.slug}`} name={design.name}>
                 {card}
-              </Link>
+              </HomeDesignCard>
             );
           })}
         </div>
@@ -356,7 +296,7 @@ export default async function HomePage({
                 className="pagination-btn"
                 href={`/?${active ? `category=${encodeURIComponent(active)}&` : ''}page=${activePage - 1}#designs`}
               >
-                ← Previous designs
+                <GatherlyIcon name="back" size={16} /> Previous designs
               </Link>
             ) : null}
             {activePage < totalPages ? (
@@ -364,7 +304,7 @@ export default async function HomePage({
                 className="pagination-btn"
                 href={`/?${active ? `category=${encodeURIComponent(active)}&` : ''}page=${activePage + 1}#designs`}
               >
-                More designs →
+                More designs <GatherlyIcon name="forward" size={16} />
               </Link>
             ) : null}
             <span className="pagination-info">
@@ -388,76 +328,9 @@ export default async function HomePage({
           viewer={sampleViewer}
           alternate={{ designSlug: alternate.designSlug, card: alternate.card }}
         />
-      </section>
-
-      <section className="section home-guest-tools" id="more" aria-labelledby="guest-tools-title">
-        <div className="section-head">
-          <h2 id="guest-tools-title">Manage your event</h2>
-        </div>
-        <div className="more-grid">
-          {EXTRAS.map((extra) => (
-            <article className={`more-card more-card-${extra.visual}`} key={extra.title}>
-              <div className={`more-visual more-visual-${extra.visual}`} aria-hidden="true">
-                {extra.visual === 'checkin' ? (
-                  <div className="checkin-preview-panel">
-                    <div className="preview-topline"><span>Guest check-in</span><span className="preview-live"><i /> LIVE</span></div>
-                    <div className="checkin-preview-row"><span className="preview-avatar">AM</span><span><b>Amelia Hart</b><small>2 guests · Table 4</small></span><strong className="preview-check">✓</strong></div>
-                    <div className="preview-scan-line" />
-                  </div>
-                ) : extra.visual === 'seating' ? (
-                  <div className="seating-preview-panel">
-                    <div className="preview-topline"><span>Seating plan</span><span>12 guests</span></div>
-                    <div className="seating-preview-room">
-                      <div className="preview-table"><b>Table 1</b><i /><i /><i /><i /></div>
-                      <div className="preview-table preview-table-two"><b>Table 2</b><i /><i /><i /><i /></div>
-                      <span className="preview-seat-tag">Amelia</span>
-                    </div>
-                  </div>
-                ) : extra.visual === 'reminders' ? (
-                  <div className="reminder-preview-panel">
-                    <div className="preview-topline"><span>Send a reminder</span><span className="preview-draft">DRAFT</span></div>
-                    <div className="preview-message">A little note before Saturday…</div>
-                    <div className="preview-send-row"><span>To 8 guests who haven’t replied</span><b>Send</b></div>
-                  </div>
-                ) : (
-                  <div className="report-preview-panel">
-                    <div className="preview-topline"><span>Event report</span><span className="preview-download">↓ CSV</span></div>
-                    <div className="report-preview-count"><b>24</b><span>guests checked in</span></div>
-                    <div className="report-preview-bars"><i /><i /><i /><i /><i /><i /><i /></div>
-                    <div className="report-preview-footer"><span>RSVPs</span><span>Check-ins</span><span>Guest list</span></div>
-                  </div>
-                )}
-              </div>
-              <div className="more-card-copy">
-                <h3>{extra.title}</h3>
-                <p>{extra.body}</p>
-              </div>
-            </article>
-          ))}
-        </div>
-        <div className="together home-guest-tools-body" id="together">
-          <div className="together-copy">
-            <h3>Invite a co-host</h3>
-            <p>Share the guest list, RSVPs and check-in with co-hosts. You stay the owner.</p>
-          </div>
-          <div className="cohost-panel">
-            <p className="guide-panel-label">Hosts on “Amelia &amp; Jonah”</p>
-            <ul className="cohost-list">
-              <li>
-                <span>Amelia Hart</span>
-                <span className="cohost-role">Owner</span>
-              </li>
-              <li>
-                <span>Jonah Reed</span>
-                <span className="cohost-role">Co-host</span>
-              </li>
-              <li>
-                <span>Theo Marsh</span>
-                <span className="cohost-role">Co-host</span>
-              </li>
-            </ul>
-          </div>
-        </div>
+        <p className="home-tools-note" id="more">
+          Hosts can also check in guests, invite co-hosts and send reminders. Letter and Suite include seating plans.
+        </p>
       </section>
 
       <section className="section home-suite" id="suite" tabIndex={-1} aria-labelledby="suite-title">
@@ -478,13 +351,14 @@ export default async function HomePage({
           </div>
         </div>
         <div className="moments-promo-copy">
+          <p className="home-feature-tier">Suite</p>
           <h3 id="moments-title">Gatherly Moments</h3>
           <p className="moments-promo-lede">
             Suite hosts can collect guest photos by QR, review them privately and choose when to reveal the album.
           </p>
           <div className="moments-promo-actions">
-            <a className="btn btn-primary" href="https://moments.withgatherly.com" target="_blank" rel="noreferrer">
-              Explore Gatherly Moments <span aria-hidden="true">↗</span>
+            <a className="btn btn-primary" href="https://moments.withgatherly.com" target="_blank" rel="noreferrer" aria-label="Explore Gatherly Moments (opens in a new tab)">
+              Explore Gatherly Moments <GatherlyIcon name="external" size={16} />
             </a>
           </div>
         </div>
@@ -492,14 +366,15 @@ export default async function HomePage({
         </div>
       </section>
 
+      <HomePlanGuide />
       <HomeFaq />
 
       <section className="home-final-cta" aria-labelledby="final-cta-title">
-        <h2 id="final-cta-title">Ready to send an invitation?</h2>
+        <h2 id="final-cta-title">Your next invitation starts free.</h2>
         {showWorkspace ? (
           <Link href="/app/create" className="btn btn-primary btn-large">Create an invitation</Link>
         ) : (
-          <CreateCta signedIn={Boolean(user)} className="btn btn-primary btn-large">Create an invitation</CreateCta>
+          <CreateCta signedIn={Boolean(user)} className="btn btn-primary btn-large">{user ? 'Create an invitation' : 'Create a free invitation'}</CreateCta>
         )}
       </section>
 
@@ -513,6 +388,7 @@ export default async function HomePage({
           <p className="muted small">
             Invitations, envelopes and replies for the events you host.
           </p>
+          <p className="muted small">Gatherly for iOS and Android is coming soon.</p>
         </div>
         <nav className="footer-col" aria-label="Product">
           <h3>Product</h3>
@@ -527,6 +403,12 @@ export default async function HomePage({
           {!showWorkspace && <Link href="/create">Create an invitation</Link>}
           {user ? <Link href="/app">Your invitations</Link> : <Link href="/sample">Sample invitation</Link>}
           {user ? <SignOutButton /> : <Link href="/signin">Sign in</Link>}
+        </nav>
+        <nav className="footer-col" aria-label="Information">
+          <h3>Information</h3>
+          <Link href="/privacy">Privacy policy</Link>
+          <Link href="/terms">Terms of use</Link>
+          <Link href="/support">Support</Link>
         </nav>
       </footer>
     </div>

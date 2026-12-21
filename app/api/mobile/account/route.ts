@@ -26,7 +26,7 @@ export async function PATCH(request: Request) {
   try {
     const user = await mobileUserFromRequest(request);
     if (!user) return error('Sign in again to continue.', 401);
-    if (!rateLimit('mobile-account:' + user.id, 20, 15 * 60_000).ok) return error('Too many changes. Try again later.', 429);
+    if (!(await rateLimit('mobile-account:' + user.id, 20, 15 * 60_000)).ok) return error('Too many changes. Try again later.', 429);
     const body = await readMobileInvitationBody(request);
     if (!body || typeof body !== 'object' || Array.isArray(body)) return error('Invalid settings.', 400);
     const input = body as Record<string, unknown>;

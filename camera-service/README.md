@@ -77,6 +77,23 @@ Use a private bucket with public access blocked. Do not reuse the public
 invitation-art bucket. The Gatherly app also needs the camera bucket settings
 so its existing daily image sweep can clean up deleted-event photos.
 
+Optional upload safeguards can be configured per service process.
+
+```text
+CAMERA_MAX_EVENT_PHOTOS=10000
+CAMERA_MAX_ACTIVE_UPLOADS=24
+CAMERA_UPLOADS_PER_MINUTE=600
+```
+
+The photo cap counts all photo records for the event, including removed photos,
+and is enforced under the event database lock across workers. The active upload
+and request limits are per process. The request window uses the socket peer and
+event, so a reverse proxy can cause multiple guests to share one window. Set
+appropriate limits at the trusted edge for client-level protection and tune the
+service values for expected traffic. Failed or interrupted uploads can leave
+unreferenced objects, particularly if a database commit has an unknown outcome.
+Use the existing object sweep to remove unreferenced objects.
+
 ## Run locally
 
 From the repository root, install the service dependencies once, start Gatherly with `npm run dev`,

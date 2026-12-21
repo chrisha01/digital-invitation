@@ -29,7 +29,7 @@ export async function POST(request: Request) {
   try {
     const user = await mobileUserFromRequest(request);
     if (!user) return NextResponse.json({ error: 'Sign in again to continue.' }, { status: 401, headers });
-    const limit = rateLimit('mobile-invitation-create:' + user.id, 30, 60 * 60 * 1000);
+    const limit = (await rateLimit('mobile-invitation-create:' + user.id, 30, 60 * 60 * 1000));
     if (!limit.ok) return NextResponse.json(tooManyRequests(limit.retryAfterSeconds), {
       status: 429, headers: { ...headers, 'retry-after': String(limit.retryAfterSeconds) },
     });

@@ -3,9 +3,11 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import EnvelopeCard from './EnvelopeCard';
 import InvitationCard from './InvitationCard';
+import ImmersivePlayer from './immersive/ImmersivePlayer';
+import { isImmersiveId } from './immersive/scene-types';
 import RsvpForm from './RsvpForm';
 import GiftLinkCard, { GiftLinkList } from './GiftLinkCard';
-import { IconLabel } from './GatherlyIcon';
+import GatherlyIcon, { IconLabel } from './GatherlyIcon';
 import { focusSampleTarget } from './home/sample-focus';
 import { readableOn, withAlpha } from '@/lib/color';
 import { envelopeAnimation } from '@/lib/envelope-animations';
@@ -121,9 +123,9 @@ export default function GuestView({
   const focusFrom = useRef<Element | null>(null);
   const isSample = Boolean(sampleReply);
   const timers = useRef<number[]>([]);
-  const opening = envelopeAnimation(
-    resolveEnvelope(inv.envelope, inv.designSlug).openAnimation,
-  );
+  const resolvedEnvelope = resolveEnvelope(inv.envelope, inv.designSlug);
+  const immersive = isImmersiveId(resolvedEnvelope.templateId) ? resolvedEnvelope.templateId : null;
+  const opening = envelopeAnimation(resolvedEnvelope.openAnimation);
   const calendarHref = icsHref(inv);
 
   useEffect(() => () => timers.current.forEach((id) => window.clearTimeout(id)), []);
@@ -219,7 +221,12 @@ export default function GuestView({
         ['--hint-ink' as string]: withAlpha(readableOn(inv.backdrop.color1), 0.62),
       }}
     >
-      {envelopeVisible ? (
+      {immersive && inv.envelope.enabled && stage !== 'page' ? (
+        <ImmersivePlayer key={immersive} kind={immersive} envelope={resolvedEnvelope}
+          recipient={printedName} monogram={inv.event.host} card={<InvitationCard inv={inv} />} onContinue={showInvitationPage} />
+      ) : null}
+
+      {envelopeVisible && !immersive ? (
         <>
         <div className="envelope-experience">
         <div className={`envelope-stage${leavingEnvelope ? ' is-leaving' : ''}`}>
@@ -474,7 +481,7 @@ export default function GuestView({
                 ) : null}
                 {block.type === 'link' && block.url ? (
                   <a className="guest-link" href={block.url} target="_blank" rel="noreferrer">
-                    {block.title.trim() ? `Visit ${block.title.trim()}` : 'Visit link'} →
+                    {block.title.trim() ? `Visit ${block.title.trim()}` : 'Visit link'} <GatherlyIcon name="external" size={15} />
                   </a>
                 ) : null}
               </section>

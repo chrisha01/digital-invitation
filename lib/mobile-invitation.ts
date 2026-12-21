@@ -13,6 +13,9 @@ type MobileFields = {
   startsAt?: string | null;
   timeZone?: string;
   design?: string;
+  description?: string;
+  dressCode?: string;
+  giftNote?: string;
 };
 
 type Parsed = { ok: true; value: MobileFields } | { ok: false; error: string };
@@ -45,7 +48,8 @@ export function parseMobileFields(body: unknown, creating: boolean): Parsed {
   }
   const input = body as Record<string, unknown>;
   const value: MobileFields = {};
-  const limits = { title: 100, host: 100, occasion: 100, location: 160, address: 200 } as const;
+  const limits = { title: 100, host: 100, occasion: 100, location: 160, address: 200,
+    description: 1000, dressCode: 160, giftNote: 500 } as const;
   for (const key of Object.keys(limits) as (keyof typeof limits)[]) {
     if (input[key] === undefined) continue;
     if (typeof input[key] !== 'string' || input[key].length > limits[key]) {
@@ -119,6 +123,9 @@ export function applyMobileFields(inv: Invitation, fields: MobileFields, creatin
     if (!creating && layer('Hosts')?.text === oldHost && oldHost !== oldTitle) setLayer('Hosts', fields.host);
   }
   if (fields.occasion !== undefined) setLayer('Occasion', fields.occasion);
+  if (fields.description !== undefined) inv.event.description = fields.description;
+  if (fields.dressCode !== undefined) inv.event.dressCode = fields.dressCode;
+  if (fields.giftNote !== undefined) inv.event.guestInfo = { ...inv.event.guestInfo, giftNote: fields.giftNote };
   if (fields.location !== undefined) {
     inv.event.location = fields.location;
     setLayer('Venue', fields.location);

@@ -1,5 +1,6 @@
 'use client';
 
+import GatherlyIcon from '@/components/GatherlyIcon';
 import Link from 'next/link';
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import GuestView from '@/components/GuestView';
@@ -218,7 +219,7 @@ export default function GuideSteps({ sample, viewer, alternate }: {
         </div>
         <div className={styles.foot}>
           <p>Demo data only. Nothing is sent or saved.</p>
-          <Link href="/sample">Open full sample <span aria-hidden="true">↗</span></Link>
+          <Link href="/sample">Open full sample <GatherlyIcon name="external" size={16} /></Link>
         </div>
       </div>
     </div>

@@ -243,6 +243,24 @@ export async function getStoredImage(key: string): Promise<{ bytes: Uint8Array; 
   }
 }
 
+/** Private camera bytes for the authenticated moderation review route only. */
+export async function getPrivateCameraImage(key: string): Promise<{ bytes: Uint8Array; contentType: string } | null> {
+  if (!key.startsWith('camera/')) return null;
+  const localRoot = localObjectRoot('CAMERA_LOCAL_STORAGE_DIR');
+  if (localRoot) {
+    const bytes = await getLocalObject(localRoot, key);
+    return bytes ? { bytes, contentType: 'image/jpeg' } : null;
+  }
+  const { client, settings: current } = privateStorage();
+  try {
+    const object = await client.send(new GetObjectCommand({ Bucket: current.bucket, Key: key }));
+    return object.Body ? { bytes: await object.Body.transformToByteArray(), contentType: object.ContentType || 'application/octet-stream' } : null;
+  } catch (error) {
+    if ((error as { $metadata?: { httpStatusCode?: number } }).$metadata?.httpStatusCode === 404) return null;
+    throw error;
+  }
+}
+
 /**
  * Measures one account's stored invitation artwork before accepting another
  * upload. Stop once the object-count ceiling is crossed; callers serialize this

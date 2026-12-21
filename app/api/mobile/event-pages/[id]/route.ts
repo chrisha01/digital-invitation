@@ -5,6 +5,7 @@ import { eventInstant } from '@/lib/event-page-calendar';
 import { eventPagesAllowed } from '@/lib/plan-caps';
 import { rateGate } from '@/lib/rate-limit';
 import { getInvitation, ownerPlan } from '@/lib/store';
+import { moderationActor, moderationExcluded } from '@/lib/moderation';
 
 export const dynamic = 'force-dynamic';
 
@@ -33,6 +34,13 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     if (!inv || !published || published.visibility !== 'public' || !await eventPagesAllowed(await ownerPlan(inv.ownerId))) {
       return respond({ error: 'Event Page not found.' }, 404);
     }
+    const viewer = await moderationActor(request);
+    const ownerKey = inv.ownerId ? 'user:' + inv.ownerId : undefined;
+    if ((await moderationExcluded('event', id, [{ id, subject: ownerKey }], viewer?.key)).has(id)) {
+      return respond({ error: 'Event Page not found.' }, 404);
+    }
+    const excludedPhotos = await moderationExcluded('photo', id,
+      (published.gallery ?? []).map(photo => ({ id: photo.id, subject: ownerKey })), viewer?.key);
     const config = publicEventPageConfig(published);
     const sections: Section[] = [];
     const add = (key: EventPageSection, title: string, items: Item[]) => {
@@ -78,7 +86,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
             ...(directions ? [{ title: 'Open directions', url: directions }] : []),
           ]); break;
         }
-        case 'gallery': add(key, 'Gallery', (config.gallery ?? []).map(photo => ({
+        case 'gallery': add(key, 'Gallery', (config.gallery ?? []).filter(photo => !excludedPhotos.has(photo.id)).map(photo => ({
           title: photo.caption || undefined,
           image: '/api/event-pages/' + encodeURIComponent(id) + '/assets/gallery-' + encodeURIComponent(photo.id),
         }))); break;

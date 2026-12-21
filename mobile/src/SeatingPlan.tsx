@@ -1,9 +1,12 @@
+import { fetchWithDeadline } from './fetch-with-deadline';
 import InlineFeedback from './InlineFeedback';
+import { ContentSkeleton } from './WorkspaceMotion';
 import DirectionalChevron from './DirectionalChevron';
+import WorkspaceIcon, { type WorkspaceIconName } from './WorkspaceIcon';
 import { FloatingBackFrame, floatingBackSpacing } from './FloatingInvitationFrame';
 import { Component, useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import {
-  ActivityIndicator, Alert, BackHandler, KeyboardAvoidingView, PanResponder, Platform,
+  Alert, BackHandler, KeyboardAvoidingView, PanResponder, Platform,
   Pressable, ScrollView, StyleSheet, Text, TextInput, View,
 } from 'react-native';
 import Svg, { Circle, Defs, Pattern, Rect } from 'react-native-svg';
@@ -45,7 +48,7 @@ const initials = (name: string) => name.trim().split(/\s+/).slice(0, 2).map(word
 async function request(id: string, token: string, body?: object, signal?: AbortSignal): Promise<ResponseData> {
   let response: Response;
   try {
-    response = await fetch(apiOrigin() + '/api/mobile/invitations/' + encodeURIComponent(id) + '/seating', {
+    response = await fetchWithDeadline(apiOrigin() + '/api/mobile/invitations/' + encodeURIComponent(id) + '/seating', {
       method: body ? 'PUT' : 'GET', signal,
       headers: { Accept: 'application/json', Authorization: 'Bearer ' + token,
         ...(body ? { 'Content-Type': 'application/json' } : {}) },
@@ -104,12 +107,12 @@ function autoPlace(plan: Plan, guests: Guest[]): Plan {
   return next;
 }
 
-function Action({ title, onPress, primary = false, disabled = false }: {
-  title: string; onPress: () => void; primary?: boolean; disabled?: boolean;
+function Action({ title, onPress, primary = false, disabled = false, icon }: {
+  title: string; onPress: () => void; primary?: boolean; disabled?: boolean; icon?: WorkspaceIconName;
 }) {
-  return <Pressable accessibilityRole="button" accessibilityState={{ disabled }} disabled={disabled} onPress={onPress}
+  return <Pressable accessibilityRole="button" accessibilityLabel={title} accessibilityState={{ disabled }} disabled={disabled} onPress={onPress}
     style={[s.action, primary && s.primary, disabled && s.disabled]}>
-    <Text style={[s.actionText, primary && s.primaryText]}>{title}</Text>
+    {icon ? <WorkspaceIcon name={icon} size={19} color={c.ink} /> : <Text style={[s.actionText, primary && s.primaryText]}>{title}</Text>}
   </Pressable>;
 }
 
@@ -324,7 +327,7 @@ export default function SeatingPlan({ id, token, onBack, onExpired }: Props) {
     <FloatingBackFrame label="Invitation" onBack={leave}>{onScroll => (
     <ScrollView onScroll={onScroll} scrollEventThrottle={16} ref={scroll} contentContainerStyle={[s.content, floatingBackSpacing]} keyboardShouldPersistTaps="handled" scrollEnabled={!dragging}>
             <Text accessibilityRole="header" style={s.title}>Seating plan</Text>
-      {loading && <ActivityIndicator color={c.accentText} />}
+      {loading && !data && <ContentSkeleton kind="floor" label="Loading seating plan" />}
       {!!error && <InlineFeedback tone="error">{error}</InlineFeedback>}
       {!loading && !data && <Action title="Try again" onPress={reload} />}
       {data && !data.allowed && <View style={s.panel}><Text style={s.heading}>Letter and Suite</Text>
@@ -487,10 +490,10 @@ function Position({ x, y, rotation, onChange }: {
   x: number; y: number; rotation: number; onChange: (patch: { x?: number; y?: number; rotation?: number }) => void;
 }) {
   return <><Text style={s.label}>Position and rotation</Text><View style={s.row}>
-    <Action title="←" onPress={() => onChange({ x: clamp(x - 4, 4, 96) })} />
-    <Action title="→" onPress={() => onChange({ x: clamp(x + 4, 4, 96) })} />
-    <Action title="↑" onPress={() => onChange({ y: clamp(y - 4, 6, 94) })} />
-    <Action title="↓" onPress={() => onChange({ y: clamp(y + 4, 6, 94) })} />
+    <Action title="Move left" icon="back" onPress={() => onChange({ x: clamp(x - 4, 4, 96) })} />
+    <Action title="Move right" icon="forward" onPress={() => onChange({ x: clamp(x + 4, 4, 96) })} />
+    <Action title="Move up" icon="up" onPress={() => onChange({ y: clamp(y - 4, 6, 94) })} />
+    <Action title="Move down" icon="down" onPress={() => onChange({ y: clamp(y + 4, 6, 94) })} />
     <Action title="Rotate" onPress={() => onChange({ rotation: (rotation + 15) % 360 })} />
   </View></>;
 }

@@ -3,6 +3,7 @@ import { eventEditorUserFromRequest as currentUserFromRequest } from '@/lib/even
 import { draftProofFromRequest, hasDraftAccess } from '@/lib/draft-access';
 import { getPool } from '@/lib/db';
 import { rateGate } from '@/lib/rate-limit';
+import { hasContentRules } from '@/lib/content-rules';
 import {
   imageStorageUsage,
   MAX_ACCOUNT_IMAGE_BYTES,
@@ -75,6 +76,10 @@ export async function POST(request: Request) {
       );
     }
     return gate.applyCookie(NextResponse.json({ error: 'Sign in first.' }, { status: 401 }));
+  }
+
+  if (!await hasContentRules('user:' + user.id)) {
+    return gate.applyCookie(NextResponse.json({ error: 'Accept the content rules before uploading.', code: 'CONTENT_RULES_REQUIRED' }, { status: 403 }));
   }
 
   if (!storageConfigured()) {

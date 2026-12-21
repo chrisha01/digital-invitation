@@ -32,6 +32,15 @@ async function readEditorSession(token?: string) {
   } catch { return null; }
 }
 
+/** Resolve a limited editor session only for its own invitation. */
+export async function editorUserFromRequest(request: Request, invitationId?: string) {
+  if (!invitationId) return null;
+  const token = request.headers.get('cookie')?.split(';').map(part => part.trim())
+    .find(part => part.startsWith(EDITOR_COOKIE + '='))?.slice(EDITOR_COOKIE.length + 1);
+  const session = await readEditorSession(token);
+  return session?.invitationId === invitationId ? session.user : null;
+}
+
 export function editorCookieOptions() {
   return { ...sessionCookieOptions(), maxAge: EDITOR_SESSION_SECONDS };
 }

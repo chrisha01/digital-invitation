@@ -28,11 +28,16 @@ export type AdminAccess = { status: 'disabled' | 'signed-out' | 'forbidden' | 'm
 type Operator = { status: 'eligible'; user: SessionUser; session: string; secret: Buffer; token?: string } |
   { status: 'disabled' | 'signed-out' | 'forbidden' };
 
-async function currentOperator(onStage?: (stage: AdminUnlockStage) => void): Promise<Operator> {
+type OperatorCookies = Pick<Awaited<ReturnType<typeof cookies>>, 'get'>;
+
+async function currentOperator(
+  onStage?: (stage: AdminUnlockStage) => void,
+  requestCookies?: OperatorCookies,
+): Promise<Operator> {
   const operators = parseAdminTotpSecrets(process.env.ADMIN_TOTP_SECRETS);
   if (!operators || !authEmailOrigin()) return { status: 'disabled' };
   onStage?.('operator-cookies');
-  const jar = await cookies();
+  const jar = requestCookies ?? await cookies();
   const session = jar.get(SESSION_COOKIE)?.value;
   if (!session) return { status: 'signed-out' };
   onStage?.('operator-session');
@@ -85,10 +90,14 @@ export type AdminUnlockStage = 'operator-check' | 'operator-cookies' | 'operator
   'account-lock' | 'state-init' | 'state-lock' | 'db-clock' | 'code-check' |
   'attempt-write' | 'grant-write' | 'transaction-commit' | 'transaction-rollback' | 'response';
 
-export async function unlockAdmin(code: string, onStage?: (stage: AdminUnlockStage) => void): Promise<UnlockResult> {
+export async function unlockAdmin(
+  code: string,
+  onStage?: (stage: AdminUnlockStage) => void,
+  requestCookies?: OperatorCookies,
+): Promise<UnlockResult> {
   if (!isAdminTotpCode(code)) return { status: 'invalid' };
   onStage?.('operator-check');
-  const operator = await currentOperator(onStage);
+  const operator = await currentOperator(onStage, requestCookies);
   if (operator.status !== 'eligible') return { status: operator.status };
   const { user, session, secret } = operator;
   onStage?.('db-connect');

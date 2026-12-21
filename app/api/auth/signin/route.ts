@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { issueSession, SESSION_COOKIE, sessionCookieOptions, verifyUser } from '@/lib/auth';
 import { rateGate, rateLimit, tooManyRequests } from '@/lib/rate-limit';
 import { applyDraftClaim } from '@/lib/draft-access';
+import { readJsonObject } from '@/lib/bounded-json';
 
 export const dynamic = 'force-dynamic';
 
@@ -15,19 +16,16 @@ export async function POST(request: Request) {
     const gate = await rateGate(request, 'signin', PER_CALLER, WINDOW_MS);
     if (!gate.ok) return gate.response;
 
-    const body = (await request.json().catch(() => null)) as
-      | { email?: string; password?: string }
-      | null;
-
-    const email = (body?.email ?? '').trim();
-    const password = body?.password ?? '';
-    if (!email || !password) {
+    const body = await readJsonObject(request, 4096);
+    const email = typeof body?.email === 'string' ? body.email.trim() : '';
+    const password = typeof body?.password === 'string' ? body.password : '';
+    if (!email || email.length > 200 || !password || password.length > 200) {
       return gate.applyCookie(
         NextResponse.json({ error: 'Enter your email and password.' }, { status: 400 }),
       );
     }
 
-    const address = rateLimit(`signin:address:${email.toLowerCase()}`, PER_ADDRESS, WINDOW_MS);
+    const address = (await rateLimit(`signin:address:${email.toLowerCase()}`, PER_ADDRESS, WINDOW_MS));
     if (!address.ok) {
       return gate.applyCookie(
         NextResponse.json(tooManyRequests(address.retryAfterSeconds), {

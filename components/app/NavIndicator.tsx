@@ -57,6 +57,9 @@ export default function NavIndicator() {
       if (next.pathname === window.location.pathname && next.search === window.location.search) {
         return;
       }
+      // Workspace routes have their own skeleton boundary. Leave it visible.
+      if (next.pathname !== window.location.pathname &&
+        (next.pathname === '/app' || next.pathname.startsWith('/app/'))) return;
 
       if (timer.current !== null) window.clearTimeout(timer.current);
       timer.current = window.setTimeout(() => setPending(true), DELAY_MS);

@@ -6,6 +6,8 @@ import { eventPageAssetImages, initialEventPage, parseEventPage, type EventPageS
 import { discardImages, imageUrls, retainedEventPageImages } from '@/lib/images';
 import { isLegacyPublicImageUrl } from '@/lib/storage';
 import { getInvitation, mutateInvitation, ownerPlan } from '@/lib/store';
+import { failsModerationFilter } from '@/lib/moderation';
+import { hasContentRules } from '@/lib/content-rules';
 
 export const dynamic = 'force-dynamic';
 const response = (body: unknown, status = 200) => NextResponse.json(body, {
@@ -26,8 +28,15 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
   const action = body?.action;
   if (action !== 'save' && action !== 'publish' && action !== 'unpublish') return response({ error: 'Invalid action.' }, 400);
   if (action !== 'save' && !isOwner(inv, user)) return response({ error: 'Only the owner can publish or unpublish.' }, 403);
+  if (action === 'publish' && !await hasContentRules('user:' + user.id)) {
+    return response({ error: 'Accept the content rules before publishing.', code: 'CONTENT_RULES_REQUIRED' }, 403);
+  }
   const config = action === 'unpublish' ? null : parseEventPage(body?.config, { allowIncomplete: action === 'save' });
   if (action !== 'unpublish' && !config) return response({ error: 'Complete the title and any schedule or FAQ entries before saving.' }, 400);
+  if (action === 'publish' && config?.visibility === 'public' &&
+      failsModerationFilter([config.title, config.description, config.publicHost ?? '', config.publicArea ?? ''].join(' '))) {
+    return response({ error: 'Please revise the public event text before publishing.' }, 400);
+  }
   if (action === 'publish' && imageUrls(inv).some(isLegacyPublicImageUrl)) {
     return response({ error: 'Replace or remove images using old public storage links before publishing a private invitation.' }, 409);
   }

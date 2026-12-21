@@ -1,4 +1,5 @@
 import * as SecureStore from 'expo-secure-store';
+import type { EventSuggestion } from '../../lib/ai-event';
 
 export type User = { id: string; name: string; email: string; plan: 'note' | 'letter' | 'suite' };
 export type Invitation = {
@@ -12,11 +13,11 @@ export type PlanOffer = { key: User['plan']; name: string; amount: string; blurb
 export type InvitationInput = {
   title: string; startsAt: string | null; timeZone: string; location: string; address: string; host: string; occasion: string;
   design?: string;
+  description?: string; dressCode?: string; giftNote?: string;
 };
 export type PublicEvent = {
   id: string; title: string; host: string; startsAt: string | null; area: string; background: string;
 };
-
 export type HostNotification = {
   id: string; invitationId: string; invitationTitle: string; guestName: string;
   status: 'yes' | 'no' | 'maybe'; createdAt: string; readAt: string | null;
@@ -45,9 +46,17 @@ export class ApiError extends Error {
   constructor(message: string, public status: number) { super(message); }
 }
 
-async function request<T>(path: string, options: { token?: string; body?: unknown; signal?: AbortSignal; method?: 'POST' | 'PATCH' | 'DELETE' } = {}): Promise<T> {
-  const { token, body, signal, method } = options;
-  const response = await fetch(origin() + path, {
+async function request<T>(path: string, options: { token?: string; body?: unknown; signal?: AbortSignal; method?: 'POST' | 'PATCH' | 'DELETE'; timeoutMs?: number } = {}): Promise<T> {
+  const { token, body, signal, method, timeoutMs = 20000 } = options;
+  const url = origin() + path;
+  const controller = new AbortController();
+  let timedOut = false;
+  const cancel = () => controller.abort();
+  if (signal?.aborted) cancel();
+  else signal?.addEventListener('abort', cancel);
+  const timer = setTimeout(() => { timedOut = true; controller.abort(); }, timeoutMs);
+  try {
+    const response = await fetch(url, {
     method: method ?? (body === undefined ? 'GET' : 'POST'),
     headers: {
       Accept: 'application/json',
@@ -57,19 +66,33 @@ async function request<T>(path: string, options: { token?: string; body?: unknow
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     // The server may use a cookie for its sign-in rate limiter on local hosts.
     credentials: 'include',
-    signal,
-  }).catch((error: unknown) => {
-    if (error instanceof Error && error.name === 'AbortError') throw error;
-    if (error instanceof Error && error.message.includes('EXPO_PUBLIC_API_URL')) throw error;
+    signal: controller.signal,
+    });
+    const data = await response.json().catch((error: unknown) => {
+      if (controller.signal.aborted) throw error;
+      return null;
+    }) as (T & { error?: string }) | null;
+    if (!response.ok) throw new ApiError(data?.error || 'Gatherly could not complete the request.', response.status);
+    if (!data) throw new ApiError('Gatherly returned an unexpected response.', response.status);
+    return data;
+  } catch (error: unknown) {
+    if (signal?.aborted) {
+      const aborted = new Error('Request cancelled.');
+      aborted.name = 'AbortError';
+      throw aborted;
+    }
+    if (timedOut) throw new Error('Gatherly took too long to respond. Please try again.');
+    if (error instanceof ApiError) throw error;
     throw new Error('Could not reach Gatherly. Check your connection and API address.');
-  });
-  const data = await response.json().catch(() => null) as (T & { error?: string }) | null;
-  if (!response.ok) throw new ApiError(data?.error || 'Gatherly could not complete the request.', response.status);
-  if (!data) throw new ApiError('Gatherly returned an unexpected response.', response.status);
-  return data;
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener('abort', cancel);
+  }
 }
 
 export const api = {
+  eventSuggestion: (token: string | undefined, prompt: string, timeZone: string) =>
+    request<{ suggestion: EventSuggestion }>('/api/ai/event-suggestion', { token, body: { prompt, timeZone, aiConsent: true }, timeoutMs: 45000 }),
   pushDevice: async (token: string | null, device: string, removalKey?: string) => {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 5000);
@@ -99,10 +122,10 @@ export const api = {
     request<{ invitation: Invitation }>('/api/mobile/invitations', { token, body: input }),
   updateInvitation: (id: string, input: Partial<InvitationInput>, token: string) =>
     request<{ invitation: Invitation }>(`/api/mobile/invitations/${encodeURIComponent(id)}`, { token, body: input, method: 'PATCH' }),
-  explore: (city: string, offset: number, signal?: AbortSignal) => {
+  explore: (city: string, offset: number, signal?: AbortSignal, token?: string | null) => {
     const params = new URLSearchParams();
     if (city.trim()) params.set('city', city.trim());
     if (offset) params.set('offset', String(offset));
-    return request<{ events: PublicEvent[]; hasMore: boolean }>(`/api/discover/events?${params.toString()}`, { signal });
+    return request<{ events: PublicEvent[]; hasMore: boolean }>(`/api/discover/events?${params.toString()}`, { signal, token: token || undefined });
   },
 };

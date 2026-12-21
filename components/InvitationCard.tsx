@@ -14,6 +14,8 @@ import type { Invitation, TextLayer } from '@/lib/types';
 const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n));
 const round = (n: number) => Math.round(n * 10) / 10;
 const signatureCardStyle: Record<string, string> = {
+  'imperial-vault': 'vault', 'celestial-letter': 'night-letter', 'secret-garden-bloom': 'bloom',
+  'grand-theatre': 'stage', 'crystal-chamber': 'crystal', 'japanese-puzzle': 'wood',
   'the-heirloom': 'heirloom', 'the-silk-veil': 'silk', 'the-grand-affair': 'grand',
   'the-secret-garden': 'garden', 'the-postmark': 'postmark', 'the-sculpture': 'sculpture',
   'the-celestial': 'celestial', 'the-wonderland': 'wonderland', 'the-origami': 'origami', 'the-epoque': 'epoque',

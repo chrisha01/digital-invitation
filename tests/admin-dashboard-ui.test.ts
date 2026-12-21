@@ -7,7 +7,10 @@ const { adminAccess, getAdminOverview } = vi.hoisted(() => ({
   getAdminOverview: vi.fn(),
 }));
 vi.mock('@/lib/admin-access', () => ({ adminAccess }));
-vi.mock('@/lib/admin-data', () => ({ getAdminOverview }));
+vi.mock('@/lib/admin-data', () => ({
+  getAdminOverview,
+  listAdminAccounts: async () => ({ accounts: [], total: 0, page: 1, pageSize: 25 }),
+}));
 vi.mock('@/app/admin/actions', () => {
   // Vitest doesn't compile Next's server-action references. Give React the
   // form metadata it normally gets from the framework at build time.
@@ -30,7 +33,7 @@ const overview = {
 };
 
 async function renderAdmin() {
-  return renderToStaticMarkup(await AdminPage());
+  return renderToStaticMarkup(await AdminPage({}));
 }
 
 describe('admin dashboard', () => {
@@ -45,7 +48,7 @@ describe('admin dashboard', () => {
     ['signed-out', '/signin?next=%2Fadmin'], ['mfa-required', '/admin/unlock'],
   ])('gates %s before reading any overview data', async (status, target) => {
     adminAccess.mockResolvedValue({ status });
-    await expect(AdminPage()).rejects.toThrow(target);
+    await expect(AdminPage({})).rejects.toThrow(target);
     expect(getAdminOverview).not.toHaveBeenCalled();
   });
 

@@ -35,7 +35,16 @@
 .phaseBadge { display: inline-flex; align-items: center; width: fit-content; padding: 4px 9px; margin-left: 6px; border: 1px solid var(--line); border-radius: 999px; color: var(--accent-text); font-size: 12px; font-weight: 650; }
 .phase .phaseBadge { margin-left: 0; }
 .calendar { width: fit-content; margin-top: 14px; }
-.calendar summary { cursor: pointer; color: var(--accent-text); font-weight: 600; padding: 8px 0; }
+.calendar summary { display: inline-flex; align-items: center; gap: 7px; cursor: pointer; color: var(--accent-text); font-weight: 600; min-height: 44px; }
+.calendar summary::-webkit-details-marker { display: none; }
+.calendar summary::marker { content: ''; }
+.calendar summary .actionIcon:last-child { width: 15px; height: 15px; transition: transform 160ms ease; }
+.calendar[open] summary .actionIcon:last-child { transform: rotate(180deg); }
+.actionIcon { display: inline-block; width: 1em; height: 1em; vertical-align: -.13em; flex: none; fill: none;
+  stroke: currentColor; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; }
+@media (prefers-reduced-motion: reduce) {
+  .calendar summary .actionIcon:last-child { transition: none; }
+}
 .calendar > div { display: grid; gap: 8px; padding: 8px 0; }
 .calendar a { color: var(--accent-text); text-underline-offset: 3px; }
 .calendar small { color: var(--muted); }

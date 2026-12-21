@@ -109,7 +109,7 @@ export async function sendEmail(
   const template = templateId && email.template && Object.values(email.template.variables).every((value) => value.length <= 2000)
     ? { id: templateId, variables: email.template.variables }
     : undefined;
-  const signal = options || template ? AbortSignal.timeout(options?.timeoutMs ?? 10_000) : undefined;
+  const signal = AbortSignal.timeout(options?.timeoutMs ?? 10_000);
   let res: Response;
   try {
     res = await fetch(endpoint, {

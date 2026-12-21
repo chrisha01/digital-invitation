@@ -23,6 +23,9 @@
   width: min(100%, calc((100dvh - 32px) / .7), 560px);
 }
 
+.immersive { width: min(100%, calc((100dvh - 64px) * 1.2), 560px); }
+.immersiveActions { display: flex; justify-content: center; gap: 16px; }
+
 .openButton {
   display: block;
   padding: 0;

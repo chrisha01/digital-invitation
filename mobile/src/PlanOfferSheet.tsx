@@ -1,13 +1,13 @@
 import InlineFeedback from './InlineFeedback';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
-import { ActivityIndicator, Alert, Animated, Modal, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Animated, Modal, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { WebView } from 'react-native-webview';
+import { usePlayBillingContext } from './PlayBillingProvider';
 import Svg, { G, Path, Rect } from 'react-native-svg';
 import { api, ApiError, type PlanOffer, type User } from './api';
 import WorkspaceIcon from './WorkspaceIcon';
 import Pressable from './IconInteraction';
-import { MotionReveal, useReducedMotion, workspaceMotion } from './WorkspaceMotion';
+import { ContentSkeleton, MotionReveal, useReducedMotion, workspaceMotion } from './WorkspaceMotion';
 import { workspaceTheme as theme } from './workspace-theme';
 
 export type PlanFeature = 'Event Pages' | 'Seating plan' | 'Gatherly Moments' | 'More invitations' | 'More guests';
@@ -19,7 +19,7 @@ export function featureLocked(plan: User['plan'], feature: PlanFeature) { return
 
 type Props = {
   feature: PlanFeature | null; token: string; currentPlan: User['plan']; coHost?: boolean;
-  onClose: () => void; onPlanChanged: (plan: User['plan']) => void; onExpired: () => void;
+  onClose: () => void; onExpired: () => void;
 };
 
 /** Stationery motifs distinguish the tiers without relying on colour alone. */
@@ -60,94 +60,67 @@ function PlanButton({ children, disabled, onPress }: { children: ReactNode; disa
   </Animated.View>;
 }
 
-export default function PlanOfferSheet({ feature, token, currentPlan, coHost, onClose, onPlanChanged, onExpired }: Props) {
+export default function PlanOfferSheet({ feature, token, currentPlan, coHost, onClose, onExpired }: Props) {
   const [plans, setPlans] = useState<PlanOffer[]>([]);
-  const [available, setAvailable] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [checkout, setCheckout] = useState<{ url: string; returnOrigin: string } | null>(null);
   const reduced = useReducedMotion();
   const [attempt, setAttempt] = useState(0);
   const report = useCallback((problem: unknown) => {
     if (problem instanceof ApiError && problem.status === 401) { onExpired(); return; }
     setError(problem instanceof Error ? problem.message : 'Could not load plan options.');
   }, [onExpired]);
+  const play = usePlayBillingContext();
   useEffect(() => {
     let active = true;
     void api.plans(token).then(result => {
-      if (active) { setPlans(result.plans); setAvailable(result.checkoutAvailable); }
+      if (active) setPlans(result.plans);
     }).catch(problem => { if (active) report(problem); }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [token, attempt, report]);
 
-  async function start(plan: 'letter' | 'suite') {
-    if (busy) return;
-    setBusy(true); setError('');
-    try {
-      const result = await api.checkout(token, plan);
-      const url = new URL(result.url);
-      if (url.protocol !== 'https:' || url.hostname !== 'bayadgate.com' || !result.returnOrigin) throw new Error('Checkout is unavailable.');
-      setCheckout({ url: result.url, returnOrigin: result.returnOrigin });
-    } catch (problem) { report(problem); }
-    finally { setBusy(false); }
-  }
-  async function confirm(intent: string) {
-    setCheckout(null); setBusy(true); setError('');
-    try {
-      const result = await api.confirmCheckout(token, intent);
-      const session = await api.session(token);
-      onPlanChanged(session.user.plan);
-      if (result.confirmed) { onClose(); Alert.alert('Plan updated', 'Your account is ready to use the new plan.'); }
-      else setError('Payment is not confirmed yet. Check your plan again before paying again.');
-    } catch (problem) { report(problem); }
-    finally { setBusy(false); }
-  }
-  function navigate(url: string) {
-    try {
-      const parsed = new URL(url);
-      if (checkout && parsed.origin === checkout.returnOrigin && parsed.pathname === '/app/account') {
-        const intent = parsed.searchParams.get('bayadgate_intent');
-        if (intent && parsed.searchParams.get('paid') === '1') void confirm(intent);
-        else { setCheckout(null); setError('Checkout ended. Check your plan before paying again.'); }
-        return false;
-      }
-      return parsed.protocol === 'https:' && parsed.hostname === 'bayadgate.com' && !parsed.port && !parsed.username && !parsed.password;
-    } catch { return false; }
-  }
   function close() {
-    if (busy) return;
-    if (checkout) {
-      Alert.alert('Leave checkout?', 'If you already paid, check your plan before trying again.', [
-        { text: 'Stay', style: 'cancel' }, { text: 'Leave', onPress: () => { setCheckout(null); setError('Check your plan before starting another payment.'); } },
-      ]);
-    } else onClose();
+    if (!play.busy) onClose();
   }
   const offers = plans.filter(plan => rank[plan.key] > rank[currentPlan] && (!feature || rank[plan.key] >= rank[minimum[feature]]));
   return <Modal visible animationType={reduced === false ? 'slide' : 'none'} onRequestClose={close}>
     <SafeAreaView style={s.root}>
       <View style={s.header}>
-        <Text accessibilityRole="header" style={s.heading}>{checkout ? 'Secure checkout' : 'Plan options'}</Text>
+        <Text accessibilityRole="header" style={s.heading}>Plan options</Text>
         <Pressable accessibilityRole="button" accessibilityLabel="Close plan options" onPress={close} style={s.close}>
           <WorkspaceIcon name="close" color={theme.colors.ink} size={22} />
         </Pressable>
       </View>
-      {checkout ? <WebView source={{ uri: checkout.url }} incognito originWhitelist={['*']} mixedContentMode="never"
-        setSupportMultipleWindows={false} onShouldStartLoadWithRequest={request => navigate(request.url)}
-        onError={() => { setCheckout(null); setError('Checkout could not load. Check your plan before trying again.'); }} /> :
+      {Platform.OS === 'ios' ? <ScrollView contentContainerStyle={s.content}>
+        <Text style={s.intro}>{feature ? 'This feature is not included in your current plan.' : `Current plan: ${currentPlan[0].toUpperCase() + currentPlan.slice(1)}`}</Text>
+        <Text style={s.muted}>Paid plan upgrades are currently unavailable in the iOS app.</Text>
+        {loading ? <ContentSkeleton kind="options" label="Loading plan options" /> : <>
+          {error ? <InlineFeedback tone="error">{error}</InlineFeedback> : null}
+          {error ? <Pressable accessibilityRole="button" onPress={() => { setLoading(true); setError(''); setAttempt(n => n + 1); }} style={s.button}>
+            <Text style={s.buttonText}>Try again</Text>
+          </Pressable> : null}
+          {plans.map(plan => <View key={plan.key} style={s.card}>
+            <Text accessibilityRole="header" style={s.planTitle}>{plan.name} plan{plan.key === currentPlan ? ' · Current' : ''}</Text>
+            <Text style={s.body}>{plan.blurb}</Text>
+            {plan.features.map(item => <Text key={item} style={s.feature}>• {item}</Text>)}
+          </View>)}
+        </>}
+      </ScrollView> :
         <ScrollView contentContainerStyle={s.content}>
           <Text style={s.intro}>{feature === 'More invitations' ? 'Your account has reached its invitation limit.'
             : feature === 'More guests' ? 'This invitation has reached its guest limit.'
             : feature ? `${feature} is included with a higher plan.` : 'Compare plans for your Gatherly account.'}</Text>
-          {coHost ? <Text style={s.notice}>Only the invitation owner can upgrade this event’s plan.</Text> : loading || busy ?
-            <ActivityIndicator color={theme.colors.accentText} accessibilityLabel="Loading plan options" /> : <>
+          {coHost ? <Text style={s.notice}>Only the invitation owner can upgrade this event’s plan.</Text> : loading ?
+            <ContentSkeleton kind="options" label="Loading plan options" /> : play.busy ?
+            <ActivityIndicator color={theme.colors.accentText} accessibilityLabel="Starting checkout" /> : <>
               {error ? <InlineFeedback tone="error">{error}</InlineFeedback> : null}
+              {play.error ? <InlineFeedback tone={play.error.startsWith('Google Play purchases checked') ? 'info' : 'error'}>{play.error}</InlineFeedback> : null}
               {!plans.length ? <Pressable accessibilityRole="button" onPress={() => { setLoading(true); setError(''); setAttempt(n => n + 1); }} style={s.button}><Text style={s.buttonText}>Try again</Text></Pressable> : null}
               {offers.map(plan => <MotionReveal key={plan.key} style={[s.card, plan.key === 'suite' && s.suiteCard]}>
                 <View style={s.cardHeading}>
                   <View style={s.headingCopy}>
                     <Text accessibilityRole="header" style={[s.planTitle, plan.key === 'suite' && s.suiteTitle]}>{plan.name} plan</Text>
-                    <Text style={[s.price, plan.key === 'suite' && s.suiteTitle]}>{plan.amount}</Text>
+                    <Text style={[s.price, plan.key === 'suite' && s.suiteTitle]}>{plan.key === 'note' ? plan.amount : play.price(plan.key) || 'Price unavailable'}</Text>
                     <Text style={[s.muted, plan.key === 'suite' && s.suiteMuted]}>One-time payment</Text>
                   </View>
                   <PlanArtwork suite={plan.key === 'suite'} />
@@ -161,13 +134,16 @@ export default function PlanOfferSheet({ feature, token, currentPlan, coHost, on
                     <Text style={[s.feature, item.includes('(currently unavailable)') && s.muted]}>{item}</Text>
                   </View>)}
                 </View>
-                <PlanButton disabled={!available} onPress={() => { if (plan.key !== 'note') void start(plan.key); }}>
+                <PlanButton disabled={!play.ready || plan.key === 'note' || !play.price(plan.key)} onPress={() => { if (plan.key !== 'note') void play.start(plan.key); }}>
                   <Text style={[s.buttonText, plan.key === 'suite' && s.suiteButtonText]}>Choose {plan.name}</Text>
                 </PlanButton>
               </MotionReveal>)}
               {plans.length > 0 && !offers.length ? <Text style={s.muted}>{feature === 'More invitations'
                 ? 'Suite has the highest limit. Remove an invitation to make room.' : 'No higher plan is available.'}</Text> : null}
-              {!available && offers.length ? <Text style={s.muted}>Payments are temporarily unavailable.</Text> : null}
+              {!play.ready && offers.length ? <Text style={s.muted}>{play.nativeAvailable ? 'Google Play purchases are unavailable right now.' : 'Purchases require a Google Play development or release build.'}</Text> : null}
+              {play.ready && !coHost ? <Pressable accessibilityRole="button" onPress={() => void play.restore()} style={s.button}>
+                <Text style={s.buttonText}>Restore Google Play purchases</Text>
+              </Pressable> : null}
             </>}
         </ScrollView>}
     </SafeAreaView>

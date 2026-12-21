@@ -1,7 +1,9 @@
+import { fetchWithDeadline } from './fetch-with-deadline';
 import InlineFeedback from './InlineFeedback';
 import { FloatingBackFrame, floatingBackSpacing } from './FloatingInvitationFrame';
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ContentSkeleton } from './WorkspaceMotion';
 import { apiOrigin, ApiError } from './api';
 import { workspaceTheme as theme } from './workspace-theme';
 
@@ -12,7 +14,7 @@ async function request(id: string, token: string, method: 'GET' | 'POST' | 'DELE
   const query = method === 'DELETE' && email ? `?${new URLSearchParams({ email })}` : '';
   let response: Response;
   try {
-    response = await fetch(`${apiOrigin()}/api/mobile/invitations/${encodeURIComponent(id)}/cohosts${query}`, {
+    response = await fetchWithDeadline(`${apiOrigin()}/api/mobile/invitations/${encodeURIComponent(id)}/cohosts${query}`, {
       method, signal, headers: { Accept: 'application/json', Authorization: `Bearer ${token}`,
         ...(method === 'POST' ? { 'Content-Type': 'application/json' } : {}) },
       ...(method === 'POST' ? { body: JSON.stringify({ email }) } : {}),
@@ -72,7 +74,7 @@ export default function CoHostAccess({ id, token, onBack, onExpired }: Props) {
     <ScrollView onScroll={onScroll} scrollEventThrottle={16} contentContainerStyle={[s.content, floatingBackSpacing]} keyboardShouldPersistTaps="handled">
             <Text accessibilityRole="header" style={s.title}>Co-hosts & access</Text>
       <Text style={s.description}>Co-hosts can manage guests and edit the invitation. Only the owner can change access.</Text>
-      {loading ? <ActivityIndicator color={theme.colors.accentText} /> : null}
+      {loading && !roster ? <ContentSkeleton kind="guests" label="Loading co-host access" /> : null}
       {error ? <InlineFeedback tone="error">{error}</InlineFeedback> : null}
       {notice ? <InlineFeedback tone="info">{notice}</InlineFeedback> : null}
       {error ? <Pressable accessibilityRole="button" onPress={reload} disabled={busy || loading} style={s.back}>

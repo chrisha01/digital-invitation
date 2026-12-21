@@ -3,6 +3,8 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import InvitationCard from '@/components/InvitationCard';
 import EnvelopeCard from '@/components/EnvelopeCard';
+import ImmersivePreview from '@/components/immersive/ImmersivePreview';
+import { isImmersiveId } from '@/components/immersive/scene-types';
 import type { Invitation } from '@/lib/types';
 import StartInvitation from './StartInvitation';
 import styles from './DesignGallery.module.css';
@@ -43,6 +45,12 @@ const MOTION_LABELS: Record<string, string> = {
 };
 
 const TEMPLATE_DETAILS: Record<string, { construction: string; opening: string }> = {
+  'immersive-imperial-vault': { construction: 'Metal vault', opening: 'Lock turns, bolts retract, doors open' },
+  'immersive-celestial-letter': { construction: 'Constellation envelope', opening: 'Crescent releases, flap lifts' },
+  'immersive-secret-garden': { construction: 'Botanical petal shell', opening: 'Petals unfold from their roots' },
+  'immersive-grand-theatre': { construction: 'Velvet stage', opening: 'Curtains gather into the wings' },
+  'immersive-crystal-chamber': { construction: 'Faceted crystal chamber', opening: 'Crystal facets open in sequence' },
+  'immersive-japanese-puzzle': { construction: 'Kumiko keepsake box', opening: 'Latch releases sliding panels' },
   'halloween-window': { construction: 'Lantern window', opening: 'Window lifts open' },
   'lunar-red-packet': { construction: 'Red packet sleeve', opening: 'Sleeve slides away' },
   'diwali-lantern': { construction: 'Diya keepsake', opening: 'Lamp cover lifts' },
@@ -162,11 +170,14 @@ export default function DesignGallery({ groups, showCategory }: Props) {
               <InvitationCard inv={selected.artwork} />
             </div>
             <div className={styles.envelopePreview}>
-              <EnvelopeCard
+              {isImmersiveId(selected.artwork.envelope.templateId) ? <ImmersivePreview
+                key={selected.artwork.designSlug} kind={selected.artwork.envelope.templateId}
+                envelope={selected.artwork.envelope} recipient="You are invited"
+                card={<InvitationCard inv={selected.artwork} />} /> : <EnvelopeCard
                 envelope={selected.artwork.envelope}
                 designSlug={selected.artwork.designSlug}
                 guestName="You are invited"
-              />
+              />}
               <p>{TEMPLATE_DETAILS[selected.artwork.envelope.templateId ?? '']?.construction ?? FORM_LABELS[selected.artwork.envelope.form ?? 'classic']} · {TEMPLATE_DETAILS[selected.artwork.envelope.templateId ?? '']?.opening ?? MOTION_LABELS[selected.artwork.envelope.openAnimation]}</p>
             </div>
             <footer className={styles.footer}>

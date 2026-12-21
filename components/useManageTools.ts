@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { ensureContentRules } from '@/lib/client-content-rules';
 import {
   dueReminders as dueOnes,
   emailAudienceCounts,
@@ -219,6 +220,7 @@ export default function useManageTools({
     setEmailError(null);
     setEmailResult(null);
     try {
+      if (!await ensureContentRules(inv.id)) { setEmailArmed(false); return; }
       const res = await fetch(`/api/invitations/${inv.id}/emails`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },

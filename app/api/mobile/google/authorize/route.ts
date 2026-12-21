@@ -10,7 +10,9 @@ export async function GET(request: Request) {
   if (!gate.ok) return gate.response;
   const origin = appOrigin(); const setup = googleSetup();
   const params = new URL(request.url).searchParams;
-  const challenge = params.get('challenge'); const returnUrl = mobileGoogleReturn(params.get('return'));
+  const challenge = params.get('challenge');
+  const rawReturn = params.get('return');
+  const returnUrl = rawReturn === 'handoff' ? 'handoff' : mobileGoogleReturn(rawReturn);
   if (!origin || !setup || !validChallenge(challenge) || !returnUrl) {
     return NextResponse.json({ error: 'Google sign-in is unavailable.' }, { status: 400 });
   }

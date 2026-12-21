@@ -12,6 +12,7 @@ import { emailSetup } from '@/lib/email';
 import { rateGate } from '@/lib/rate-limit';
 import { applyDraftClaim } from '@/lib/draft-access';
 import { sendVerification } from '@/lib/verify-email';
+import { readJsonObject } from '@/lib/bounded-json';
 
 export const dynamic = 'force-dynamic';
 
@@ -23,11 +24,12 @@ export async function POST(request: Request) {
     const gate = await rateGate(request, 'signup', SIGNUPS_PER_HOUR, 60 * 60 * 1000);
     if (!gate.ok) return gate.response;
 
-    const body = (await request.json().catch(() => null)) as
-      | { name?: string; email?: string; password?: string; next?: unknown }
-      | null;
-
-    const checked = validateSignup(body ?? {});
+    const body = await readJsonObject(request, 4096);
+    const checked = validateSignup({
+      name: typeof body?.name === 'string' ? body.name : '',
+      email: typeof body?.email === 'string' ? body.email : '',
+      password: typeof body?.password === 'string' ? body.password : '',
+    });
     if ('error' in checked) {
       return gate.applyCookie(NextResponse.json({ error: checked.error }, { status: 400 }));
     }
@@ -35,9 +37,13 @@ export async function POST(request: Request) {
 
     const setup = emailSetup();
     const origin = appOrigin();
-    // Without a way to deliver a link there is nothing to confirm, so the
-    // account is usable straight away instead of locking the first signup out.
     const canConfirm = Boolean(setup.provider && origin);
+    if (!canConfirm && process.env.NODE_ENV === 'production') {
+      return gate.applyCookie(NextResponse.json(
+        { error: 'Account verification is temporarily unavailable. Please try again later.' },
+        { status: 503 },
+      ));
+    }
 
     const user = await createUser(checked.name, checked.email, checked.password, {
       verified: !canConfirm,

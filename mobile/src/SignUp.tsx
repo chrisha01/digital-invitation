@@ -1,5 +1,8 @@
+import { fetchWithDeadline } from './fetch-with-deadline';
 import InlineFeedback from './InlineFeedback';
 import GoogleSignIn from './GoogleSignIn';
+import AppleSignIn from './AppleSignIn';
+import LegalLinks from './LegalLinks';
 import { FloatingBackFrame, floatingBackSpacing } from './FloatingInvitationFrame';
 import { useRef, useState, type ComponentRef } from 'react';
 import {
@@ -7,9 +10,10 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { apiOrigin, ApiError, saveToken, type User } from './api';
+import { queueWelcome } from './whats-new-state';
 
 type SignupResult = {
-  token?: string; user?: User; verification: 'sent' | 'failed' | 'skipped'; error?: string;
+  token?: string; user?: User; newAccountId?: string; verification: 'sent' | 'failed' | 'skipped'; error?: string;
 };
 
 export default function SignUp({ onBack, onSignedIn }: {
@@ -34,7 +38,7 @@ export default function SignUp({ onBack, onSignedIn }: {
     if (password.length < 8) { setError('Use at least 8 characters for your password.'); return; }
     setBusy(true); setError('');
     try {
-      const response = await fetch(apiOrigin() + '/api/mobile/signup', {
+      const response = await fetchWithDeadline(apiOrigin() + '/api/mobile/signup', {
         method: 'POST', headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
         body: JSON.stringify({ name: name.trim(), email: email.trim(), password }),
       });
@@ -42,6 +46,7 @@ export default function SignUp({ onBack, onSignedIn }: {
       if (!response.ok) throw new ApiError(result?.error || 'Could not create your account.', response.status);
       if (!result) throw new Error('Gatherly returned an unexpected response.');
       setPassword('');
+      if (result.newAccountId) await queueWelcome(result.newAccountId);
       if (result.token && result.user) {
         await saveToken(result.token);
         onSignedIn(result.token, result.user);
@@ -57,7 +62,7 @@ export default function SignUp({ onBack, onSignedIn }: {
     if (resending || resent) return;
     setResending(true); setError('');
     try {
-      const response = await fetch(apiOrigin() + '/api/auth/verify', {
+      const response = await fetchWithDeadline(apiOrigin() + '/api/auth/verify', {
         method: 'POST', headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
         body: JSON.stringify({ email: email.trim() }),
       });
@@ -89,6 +94,7 @@ export default function SignUp({ onBack, onSignedIn }: {
           <Text style={styles.eyebrow}>YOUR WORKSPACE</Text>
           <Text accessibilityRole="header" style={styles.title}>Create your account</Text>
           <Text style={styles.description}>Save invitations and manage your events from any device.</Text>
+          <AppleSignIn onSignedIn={onSignedIn} />
           <GoogleSignIn onSignedIn={onSignedIn} />
           <View style={styles.form}>
             <View style={styles.field}>
@@ -118,6 +124,7 @@ export default function SignUp({ onBack, onSignedIn }: {
               {busy ? <ActivityIndicator color="#fffaf2" /> : <Text style={styles.primaryText}>Create account</Text>}
             </Pressable>
           </View>
+          <LegalLinks />
         </View>}
       </ScrollView>
       )}</FloatingBackFrame>

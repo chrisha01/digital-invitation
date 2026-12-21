@@ -93,6 +93,9 @@ async function shrink(file: File): Promise<File> {
 }
 
 export async function uploadImage(file: File): Promise<string> {
+  const { ensureContentRules } = await import('./client-content-rules');
+  const id = window.location.pathname.match(/^\/(?:app\/i|mobile-event-page-editor)\/([^/]+)/)?.[1];
+  if (!await ensureContentRules(id)) throw new Error('Photo upload canceled.');
   const prepared = await shrink(file);
   const body = new FormData();
   body.append('file', prepared);

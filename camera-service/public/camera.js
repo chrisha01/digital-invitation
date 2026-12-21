@@ -428,7 +428,7 @@ function posterDesignMarkup(event, poster, cardClass = '') {
   </article>`;
 }
 
-function photoViewer(canRemove = false) {
+function photoViewer(canRemove = false, guestModeration = false) {
   return `<dialog class="photo-viewer" id="photo-viewer" aria-label="Photo viewer">
     <div class="photo-viewer-shell">
       <button class="photo-viewer-close" type="button" aria-label="Close photo viewer">${icon('close')}</button>
@@ -441,12 +441,23 @@ function photoViewer(canRemove = false) {
       <div class="photo-viewer-actions">
         <a class="button photo-viewer-download" id="photo-viewer-download" download>${icon('download')} Download photo</a>
         ${canRemove ? `<button class="button secondary photo-viewer-remove" id="photo-viewer-remove" type="button">${icon('trash')} Remove photo</button>` : ''}
+        ${guestModeration ? '<button class="button secondary" id="photo-report" type="button">Report</button><button class="button secondary" id="photo-block" type="button">Block contributor</button>' : ''}
       </div>
+      ${guestModeration ? `<form id="photo-moderation" hidden>
+        <label id="photo-reason-label">Reason <select id="photo-reason">
+          <option value="spam">Spam</option><option value="harassment">Harassment</option>
+          <option value="sexual">Sexual content</option><option value="privacy">Privacy concern</option><option value="other">Other</option>
+        </select></label>
+        <label id="photo-details-label">Details (optional) <textarea id="photo-details" maxlength="1000"></textarea></label>
+        <button class="button" id="photo-moderation-submit" type="submit">Send report</button>
+        <button class="button secondary" id="photo-moderation-cancel" type="button">Cancel</button>
+        <p id="photo-moderation-status" role="status"></p>
+      </form>` : ''}
     </div>
   </dialog>`;
 }
 
-function bindPhotoViewer(photos, canRemove = false, eventSlug = '') {
+function bindPhotoViewer(photos, canRemove = false, eventSlug = '', guestSlug = '') {
   const dialog = document.querySelector('#photo-viewer');
   const image = document.querySelector('#photo-viewer-image');
   const caption = document.querySelector('#photo-viewer-caption');
@@ -463,6 +474,8 @@ function bindPhotoViewer(photos, canRemove = false, eventSlug = '') {
     download.href = `${photo.url}?download=1`;
     download.download = `gatherly-moments-${photo.id}.jpg`;
     if (remove) remove.dataset.photoId = photo.id;
+    const moderation = document.querySelector('#photo-moderation');
+    if (moderation) moderation.hidden = true;
     const multiple = photos.length > 1;
     document.querySelector('.photo-viewer-prev').hidden = !multiple;
     document.querySelector('.photo-viewer-next').hidden = !multiple;
@@ -477,6 +490,41 @@ function bindPhotoViewer(photos, canRemove = false, eventSlug = '') {
   document.querySelector('.photo-viewer-close').addEventListener('click', () => dialog.close());
   document.querySelector('.photo-viewer-prev').addEventListener('click', () => show(active - 1));
   document.querySelector('.photo-viewer-next').addEventListener('click', () => show(active + 1));
+  if (guestSlug) {
+    const form = document.querySelector('#photo-moderation');
+    const submit = document.querySelector('#photo-moderation-submit');
+    const status = document.querySelector('#photo-moderation-status');
+    let action = 'report';
+    let sent = false;
+    const open = (next) => {
+      action = next;
+      sent = false;
+      form.hidden = false;
+      document.querySelector('#photo-reason-label').hidden = next === 'block';
+      document.querySelector('#photo-details-label').hidden = next === 'block';
+      submit.textContent = next === 'report' ? 'Send report' : 'Confirm block';
+      status.textContent = next === 'block' ? 'Hide this contributor’s photos from your view.' : '';
+      submit.focus();
+    };
+    document.querySelector('#photo-report').addEventListener('click', () => open('report'));
+    document.querySelector('#photo-block').addEventListener('click', () => open('block'));
+    document.querySelector('#photo-moderation-cancel').addEventListener('click', () => { form.hidden = true; });
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      if (sent) { form.hidden = true; return; }
+      submit.disabled = true;
+      try {
+        await request('/api/events/' + encodeURIComponent(guestSlug) + '/moderation', {
+          method: 'POST', headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ action, photoId: photos[active].id,
+            reason: document.querySelector('#photo-reason').value, details: document.querySelector('#photo-details').value }),
+        });
+        if (action === 'block') { dialog.close(); await guestPage(guestSlug); }
+        else { sent = true; status.textContent = 'Report sent for review.'; submit.textContent = 'Done'; }
+      } catch (error) { status.textContent = error.message; }
+      finally { submit.disabled = false; }
+    });
+  }
   if (canRemove && remove) {
     remove.addEventListener('click', async () => {
       if (!await confirmInApp({ title: 'Remove this photo?', message: 'The guest will not get this shot back.', confirmLabel: 'Remove photo', danger: true })) return;
@@ -509,7 +557,7 @@ async function guestPage(slug) {
     app.innerHTML = `<section class="error-card"><p class="eyebrow">Event camera</p><h1>Not quite in focus.</h1><p>${escape(error.message)}</p><a class="button secondary" href="/">Back</a></section>`;
     return;
   }
-  const { event, shotLimit, shotsUsed, photos, teasers = [] } = data;
+  const { event, shotLimit, shotsUsed, photos, teasers = [], contentRules } = data;
   let pending;
   try {
     pending = await readQueuedPhotos(slug);
@@ -518,7 +566,7 @@ async function guestPage(slug) {
     return;
   }
   const remaining = Math.max(0, shotLimit - shotsUsed - pending.length);
-  guestQueue = { slug, shotLimit, serverUsed: shotsUsed, pending, running: false, blocked: false, failures: 0, retryTimer: null };
+  guestQueue = { slug, shotLimit, serverUsed: shotsUsed, pending, running: false, blocked: !contentRules?.accepted, failures: 0, retryTimer: null };
   const isCollecting = event.status === 'collecting';
   const message = event.status === 'revealed'
     ? 'The host opened the album. Take a look at the day from around the room.'
@@ -538,7 +586,15 @@ async function guestPage(slug) {
     </section>
     ${event.status !== 'revealed' && event.revealAt ? `<p class="schedule-note">${event.status === 'scheduled' ? `Camera opens ${escape(dateTimeText(event.opensAt))}` : event.status === 'closed' ? `Album reveals ${escape(dateTimeText(event.revealAt))}` : `Camera closes ${escape(dateTimeText(event.closesAt))} · Album reveals ${escape(dateTimeText(event.revealAt))}`}</p>` : ''}
     ${event.status !== 'revealed' && event.revealAt ? `<section class="reveal-countdown-card"><p class="eyebrow">The album opens in</p><strong id="reveal-countdown" data-reveal-at="${escape(event.revealAt)}"></strong><p>Every photo is waiting for its moment.</p></section>` : ''}
-    ${isCollecting && remaining > 0 ? `
+    ${!contentRules?.accepted && (isCollecting || pending.length) ? `
+      <section class="capture-card">
+        <h3>Before you share</h3>
+        <p>Keep Gatherly respectful. Do not share abusive, hateful, sexually explicit, exploitative, illegal or privacy-violating content.</p>
+        <p><a href="${escape(contentRules?.termsUrl || 'https://withgatherly.com/terms')}" target="_blank" rel="noopener noreferrer">Read the terms of use</a></p>
+        <button class="button" id="accept-content-rules" type="button">Accept content rules</button>
+        <p class="status-line" id="rules-status" role="status"></p>
+      </section>` : ''}
+    ${contentRules?.accepted && isCollecting && remaining > 0 ? `
       <section class="capture-card">
         <span class="capture-icon" aria-hidden="true">${icon('camera')}</span>
         <h3>Make one count.</h3>
@@ -558,11 +614,53 @@ async function guestPage(slug) {
     ${isCollecting && remaining === 0 ? `<p class="notice">${pending.length ? 'All your shots are saved on this device or already uploaded. Pending photos resume when you reopen this link.' : 'You have used all your shots. Thanks for being part of the day.'}</p>` : ''}
     ${event.status !== 'revealed' ? `<section class="album-teaser"><div class="album-teaser-copy"><p class="eyebrow">A little anticipation</p><h3>The room is filling with moments.</h3><p id="teaser-summary">${teasers.length ? `${teasers.length} ${teasers.length === 1 ? 'photo is' : 'photos are'} waiting in the album. They’ll come into focus when the host opens it.` : 'The first photos will appear here as guests capture them. They’ll come into focus when the host opens the album.'}</p></div>${teasers.length ? `<div class="teaser-grid" aria-label="Blurred previews of photos waiting in the album">${teasers.map((photo) => `<div class="teaser-frame" data-photo-id="${escape(photo.id)}"><img src="${escape(photo.url)}" alt="" loading="lazy"></div>`).join('')}</div>` : '<div class="teaser-empty" aria-hidden="true"><span>✦</span><span>✧</span><span>✦</span><span>✧</span><span>✦</span></div>'}</section>` : `
       <section class="public-album"><div class="album-heading"><h2>All around the room</h2><span>${photos.length} ${photos.length === 1 ? 'photo' : 'photos'}</span></div>${photoGrid(photos)}</section>`}
-    ${photos.length ? photoViewer() : ''}
+    ${photos.length ? photoViewer(false, true) : ''}
+    ${event.status === 'revealed' ? '<button class="button secondary" id="manage-camera-blocks" type="button">Manage blocked contributors</button>' : ''}
     <p class="status-line" id="page-status" role="status"></p>`;
   updateGuestQueueUi(guestQueue);
   bindRevealCountdown();
-  bindPhotoViewer(photos);
+  bindPhotoViewer(photos, false, '', slug);
+  document.querySelector('#accept-content-rules')?.addEventListener('click', async (event) => {
+    const button = event.currentTarget;
+    const status = document.querySelector('#rules-status');
+    button.disabled = true;
+    try {
+      await request(`/api/events/${encodeURIComponent(slug)}/content-rules`, {
+        method: 'POST', body: JSON.stringify({ version: contentRules.version, accepted: true }),
+      });
+      await guestPage(slug);
+    } catch (error) { button.disabled = false; status.textContent = error.message; }
+  });
+  document.querySelector('#manage-camera-blocks')?.addEventListener('click', async () => {
+    const endpoint = '/api/events/' + encodeURIComponent(slug) + '/moderation';
+    const status = document.querySelector('#page-status');
+    try {
+      const { blocks } = await request(endpoint);
+      if (!blocks.length) { status.textContent = 'No blocked contributors.'; return; }
+      const dialog = document.createElement('dialog');
+      const heading = document.createElement('h2');
+      heading.textContent = 'Blocked contributors';
+      dialog.append(heading);
+      for (const block of blocks) {
+        const button = document.createElement('button');
+        button.className = 'button secondary';
+        button.textContent = 'Unblock ' + block.label;
+        button.addEventListener('click', async () => {
+          button.disabled = true;
+          try {
+            await request(endpoint, { method: 'POST', headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({ action: 'unblock', blockId: block.id }) });
+            dialog.close(); await guestPage(slug);
+          } catch (error) { button.disabled = false; button.textContent = error.message; }
+        });
+        dialog.append(button);
+      }
+      const close = document.createElement('button');
+      close.className = 'button'; close.textContent = 'Close'; close.onclick = () => dialog.close();
+      dialog.append(close); document.body.append(dialog);
+      dialog.addEventListener('close', () => dialog.remove(), { once: true }); dialog.showModal();
+    } catch (error) { status.textContent = error.message; }
+  });
   const input = document.querySelector('#camera-file');
   if (input) input.addEventListener('change', () => stagePhoto(input, guestQueue));
   document.querySelector('#use-photo')?.addEventListener('click', () => {
@@ -572,7 +670,7 @@ async function guestPage(slug) {
     void upload(selectedInput, queueContext, file);
   });
   document.querySelector('#retake-photo')?.addEventListener('click', () => clearStagedPhoto());
-  if (pending.length) void uploadQueuedPhotos(guestQueue);
+  if (pending.length && contentRules?.accepted) void uploadQueuedPhotos(guestQueue);
   if (event.status !== 'revealed') refreshAtNextEventTime(event, () => { void guestPage(slug); });
 }
 

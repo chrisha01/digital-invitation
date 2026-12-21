@@ -9,6 +9,7 @@ import type { Invitation } from '@/lib/types';
 import { clearDraftCookie, draftProofFromRequest, hasDraftAccess } from '@/lib/draft-access';
 import { isLegacyPublicImageUrl, objectKey } from '@/lib/storage';
 import { parseGuestInfo } from '@/lib/guest-info';
+import { anonymousRulesAccepted, hasContentRules } from '@/lib/content-rules';
 
 export const dynamic = 'force-dynamic';
 
@@ -65,6 +66,12 @@ export async function PUT(request: Request, ctx: { params: Promise<{ id: string 
   if (!canAttachManagedImages(imageUrls({ card: body.card, backdrop: body.backdrop }), user?.id ?? null,
     existing.ownerId ?? null, imageUrls(existing))) {
     return NextResponse.json({ error: 'Choose photos uploaded by the event owner or your account.' }, { status: 403 });
+  }
+  const existingImages = new Set(imageUrls(existing));
+  const addedImages = imageUrls({ card: body.card, backdrop: body.backdrop, event: { guestInfo: guestInfo.value } })
+    .some(url => !existingImages.has(url));
+  if (addedImages && !(user ? await hasContentRules('user:' + user.id) : await anonymousRulesAccepted(request))) {
+    return NextResponse.json({ error: 'Accept the content rules before adding photos.', code: 'CONTENT_RULES_REQUIRED' }, { status: 403 });
   }
   body.event = { ...body.event, guestInfo: guestInfo.value };
 

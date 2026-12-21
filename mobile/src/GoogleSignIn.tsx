@@ -1,14 +1,28 @@
+import { fetchWithDeadline } from './fetch-with-deadline';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, AppState, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, AppState, Linking, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import Constants, { ExecutionEnvironment } from 'expo-constants';
 import * as ExpoLinking from 'expo-linking';
 import * as SecureStore from 'expo-secure-store';
 import Svg, { Path } from 'react-native-svg';
 import { apiOrigin, saveToken, type User } from './api';
 import { workspaceTheme as theme } from './workspace-theme';
 import InlineFeedback from './InlineFeedback';
+import { queueWelcome } from './whats-new-state';
 
 const key = 'gatherly.google.pending';
 const returnUrl = () => ExpoLinking.createURL('oauth/google');
+const isExpoGo = Constants.executionEnvironment === ExecutionEnvironment.StoreClient;
+
+async function exchangeCode(code: string, verifier: string) {
+  const response = await fetchWithDeadline(apiOrigin() + '/api/mobile/google/exchange', { method: 'POST',
+    headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code, verifier }) });
+  const result = await response.json() as { token?: string; user?: User; newAccount?: boolean; error?: string };
+  if (!response.ok || !result.token || !result.user) throw new Error(result.error || 'Google sign-in failed.');
+  if (result.newAccount) await queueWelcome(result.user.id);
+  await saveToken(result.token);
+  return { token: result.token, user: result.user };
+}
 
 function GoogleMark() {
   return <Svg width={20} height={20} viewBox="0 0 48 48" accessibilityElementsHidden>
@@ -25,9 +39,11 @@ export default function GoogleSignIn({ onSignedIn }: {
   const [busy, setBusy] = useState(false);
   const [waiting, setWaiting] = useState(false);
   const [error, setError] = useState('');
+  const [handoff, setHandoff] = useState(false);
+  const [code, setCode] = useState('');
   const processing = useRef(false);
   const callback = useRef(onSignedIn);
-  callback.current = onSignedIn;
+  useEffect(() => { callback.current = onSignedIn; }, [onSignedIn]);
   useEffect(() => {
     if (!waiting) return;
     const listener = AppState.addEventListener('change', state => { if (state === 'active') setWaiting(false); });
@@ -36,7 +52,7 @@ export default function GoogleSignIn({ onSignedIn }: {
   }, [waiting]);
   useEffect(() => {
     let active = true;
-    async function receive(raw: string | null) {
+    async function receive(raw: string | null | undefined) {
       if (!raw || raw.split('?')[0].replace(/\/$/, '') !== returnUrl().split('?')[0].replace(/\/$/, '') || processing.current) return;
       processing.current = true;
       setBusy(true); setWaiting(false);
@@ -47,11 +63,7 @@ export default function GoogleSignIn({ onSignedIn }: {
         if (params.get('error')) throw new Error('Google sign-in was canceled or could not be completed.');
         const saved = pending ? JSON.parse(pending) as { verifier: string; expires: number } : null;
         if (!saved || saved.expires < Date.now() || !params.get('code')) throw new Error('Google sign-in expired. Try again.');
-        const response = await fetch(apiOrigin() + '/api/mobile/google/exchange', { method: 'POST',
-          headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: params.get('code'), verifier: saved.verifier }) });
-        const result = await response.json() as { token?: string; user?: User; error?: string };
-        if (!response.ok || !result.token || !result.user) throw new Error(result.error || 'Google sign-in failed.');
-        await saveToken(result.token);
+        const result = await exchangeCode(params.get('code')!, saved.verifier);
         if (active) callback.current(result.token, result.user);
       } catch (error) {
         if (active) { setWaiting(false); setError(error instanceof Error ? error.message : 'Google sign-in failed.'); }
@@ -66,28 +78,61 @@ export default function GoogleSignIn({ onSignedIn }: {
     if (busy || waiting) return;
     setBusy(true); setError('');
     try {
-      const response = await fetch(apiOrigin() + '/api/mobile/google', { method: 'POST',
-        headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ returnUrl: returnUrl() }) });
+      const response = await fetchWithDeadline(apiOrigin() + '/api/mobile/google', { method: 'POST',
+        headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(isExpoGo ? { handoff: true } : { returnUrl: returnUrl() }) });
       const result = await response.json() as { verifier?: string; url?: string; error?: string };
       if (!response.ok || !result.verifier || !result.url) throw new Error(result.error || 'Google sign-in is unavailable.');
       await SecureStore.setItemAsync(key, JSON.stringify({ verifier: result.verifier, expires: Date.now() + 10 * 60_000 }));
+      setHandoff(isExpoGo);
       setWaiting(true);
       await Linking.openURL(result.url);
     } catch (error) {
       setWaiting(false);
+      setHandoff(false);
       await SecureStore.deleteItemAsync(key).catch(() => undefined);
       setError(error instanceof Error ? error.message : 'Could not open Google sign-in.');
     } finally { setBusy(false); }
   }
-  return <View style={s.group}><Pressable accessibilityRole="button" accessibilityLabel="Continue with Google" disabled={busy || waiting}
+  async function finishHandoff() {
+    if (busy || !code.trim()) return;
+    setBusy(true); setError('');
+    try {
+      const raw = await SecureStore.getItemAsync(key);
+      const saved = raw ? JSON.parse(raw) as { verifier: string; expires: number } : null;
+      if (!saved || saved.expires < Date.now()) throw new Error('Google sign-in expired. Start again.');
+      const result = await exchangeCode(code.trim(), saved.verifier);
+      await SecureStore.deleteItemAsync(key).catch(() => undefined);
+      setCode(''); setHandoff(false); callback.current(result.token, result.user);
+    } catch (problem) { setError(problem instanceof Error ? problem.message : 'Google sign-in failed.'); }
+    finally { setBusy(false); }
+  }
+
+  async function cancelHandoff() {
+    setHandoff(false); setWaiting(false); setCode(''); setError('');
+    await SecureStore.deleteItemAsync(key).catch(() => undefined);
+  }
+
+  return <View style={s.group}>{handoff ? <>
+    <Text style={s.hint}>After signing in on the web, copy the code and paste it here.</Text>
+    <TextInput accessibilityLabel="Google sign-in code" value={code} onChangeText={setCode} placeholder="Paste sign-in code"
+      autoCapitalize="none" autoCorrect={false} secureTextEntry style={s.input} />
+    <Pressable accessibilityRole="button" disabled={busy || !code.trim()} onPress={() => void finishHandoff()} style={s.button}>
+      <Text style={s.label}>{busy ? 'Signing in…' : 'Finish sign-in'}</Text>
+    </Pressable>
+    <Pressable accessibilityRole="button" onPress={() => void cancelHandoff()} style={s.cancel}><Text style={s.label}>Cancel</Text></Pressable>
+  </> : <Pressable accessibilityRole="button" accessibilityLabel="Continue with Google" disabled={busy || waiting}
     onPress={() => void start()} style={({ pressed }) => [s.button, pressed && s.pressed]}>
     {busy || waiting ? <ActivityIndicator color={theme.colors.ink} /> : <GoogleMark />}
     <Text style={s.label}>{waiting ? 'Waiting for Google…' : busy ? 'Opening Google…' : 'Continue with Google'}</Text>
-  </Pressable>{error ? <InlineFeedback tone="error">{error}</InlineFeedback> : null}</View>;
+  </Pressable>}{error ? <InlineFeedback tone="error">{error}</InlineFeedback> : null}</View>;
 }
 const s = StyleSheet.create({
   group: { gap: 8 },
   button: { minHeight: 50, borderRadius: 25, borderWidth: 1, borderColor: theme.colors.lineStrong,
     backgroundColor: theme.colors.surface, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 },
   pressed: { opacity: .75 }, label: { color: theme.colors.ink, fontSize: 16, fontWeight: '600' },
+  hint: { color: theme.colors.muted, fontSize: 15, lineHeight: 21 },
+  input: { minHeight: 48, borderWidth: 1, borderColor: theme.colors.lineStrong, borderRadius: 12,
+    paddingHorizontal: 14, color: theme.colors.ink, backgroundColor: theme.colors.surface },
+  cancel: { minHeight: 44, alignItems: 'center', justifyContent: 'center' },
 });

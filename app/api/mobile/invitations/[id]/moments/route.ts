@@ -2,6 +2,7 @@ import { canManage } from '@/lib/access';
 import { mobileUserFromRequest } from '@/lib/auth';
 import { momentsAllowed } from '@/lib/plan-caps';
 import { getInvitation, ownerPlan } from '@/lib/store';
+import { excludedMomentPhotos } from '@/lib/moderation';
 import {
   cameraRequest, emptyMoments, MomentsError, momentsExists, momentsPhotoBelongsTo,
   openMomentsSession, readMoments, validMomentsPhotoId,
@@ -22,7 +23,13 @@ async function authorize(request: Request, context: { params: Promise<{ id: stri
   if (!momentsAllowed(await ownerPlan(inv.ownerId))) {
     throw new MomentsError(403, 'Gatherly Moments is included with the Suite plan.');
   }
-  return inv;
+  return { inv, viewerKey: 'user:' + user.id };
+}
+
+async function visibleMoments(inv: Awaited<ReturnType<typeof authorize>>['inv'], viewerKey: string) {
+  const data = await readMoments(await openMomentsSession(inv));
+  const excluded = await excludedMomentPhotos(inv.id, viewerKey);
+  return { ...data, photos: data.photos.filter(photo => !excluded.has(photo.id)) };
 }
 
 async function readBody(request: Request): Promise<Record<string, unknown>> {
@@ -62,7 +69,7 @@ type Context = { params: Promise<{ id: string }> };
 
 export async function GET(request: Request, context: Context) {
   try {
-    const inv = await authorize(request, context);
+    const { inv, viewerKey } = await authorize(request, context);
     const query = new URL(request.url).searchParams;
     if (query.get('qr') === '1') {
       if (!await momentsExists(inv.id)) return json({ error: 'Camera not found.' }, 404);
@@ -79,6 +86,7 @@ export async function GET(request: Request, context: Context) {
       if (!validMomentsPhotoId(photoId) || !await momentsPhotoBelongsTo(inv.id, photoId)) {
         return json({ error: 'Photo not found.' }, 404);
       }
+      if ((await excludedMomentPhotos(inv.id, viewerKey)).has(photoId)) return json({ error: 'Photo not found.' }, 404);
       const session = await openMomentsSession(inv);
       const response = await cameraRequest(session, '/media/' + photoId);
       const type = response.headers.get('content-type')?.split(';')[0].trim().toLowerCase();
@@ -89,17 +97,17 @@ export async function GET(request: Request, context: Context) {
       return new Response(response.body, { headers: { ...headers, 'content-type': type } });
     }
     if (!await momentsExists(inv.id)) return json(emptyMoments());
-    return json(await readMoments(await openMomentsSession(inv)));
+    return json(await visibleMoments(inv, viewerKey));
   } catch (error) { return failure(error); }
 }
 
 async function mutate(request: Request, context: Context) {
   try {
-    const inv = await authorize(request, context);
+    const { inv, viewerKey } = await authorize(request, context);
     const body = await readBody(request);
     const action = body.action;
     if (request.method === 'POST' && action === 'create') {
-      return json(await readMoments(await openMomentsSession(inv)));
+      return json(await visibleMoments(inv, viewerKey));
     }
     let method: string;
     let suffix = '';
@@ -129,14 +137,14 @@ async function mutate(request: Request, context: Context) {
       const session = await openMomentsSession(inv);
       const response = await cameraRequest(session, '/api/host/photos/' + body.photoId, 'DELETE');
       await response.body?.cancel();
-      return json(await readMoments(session));
+      return json(await visibleMoments(inv, viewerKey));
     } else throw new MomentsError(400, 'Unknown Moments action.');
 
     if (!await momentsExists(inv.id)) throw new MomentsError(409, 'Set up the camera first.');
     const session = await openMomentsSession(inv);
     const response = await cameraRequest(session, '/api/host/events/' + session.slug + suffix, method, payload);
     await response.body?.cancel();
-    return json(await readMoments(session));
+    return json(await visibleMoments(inv, viewerKey));
   } catch (error) { return failure(error); }
 }
 

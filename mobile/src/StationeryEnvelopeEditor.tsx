@@ -57,6 +57,8 @@ export default function StationeryEnvelopeEditor({ envelope, host, designSlug, r
     onDone(patch);
   }
   const hasTemplate = Boolean(draft.templateId);
+  const immersive = draft.templateId?.startsWith('immersive-') === true;
+  const previewWidth = Math.max(100, Math.min(width - 48, height * .14 / (immersive ? 1.175 : .7), 220));
   const motionChoices = Array.from(new Set([...motions, ...(draft.openAnimation ? [draft.openAnimation] : []),
     ...(draft.templateId && templateMotions[draft.templateId] ? [templateMotions[draft.templateId]] : [])]));
   return <StudioToolSheet reduced={reduced} onClose={close}>
@@ -74,15 +76,29 @@ export default function StationeryEnvelopeEditor({ envelope, host, designSlug, r
           <Switch accessibilityLabel="Use envelope" value={draft.enabled !== false} onValueChange={enabled => update({ enabled })} trackColor={{ true: c.accentText }} />
         </View>
         {draft.enabled !== false ? <WebStationeryPreview mode="envelope" envelope={draft} host={host} designSlug={designSlug} reduced={reduced}
-          width={Math.max(100, Math.min(width - 48, height * .14 / .7, 220))}
-          height={Math.max(100, Math.min(width - 48, height * .14 / .7, 220)) * .7}
-          fallback={<EnvelopeArtwork envelope={draft} monogram={host} width={Math.max(100, Math.min(width - 48, height * .14 / .7, 220))} />} />
+          width={previewWidth} height={previewWidth * (immersive ? 1.175 : .7)}
+          fallback={<EnvelopeArtwork envelope={draft} monogram={host} width={previewWidth} />} />
           : <Text style={s.hint}>The invitation will open directly to the card.</Text>}
       </View> : null}
       <View style={s.tabs}>{(['Paper', 'Details', 'Opening'] as const).map(item =>
         <Chip key={item} label={item} active={tab === item} onPress={() => setTab(item)} />)}</View>
       <ScrollView contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
         {draft.enabled === false ? <Text style={s.hint}>Turn on the envelope to edit its settings.</Text>
+          : immersive ? tab === 'Paper' ? <>
+            <ColorField label="Primary material" value={draft.color} onChange={color => update({ color })} />
+            <ColorField label="Lining" value={draft.linerColor} onChange={linerColor => update({ linerColor })} />
+          </> : tab === 'Details' ? <>
+            <ColorField label="Metal accent" value={draft.sealColor} onChange={sealColor => update({ sealColor })} />
+            <View style={s.switchRow}><Text style={s.label}>Engrave initial</Text>
+              <Switch accessibilityLabel="Engrave initial" value={draft.showSealInitial !== false}
+                onValueChange={showSealInitial => update({ showSealInitial })} trackColor={{ true: c.accentText }} />
+            </View>
+            <Pressable accessibilityRole="button" onPress={() => setShowFonts(v => !v)} style={s.action}>
+              <Text style={s.link}>Recipient typeface</Text>
+            </Pressable>
+            {showFonts ? <View style={s.wrap}>{fonts.map(([name, font]) => <Chip key={font} label={name} active={draft.font === font}
+              onPress={() => { update({ font }); setShowFonts(false); }} />)}</View> : null}
+          </> : <Text style={s.hint}>This design has its own opening mechanism. Use the invitation preview to play it.</Text>
           : tab === 'Paper' ? <>
             <ColorField label="Paper color" value={draft.color} onChange={color => update({ color })} />
             <Text style={s.label}>Paper texture</Text>

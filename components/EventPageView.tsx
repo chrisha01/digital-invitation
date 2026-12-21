@@ -9,6 +9,7 @@ import type { EventUpdate } from '@/lib/types';
 import EventGardenArtwork from './EventGardenArtwork';
 import EventVenueMap from './EventVenueMap';
 import { GiftLinkList } from './GiftLinkCard';
+import ModerationActions, { type ModerationContext } from './ModerationActions';
 import styles from './EventPageView.module.css';
 
 export type EventPageContext = {
@@ -64,6 +65,16 @@ function FactIcon({ kind }: { kind: 'date' | 'place' }) {
   </svg>;
 }
 
+function ActionIcon({ kind }: { kind: 'calendar' | 'external' | 'chevron' }) {
+  return <svg className={styles.actionIcon} viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+    {kind === 'calendar' ? <><rect x="3.5" y="5" width="17" height="16" rx="2.5" />
+      <path d="M8 3v4m8-4v4M3.5 10h17" /></>
+      : kind === 'external' ? <><path d="M13 5h6v6M19 5l-9 9" />
+        <path d="M10 5H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-4" /></>
+      : <path d="m7 10 5 5 5-5" />}
+  </svg>;
+}
+
 function hasSafeLink(link: { label: string; url: string }) {
   if (!link.label.trim()) return false;
   try {
@@ -73,11 +84,12 @@ function hasSafeLink(link: { label: string; url: string }) {
 }
 
 /** Shared by the live editor preview and the published guest page. */
-export default function EventPageView({ config, event, invitationHref, discussion, requestForm, preview = false, backgroundImage, onEditSection, disableLinks = false }: {
+export default function EventPageView({ config, event, invitationHref, discussion, requestForm, preview = false, backgroundImage, onEditSection, disableLinks = false, moderation }: {
   config: EventPageConfig; event: EventPageContext; invitationHref?: string;
   discussion?: ReactNode; requestForm?: ReactNode; preview?: boolean; backgroundImage?: string;
   onEditSection?: (section: EventPageSection) => void;
   disableLinks?: boolean;
+  moderation?: ModerationContext;
 }) {
   const image = config.cover === 'card' ? event.cardImage : config.cover === 'backdrop' ? event.backdropImage : null;
   const maps = event.address || event.location
@@ -137,7 +149,7 @@ export default function EventPageView({ config, event, invitationHref, discussio
           ['Arrival', venue?.arrival], ['Parking', venue?.parking], ['Accessibility', venue?.accessibility],
         ] as const).filter(([, value]) => Boolean(value)).map(([label, value]) =>
           <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
-        {venueDirections && <a href={disableLinks ? undefined : venueDirections} target={disableLinks ? undefined : '_blank'} rel="noopener noreferrer">Open directions ↗</a>}
+        {venueDirections && <a href={disableLinks ? undefined : venueDirections} target={disableLinks ? undefined : '_blank'} rel="noopener noreferrer">Open directions <ActionIcon kind="external" /></a>}
         {venue?.address && <EventVenueMap address={venue.address} disabled={disableLinks} />}
       </>;
       case 'recap': return <>
@@ -149,7 +161,7 @@ export default function EventPageView({ config, event, invitationHref, discussio
       case 'location': return <>
         {event.location && <strong>{event.location}</strong>}{event.address && <p>{event.address}</p>}
         {config.locationNotes && <p>{config.locationNotes}</p>}
-        {maps && <a href={disableLinks ? undefined : maps} target={disableLinks ? undefined : '_blank'} rel="noopener noreferrer">Get directions ↗</a>}
+        {maps && <a href={disableLinks ? undefined : maps} target={disableLinks ? undefined : '_blank'} rel="noopener noreferrer">Get directions <ActionIcon kind="external" /></a>}
       </>;
       case 'details': return <dl className={styles.details}>
         {([
@@ -158,7 +170,7 @@ export default function EventPageView({ config, event, invitationHref, discussio
           <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
       </dl>;
       case 'links': return <ul className={styles.links}>{links.map(link =>
-        <li key={link.id}><a href={disableLinks ? undefined : link.url} target={disableLinks ? undefined : '_blank'} rel="noopener noreferrer">{link.label} ↗</a></li>)}</ul>;
+        <li key={link.id}><a href={disableLinks ? undefined : link.url} target={disableLinks ? undefined : '_blank'} rel="noopener noreferrer">{link.label} <ActionIcon kind="external" /></a></li>)}</ul>;
       case 'registry': return <>
         {config.registry?.note && <p>{config.registry.note}</p>}
         <GiftLinkList gifts={registryLinks.map(link => ({ ...link, title: link.title || link.label }))} preview={disableLinks} />
@@ -174,11 +186,12 @@ export default function EventPageView({ config, event, invitationHref, discussio
       case 'travel': return <>
         {travel.text && <p>{travel.text}</p>}
         <ul className={styles.links}>{travelLinks.map(link =>
-          <li key={link.id}><a href={disableLinks ? undefined : link.url} target={disableLinks ? undefined : '_blank'} rel="noopener noreferrer">{link.label} ↗</a></li>)}</ul>
+          <li key={link.id}><a href={disableLinks ? undefined : link.url} target={disableLinks ? undefined : '_blank'} rel="noopener noreferrer">{link.label} <ActionIcon kind="external" /></a></li>)}</ul>
       </>;
       case 'gallery': return <div className={styles.gallery}>{config.gallery?.map(photo =>
         <figure key={photo.id}><img src={photo.image} alt={photo.caption || 'Event gallery photo'} loading="lazy" />
           {photo.caption && <figcaption>{photo.caption}</figcaption>}
+            {moderation && (moderation.signedIn || moderation.access) && !preview && <ModerationActions {...moderation} targetType="photo" targetId={photo.id} />}
         </figure>)}</div>;
       case 'faqs': return faqs.map(item => <details key={item.id}><summary>{item.question}</summary><p>{item.answer}</p></details>);
       case 'updates': return event.updates.slice().reverse().map(update => <div className={styles.update} key={update.id}>
@@ -208,9 +221,9 @@ export default function EventPageView({ config, event, invitationHref, discussio
         {now < start && <span>Starts in {countdown(start - now)}</span>}
       </p>}
       {calendar && !ended && <details className={styles.calendar}>
-        <summary>Add to calendar</summary>
+        <summary><ActionIcon kind="calendar" /> Add to calendar <ActionIcon kind="chevron" /></summary>
         <div>
-          <a href={disableLinks ? undefined : calendar.google} target={disableLinks ? undefined : '_blank'} rel="noopener noreferrer">Google Calendar ↗</a>
+          <a href={disableLinks ? undefined : calendar.google} target={disableLinks ? undefined : '_blank'} rel="noopener noreferrer">Google Calendar <ActionIcon kind="external" /></a>
           <a href={disableLinks ? undefined : calendar.ics} download="gatherly-event.ics">Apple / Outlook (.ics)</a>
           {(end === null || (start !== null && end <= start)) && <small>Calendar entry uses a one-hour duration.</small>}
         </div>

@@ -1,13 +1,15 @@
+import { fetchWithDeadline } from './fetch-with-deadline';
 import InlineFeedback from './InlineFeedback';
+import { ContentSkeleton, DisclosureChevron, MotionReveal } from './WorkspaceMotion';
 import { FloatingBackFrame, floatingBackSpacing } from './FloatingInvitationFrame';
-import { DisclosureChevron, MotionReveal } from './WorkspaceMotion';
 import { workspaceTheme as theme } from './workspace-theme';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  ActivityIndicator, Alert, BackHandler, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView,
+  Alert, BackHandler, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView,
   StyleSheet, Switch, Text, TextInput, View,
 } from 'react-native';
 import { apiOrigin, ApiError } from './api';
+import { ensureContentRules } from './content-rules';
 
 type Props = { id: string; token: string; onBack: () => void; onExpired: () => void };
 type Audience = 'attending' | 'pending' | 'all';
@@ -46,7 +48,7 @@ export default function HostMessages({ id, token, onBack, onExpired }: Props) {
   const request = useCallback(async <T,>(payload?: unknown, signal?: AbortSignal): Promise<T> => {
     let response: Response;
     try {
-      response = await fetch(apiOrigin() + '/api/mobile/invitations/' + encodeURIComponent(id) + '/messages', {
+      response = await fetchWithDeadline(apiOrigin() + '/api/mobile/invitations/' + encodeURIComponent(id) + '/messages', {
         method: payload ? 'POST' : 'GET', signal,
         headers: { Authorization: 'Bearer ' + token, Accept: 'application/json',
           ...(payload ? { 'Content-Type': 'application/json' } : {}) },
@@ -101,6 +103,7 @@ export default function HostMessages({ id, token, onBack, onExpired }: Props) {
     sending.current = true;
     setBusy(true); setError(''); setNotice(''); Keyboard.dismiss();
     try {
+      if (!await ensureContentRules(token)) return;
       const result = await request<Result>({ subject: subject.trim(), body: body.trim(), audience, includeLink, confirmed: true });
       setNotice(result.sent + ' of ' + result.recipients + ' submitted to the email provider.' +
         (result.failed ? ' ' + result.failed + ' failed.' : '') +
@@ -144,7 +147,7 @@ export default function HostMessages({ id, token, onBack, onExpired }: Props) {
     <ScrollView onScroll={onScroll} scrollEventThrottle={16} contentContainerStyle={[s.content, floatingBackSpacing]} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
             <Text accessibilityRole="header" style={s.title}>Guest emails</Text>
       <Text style={s.muted}>Send an update to guests on your invitation.</Text>
-      {loading && !data ? <ActivityIndicator color="#745531" accessibilityLabel="Loading email settings" /> : null}
+      {loading && !data ? <ContentSkeleton kind="form" label="Loading email settings" /> : null}
       {data && !data.available ? <Text style={s.warning}>Email sending is not configured yet.</Text> : null}
       {data?.available ? <View style={s.panel}>
         <Text accessibilityRole="header" style={s.heading}>Compose email</Text>

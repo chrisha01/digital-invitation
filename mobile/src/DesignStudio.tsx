@@ -3,9 +3,10 @@ import DirectionalChevron from './DirectionalChevron';
 import { FloatingBackFrame, floatingBackSpacing } from './FloatingInvitationFrame';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  AccessibilityInfo, ActivityIndicator, Alert, Animated, BackHandler, FlatList, Keyboard, Modal, Pressable, ScrollView,
+  AccessibilityInfo, Alert, Animated, BackHandler, FlatList, Keyboard, Modal, Pressable, ScrollView,
   StyleSheet, Text, TextInput, useWindowDimensions, View,
 } from 'react-native';
+import { ContentSkeleton } from './WorkspaceMotion';
 import { ApiError } from './api';
 import { designerApi, type Design, type DesignState, type EnvelopeOptions, type EnvelopeStyle, type BackdropStyle, type CardOptions, type CardStyle, type DesignOptions } from './designer-api';
 import { CardArtwork, EnvelopeArtwork, previewCard } from './StationeryPreview';
@@ -77,6 +78,7 @@ export default function DesignStudio({ id, token, onBack, onExpired }: Props) {
   const [layerId, setLayerId] = useState<string | undefined>();
   const [previewOpen, setPreviewOpen] = useState(false);
   const [browsing, setBrowsing] = useState(false);
+  const [galleryHeight, setGalleryHeight] = useState(0);
   const [host, setHost] = useState('');
   const [attempt, setAttempt] = useState(0);
   const reduced = useReducedMotion();
@@ -218,7 +220,7 @@ export default function DesignStudio({ id, token, onBack, onExpired }: Props) {
       <TextInput selectionColor="#b08d57" cursorColor="#7a5c32" value={search} onChangeText={setSearch} placeholder="Search designs" placeholderTextColor="#756b60"
         accessibilityLabel="Search designs" style={s.search} clearButtonMode="while-editing" />
     </View>
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.categories}
+    <ScrollView horizontal style={s.categoryScroller} showsHorizontalScrollIndicator={false} contentContainerStyle={s.categories}
       keyboardShouldPersistTaps="handled">
       {categories.map(item => <Pressable key={item} accessibilityRole="button" accessibilityState={{ selected: category === item }}
         onPress={() => { setCategory(item); list.current?.scrollToOffset({ offset: 0, animated: false }); }}
@@ -231,11 +233,12 @@ export default function DesignStudio({ id, token, onBack, onExpired }: Props) {
       <Pressable accessibilityRole="button" style={s.stageAction} onPress={() => { setSearch(''); setCategory('All'); }}>
         <Text style={s.backText}>Clear filters</Text>
       </Pressable>
-    </View> : <WebStationeryPreview mode="gallery" width={Math.max(100, width - 32)} height={Math.max(260, height - 270)}
+    </View> : <View style={s.galleryViewport} onLayout={event => setGalleryHeight(Math.round(event.nativeEvent.layout.height))}>
+      {galleryHeight > 0 && <WebStationeryPreview mode="gallery" width={Math.max(100, width - 32)} height={galleryHeight}
       catalog={galleryCatalog} selected={selected} side={side} host={host} reduced={reduced} onScroll={onScroll}
       onSelectDesign={slug => { const design = visible.find(d => d.slug === slug); if (design) choose(design); }}
       fallback={<FlatList key={columns} ref={list} data={visible} numColumns={columns} keyExtractor={item => item.slug}
-      style={{ width: Math.max(100, width - 32), height: Math.max(260, height - 270) }}
+      style={{ width: Math.max(100, width - 32), height: galleryHeight }}
       keyboardShouldPersistTaps="handled" contentContainerStyle={s.grid} onScroll={onScroll} scrollEventThrottle={16}
       columnWrapperStyle={columns === 2 ? s.columns : undefined} initialNumToRender={6} windowSize={5}
       ListEmptyComponent={<Text style={s.empty}>No designs match your search.</Text>}
@@ -252,14 +255,14 @@ export default function DesignStudio({ id, token, onBack, onExpired }: Props) {
           <Text numberOfLines={2} style={s.tileName}>{item.name}</Text>
           <Text style={s.tileMeta}>{item.category}{item.newTemplate ? ' · New' : ''}{active ? ' · Selected' : ''}</Text>
         </Pressable>;
-      }} />} />}
+      }} />} />}</View>}
   </View>}</FloatingBackFrame>;
 
   return <FloatingBackFrame label="Invitation" onBack={leave} disabled={saving}>{onScroll => <View style={s.root}>
     <View style={[s.pageHeader, floatingBackSpacing]}>
       <Text accessibilityRole="header" style={s.title}>Design studio</Text>
     </View>
-    {loading ? <View style={s.center}><ActivityIndicator color="#745531" accessibilityLabel="Loading designs" /></View>
+    {loading ? <View style={{ paddingHorizontal: 18 }}><ContentSkeleton kind="studio" label="Loading design studio" /></View>
       : !current || !choice ? <View style={s.center}>
         <InlineFeedback tone="error">{error || 'No designs available.'}</InlineFeedback>
         <Pressable accessibilityRole="button" onPress={() => { setLoading(true); setError(null); setAttempt(n => n + 1); }} style={s.retry}>
@@ -403,7 +406,9 @@ const s = StyleSheet.create({
   catalogHead: { paddingHorizontal: 18, gap: 7, paddingBottom: 6 },
   sectionTitle: { fontFamily: workspaceTheme.fonts.ui, fontSize: 17, color: c.ink, fontWeight: '600' },
   search: { minHeight: 48, paddingHorizontal: 13, borderRadius: 12, borderWidth: 1, borderColor: c.line, color: c.ink, backgroundColor: c.surface },
-  categories: { paddingHorizontal: 18, gap: 7, paddingVertical: 4 },
+  categoryScroller: { flexGrow: 0, flexShrink: 0, height: 60 },
+  categories: { paddingHorizontal: 18, gap: 7, paddingVertical: 4, alignItems: 'center' },
+  galleryViewport: { flex: 1, minHeight: 0, alignItems: 'center' },
   chip: { minHeight: 48, paddingHorizontal: 13, justifyContent: 'center', borderRadius: 22, borderWidth: 1, borderColor: c.lineStrong },
   chipActive: { backgroundColor: c.ink, borderColor: c.ink },
   chipText: { fontFamily: workspaceTheme.fonts.ui, color: c.muted, fontSize: 13, fontWeight: '600' },

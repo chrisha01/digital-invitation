@@ -1,10 +1,16 @@
 import { createHash, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 import { NextResponse } from 'next/server';
+import type { PoolClient } from 'pg';
 import { SESSION_COOKIE, forgetUser, issueSession, readSession, sessionCookieOptions, validatePassword } from './auth';
 import { appOrigin } from './app-origin';
 import { getPool } from './db';
 import { emailSetup, sendEmail } from './email';
+import { discardImages, imageUrls } from './images';
+import type { GuestDiscussion } from './guest-discussion';
 import { rateLimit, tooManyRequests } from './rate-limit';
+import { deleteStoredKey } from './storage';
+import { revokeAppleToken } from './mobile-apple';
+import type { Invitation } from './types';
 
 export type AccountSettings = {
   id: string;
@@ -12,23 +18,24 @@ export type AccountSettings = {
   email: string;
   emailVerified: boolean;
   googleLinked: boolean;
+  appleLinked: boolean;
   hasPassword: boolean;
   timeZone: string;
 };
 
 type SettingsRow = {
   id: string; name: string; email: string; email_verified_at: Date | null;
-  google_sub: string | null; password_enabled: boolean; time_zone: string;
+  google_sub: string | null; apple_sub: string | null; password_enabled: boolean; time_zone: string;
 };
 
 export async function getAccountSettings(userId: string): Promise<AccountSettings | null> {
   const { rows: [row] } = await getPool().query<SettingsRow>(
-    'select id, name, email, email_verified_at, google_sub, password_enabled, time_zone from users where id = $1',
+    'select id, name, email, email_verified_at, google_sub, apple_sub, password_enabled, time_zone from users where id = $1',
     [userId],
   );
   return row ? {
     id: row.id, name: row.name, email: row.email, emailVerified: Boolean(row.email_verified_at),
-    googleLinked: Boolean(row.google_sub), hasPassword: row.password_enabled, timeZone: row.time_zone,
+    googleLinked: Boolean(row.google_sub), appleLinked: Boolean(row.apple_sub), hasPassword: row.password_enabled, timeZone: row.time_zone,
   } : null;
 }
 
@@ -54,7 +61,7 @@ export async function accountRequest(request: Request, mutation: boolean): Promi
   const user = await readSession(token, { fresh: true });
   if (!user) return { response: accountError('Sign in first.', 401) };
   if (mutation) {
-    const gate = rateLimit('account-settings:' + user.id, 20, 15 * 60_000);
+    const gate = (await rateLimit('account-settings:' + user.id, 20, 15 * 60_000));
     if (!gate.ok) return { response: NextResponse.json(tooManyRequests(gate.retryAfterSeconds), {
       status: 429, headers: { 'Retry-After': String(gate.retryAfterSeconds) },
     }) };
@@ -131,13 +138,15 @@ export async function sendAccountAction(
        target_email = excluded.target_email, expires_at = excluded.expires_at`,
     [hash, userId, purpose, targetEmail],
   );
-  const link = new URL('/app/account', origin.origin);
-  link.searchParams.set(purpose === 'delete' ? 'delete_token' : 'email_token', token);
+  const link = new URL(purpose === 'delete' ? '/account/delete' : '/app/account', origin.origin);
+  if (purpose === 'delete') link.hash = new URLSearchParams({ token }).toString();
+  else link.searchParams.set('email_token', token);
   const subject = purpose === 'delete' ? 'Confirm Gatherly account deletion' : 'Confirm your Gatherly email change';
   try {
     await sendEmail(setup, {
       to: recipient, subject,
-      text: [subject, '', 'Open this link while signed in to your Gatherly account. It expires in 30 minutes:', link.href,
+      text: [subject, '', purpose === 'delete' ? 'Open this link to review and confirm deletion. It expires in 30 minutes:' :
+        'Open this link while signed in to your Gatherly account. It expires in 30 minutes:', link.href,
         '', 'If you did not request this, ignore this message.'].join('\n'),
     }, { timeoutMs: 5000 });
     return true;
@@ -145,6 +154,18 @@ export async function sendAccountAction(
     // Do not log addresses, links, tokens or provider responses.
     return false;
   }
+}
+
+/** Resolve the emailed bearer token without exposing account information. The
+ * deletion transaction checks and consumes the same token again under lock. */
+export async function deleteAccountWithToken(token: string) {
+  if (!/^[A-Za-z0-9_-]{43}$/.test(token)) return { error: 'Invalid or expired link.', status: 400 } as const;
+  const { rows: [action] } = await getPool().query<{ user_id: string }>(
+    `select user_id from account_action_tokens where token_hash = $1 and purpose = 'delete'
+     and expires_at > clock_timestamp()`, [hashToken(token)],
+  );
+  if (!action) return { error: 'Invalid or expired link.', status: 400 } as const;
+  return deleteAccount(action.user_id, token);
 }
 
 export async function confirmAccountEmail(userId: string, token: string): Promise<
@@ -194,33 +215,68 @@ export async function confirmAccountEmail(userId: string, token: string): Promis
   return { status: 'updated', version: version! } as const;
 }
 
+/** Remove account-linked content from other hosts' events without removing
+ * their replies or changing the visibility of private threads. */
+async function eraseDiscussionIdentity(client: PoolClient, userId: string) {
+  const authorKey = 'host:' + userId;
+  const { rows } = await client.query<{ id: string; document: { guestDiscussion: GuestDiscussion } }>(
+    `select id, document from invitations where owner_id is distinct from $1 and (
+       (document #> '{guestDiscussion,posts}') @> $3::jsonb or
+       (document #> '{guestDiscussion,posts}') @> $4::jsonb or
+       (document #> '{guestDiscussion,readAt}') ? $2::text or
+       (document #> '{guestDiscussion,watching}') @> $5::jsonb
+     ) for update`,
+    [userId, authorKey, JSON.stringify([{ authorKey }]),
+      JSON.stringify([{ reactions: [{ actor: authorKey }] }]), JSON.stringify([authorKey])],
+  );
+  for (const { id, document } of rows) {
+    const discussion = document.guestDiscussion;
+    delete discussion.readAt[authorKey];
+    if (discussion.watching) discussion.watching = discussion.watching.filter(key => key !== authorKey);
+    discussion.posts = discussion.posts.map(post => {
+      if (post.authorKey === authorKey) return {
+        ...post, authorKey: 'deleted:' + post.id, authorName: 'Deleted account',
+        body: '', deleted: true, pinned: false, reactions: [],
+      };
+      if (post.reactions) post.reactions = post.reactions.filter(reaction => reaction.actor !== authorKey);
+      return post;
+    });
+    await client.query(`update invitations set document = jsonb_set(document, '{guestDiscussion}', $2::jsonb) where id = $1`,
+      [id, JSON.stringify(discussion)]);
+  }
+  const subjectKey = 'user:' + userId;
+  await client.query('delete from moderation_blocks where blocker_key = $1 or subject_key = $1', [subjectKey]);
+  // Preserve actioned targets so moderation still hides them. Replace keys
+  // independently per report to retain the reporter uniqueness constraint.
+  await client.query(
+    `update moderation_reports set
+       reporter_key = case when reporter_key = $1 then 'deleted:' || id::text else reporter_key end,
+       subject_key = case when subject_key = $1 then 'deleted:' || id::text else subject_key end,
+       reviewer_id = case when reviewer_id = $2 then null else reviewer_id end,
+       details = case when reporter_key = $1 or subject_key = $1 or reviewer_id = $2 then '' else details end
+     where reporter_key = $1 or subject_key = $1 or reviewer_id = $2`, [subjectKey, userId],
+  );
+}
+
 export async function deleteAccount(userId: string, token?: string): Promise<{ error: string; status: number } | { ok: true }> {
   const client = await getPool().connect();
+  let urls: string[] = [];
+  let cameraKeys: string[] = [];
   try {
     await client.query('begin');
-    const { rows: [user] } = await client.query<{ email: string; email_verified_at: Date | null }>(
-      'select email, email_verified_at from users where id = $1 for update', [userId],
+    const { rows: [user] } = await client.query<{ email: string; apple_sub: string | null; apple_refresh_token: string | null }>(
+      'select email, apple_sub, apple_refresh_token from users where id = $1 for update', [userId],
     );
-    if (!user?.email_verified_at) {
+    if (!user) {
       await client.query('rollback');
-      return { error: 'Verify your email before deleting your account.', status: 403 };
-    }
-    const { rows: [owned] } = await client.query<{ blocked: boolean }>(
-      `select exists(select 1 from invitations where owner_id = $1
-        or co_host_grants @> $2::jsonb or co_host_grants @> $3::jsonb) as blocked`,
-      [userId, JSON.stringify([{ accountId: userId }]), JSON.stringify([{ email: user.email }])],
-    );
-    if (owned.blocked) {
-      await client.query('rollback');
-      return { error: 'Delete your invitations and remove co-host access before deleting your account.', status: 409 };
+      return { error: 'Account not found.', status: 404 };
     }
     const { rows: [billing] } = await client.query<{ blocked: boolean }>(
-      `select exists(select 1 from purchases where user_id = $1)
-        or exists(select 1 from users where id = $1 and plan <> 'note') as blocked`, [userId],
+      'select exists(select 1 from checkout_intents where user_id = $1) as blocked', [userId],
     );
     if (billing.blocked) {
       await client.query('rollback');
-      return { error: 'Contact support to delete an account with billing records.', status: 409 };
+      return { error: 'A payment is still being reconciled. Please try again after it settles or contact support.', status: 409 };
     }
     if (!token || token.length > 100) {
       await client.query('rollback');
@@ -234,26 +290,62 @@ export async function deleteAccount(userId: string, token?: string): Promise<{ e
       await client.query('rollback');
       return { error: 'Invalid or expired link.', status: 400 };
     }
+    if (user.apple_sub) {
+      try {
+        if (!user.apple_refresh_token) throw new Error('Missing Apple authorization');
+        await revokeAppleToken(user.apple_refresh_token);
+      } catch {
+        await client.query('rollback');
+        return { error: 'Apple authorization could not be revoked. Please retry or contact support.', status: 503 };
+      }
+    }
+    // Hold owned rows stable while collecting their assets. Other hosts' events
+    // remain intact, with only this account's co-host grant removed.
+    const owned = await client.query<{ document: Invitation }>(
+      'select document from invitations where owner_id = $1 for update', [userId],
+    );
+    const photos = await client.query<{ object_key: string | null; teaser_object_key: string | null }>(
+      `select p.object_key, p.teaser_object_key from camera_photos p
+       join camera_events e on e.id = p.event_id join invitations i on i.id = e.invitation_id
+       where i.owner_id = $1 for update of p`, [userId],
+    );
+    await client.query(
+      `update invitations i set co_host_grants = (
+         select coalesce(jsonb_agg(g.value order by g.ordinality), '[]'::jsonb)
+         from jsonb_array_elements(coalesce(i.co_host_grants, '[]'::jsonb)) with ordinality as g(value, ordinality)
+         where not (coalesce(g.value->>'accountId', '') = $1 or
+           (coalesce(g.value->>'accountId', '') = '' and lower(g.value->>'email') = lower($2)))
+       ) where i.owner_id is distinct from $1 and (
+         i.co_host_grants @> $3::jsonb or i.co_host_grants @> $4::jsonb
+       )`, [userId, user.email, JSON.stringify([{ accountId: userId }]), JSON.stringify([{ email: user.email }])],
+    );
+    await eraseDiscussionIdentity(client, userId);
+    await client.query('delete from content_rule_acceptances where actor_key = $1', ['user:' + userId]);
+    await client.query('delete from invitations where owner_id = $1', [userId]);
+    // Receipts retain provider identifiers for reconciliation and replay protection.
+    // The purchase foreign key is set to NULL on account deletion.
     await client.query('delete from users where id = $1', [userId]);
+    urls = owned.rows.flatMap(({ document }) => imageUrls(document));
+    cameraKeys = photos.rows.flatMap(({ object_key, teaser_object_key }) => [object_key, teaser_object_key])
+      .filter((key): key is string => Boolean(key));
     await client.query('commit');
-    forgetUser(userId);
-    return { ok: true };
   } catch (error) {
     await client.query('rollback').catch(() => undefined);
     throw error;
   } finally { client.release(); }
+  forgetUser(userId);
+  await discardImages(urls).catch(() => undefined);
+  // The shared orphan sweep retries failed object removals after its grace period.
+  await Promise.all(cameraKeys.map(key => deleteStoredKey(`camera:${key}`).catch(() => undefined)));
+  return { ok: true };
 }
 
 export async function accountDeletionBlock(userId: string): Promise<string | null> {
-  const { rows: [row] } = await getPool().query<{ verified: boolean; invitations: boolean; billing: boolean }>(
-    `select email_verified_at is not null as verified,
-       exists(select 1 from invitations where owner_id = u.id or co_host_grants @> jsonb_build_array(jsonb_build_object('accountId', u.id))
-         or co_host_grants @> jsonb_build_array(jsonb_build_object('email', u.email))) as invitations,
-       (plan <> 'note' or exists(select 1 from purchases where user_id = u.id)) as billing
+  const { rows: [row] } = await getPool().query<{ billing: boolean }>(
+    `select exists(select 1 from checkout_intents where user_id = u.id) as billing
      from users u where id = $1`, [userId],
   );
-  if (!row?.verified) return 'Verify your email before deleting your account.';
-  if (row.invitations) return 'Delete your invitations and remove co-host access before deleting your account.';
-  if (row.billing) return 'Contact support to delete an account with billing records.';
+  if (!row) return 'Account not found.';
+  if (row.billing) return 'A payment is still being reconciled. Please try again after it settles or contact support.';
   return null;
 }

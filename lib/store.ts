@@ -196,7 +196,7 @@ export type PublicEventPage = {
 };
 
 /** Browse published, explicitly public Letter and Suite Event Pages without exposing invitation documents. */
-export async function listPublicEvents(city?: string, offset = 0): Promise<PublicEventPage> {
+export async function listPublicEvents(city?: string, offset = 0, viewerKey?: string): Promise<PublicEventPage> {
   const pageSize = 60;
   const query = `
     select id,
@@ -209,6 +209,10 @@ export async function listPublicEvents(city?: string, offset = 0): Promise<Publi
            coalesce(document #>> '{eventPage,published,background}', 'default') as background
       from invitations
      where document #>> '{eventPage,published,visibility}' = 'public'
+       and not exists (select 1 from moderation_reports mr where mr.target_type = 'event'
+         and mr.invitation_id = invitations.id and mr.target_id = invitations.id and mr.status = 'actioned')
+       and not exists (select 1 from moderation_blocks mb where mb.blocker_key = $3
+         and mb.subject_key = 'user:' || invitations.owner_id)
        and exists (select 1 from users u where u.id = invitations.owner_id and u.plan in ('letter', 'suite'))
          and (starts_at is null or starts_at > now())
        and ($1::text is null or (
@@ -230,7 +234,7 @@ export async function listPublicEvents(city?: string, offset = 0): Promise<Publi
     starts_at: Date | string | null;
     area: string;
     background: string;
-  }>(query, [city?.trim() || null, offset]);
+  }>(query, [city?.trim() || null, offset, viewerKey ?? null]);
   const hasMore = rows.length > pageSize;
   const events = rows.slice(0, pageSize).map((row) => ({
     id: row.id,
@@ -248,6 +252,7 @@ export async function listNearbyPublicEvents(
   latitude: number,
   longitude: number,
   radiusKm: number,
+  viewerKey?: string,
 ): Promise<NearbyPublicEvent[]> {
   const latDelta = radiusKm / 110.574;
   const lonDelta = Math.min(180, radiusKm / (111.32 * Math.max(0.01, Math.cos(latitude * Math.PI / 180))));
@@ -274,6 +279,10 @@ export async function listNearbyPublicEvents(
                (document #>> '{eventPage,published,publicLocation,longitude}')::double precision as longitude
       ) point
      where document #>> '{eventPage,published,visibility}' = 'public'
+       and not exists (select 1 from moderation_reports mr where mr.target_type = 'event'
+         and mr.invitation_id = invitations.id and mr.target_id = invitations.id and mr.status = 'actioned')
+       and not exists (select 1 from moderation_blocks mb where mb.blocker_key = $8
+         and mb.subject_key = 'user:' || invitations.owner_id)
        and not (coalesce(document #> '{eventPage,published,hiddenSections}', '[]'::jsonb) ? 'location')
        and coalesce(document #>> '{eventPage,published,sectionAudience,location}', 'all') <> 'invited'
        and exists (select 1 from users u where u.id = invitations.owner_id and u.plan in ('letter', 'suite'))
@@ -302,7 +311,7 @@ export async function listNearbyPublicEvents(
     area: string;
     background: string;
     distance_km: number | string;
-  }>(query, [latitude, longitude, latMin, latMax, lonMin, lonMax, radiusKm]);
+  }>(query, [latitude, longitude, latMin, latMax, lonMin, lonMax, radiusKm, viewerKey ?? null]);
   return rows.map((row) => ({
     id: row.id,
     title: row.event_title,
@@ -558,7 +567,7 @@ export async function mutateInvitation(
       return null;
     }
 
-    await mutate(existing, client);
+      await mutate(existing, client);
     existing.updatedAt = new Date().toISOString();
 
     const values = upsertValues(existing);

@@ -1,0 +1,14 @@
+.shell { min-height: 100dvh; }
+.header, .links { max-width: 900px; margin: 0 auto; padding: 20px clamp(20px, 5vw, 44px); }
+.header { border-bottom: 1px solid var(--line); }
+.main { max-width: 780px; margin: 0 auto; padding: clamp(32px, 6vw, 72px) clamp(20px, 5vw, 44px); }
+.eyebrow { color: var(--accent-text); font-size: 13px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+.main h1 { font-family: var(--font-serif); font-size: clamp(38px, 7vw, 64px); line-height: 1.12; margin: 8px 0 14px; }
+.intro { font-size: 19px; color: var(--muted); }
+.content { margin-top: 34px; display: grid; gap: 26px; }
+.content section { display: grid; gap: 8px; }
+.content h2 { font-size: 24px; }
+.content p, .content li { line-height: 1.65; }
+.content ul { margin: 0; padding-left: 22px; }
+.content a, .links a { color: var(--accent-text); text-decoration: underline; text-underline-offset: 3px; }
+.links { display: flex; flex-wrap: wrap; gap: 20px; border-top: 1px solid var(--line); }

@@ -26,10 +26,21 @@ export async function GET(request: NextRequest) {
   if (!origin) return NextResponse.json({ error: 'Sign-in is misconfigured.' }, { status: 503 });
   let mobileTarget: ReturnType<typeof mobileGoogleTarget> = null;
 
+  const handoff = (values: Record<string, string>) => {
+    const target = new URL('/auth/google/return', origin.origin);
+    target.hash = new URLSearchParams(values).toString();
+    const response = NextResponse.redirect(target);
+    response.headers.set('Cache-Control', 'private, no-store');
+    response.headers.set('Referrer-Policy', 'no-referrer');
+    response.cookies.set(GOOGLE_STATE_COOKIE, '', { path: '/api/auth/google', maxAge: 0 });
+    return response;
+  };
+
   // Always drops the state cookie: a callback is single use whether or not the
   // rest of it succeeds.
   const fail = (reason: string) => {
     if (mobileTarget) {
+      if (mobileTarget.returnUrl === 'handoff') return handoff({ error: reason });
       const target = new URL(mobileTarget.returnUrl);
       target.searchParams.set('error', reason);
       const response = NextResponse.redirect(target);
@@ -67,12 +78,15 @@ export async function GET(request: NextRequest) {
     });
     if (!profile) return fail('failed');
 
-    const user = await signInWithGoogle(profile);
+    let created = false;
+    const user = await signInWithGoogle(profile, () => { created = true; });
     if (!user) return fail('taken');
 
     if (mobileTarget) {
+      const code = await issueMobileGoogleCode(user, mobileTarget.challenge, created);
+      if (mobileTarget.returnUrl === 'handoff') return handoff({ code });
       const target = new URL(mobileTarget.returnUrl);
-      target.searchParams.set('code', await issueMobileGoogleCode(user, mobileTarget.challenge));
+      target.searchParams.set('code', code);
       const response = NextResponse.redirect(target);
       response.cookies.set(GOOGLE_STATE_COOKIE, '', { path: '/api/auth/google', maxAge: 0 });
       return response;

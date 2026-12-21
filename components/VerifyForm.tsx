@@ -7,6 +7,7 @@ import { authPageHref } from '@/lib/auth-destination';
 export default function VerifyForm({ token, next }: { token?: string; next: string }) {
   const router = useRouter();
   const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [sent, setSent] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -20,7 +21,7 @@ export default function VerifyForm({ token, next }: { token?: string; next: stri
       const res = await fetch('/api/auth/verify/confirm', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ token }),
+        body: JSON.stringify({ token, password }),
       });
       const data = await res.json().catch(() => null);
       if (!res.ok) {
@@ -65,9 +66,14 @@ export default function VerifyForm({ token, next }: { token?: string; next: stri
       <form className="auth-card" onSubmit={confirm}>
         <h1>Confirm your email</h1>
         <p className="muted small">
-          Opening this link proves the address and signs you in. It works once and expires in 24
-          hours.
+          Set your password to confirm this address and sign in. This link works once and expires in 24 hours.
         </p>
+        <label className="field">
+          <span className="field-label">Password</span>
+          <input className="input" type="password" autoComplete="new-password"
+            minLength={8} maxLength={200} required value={password}
+            onChange={(event) => setPassword(event.target.value)} />
+        </label>
         {error ? (
           <p className="form-error" role="alert">
             {error}

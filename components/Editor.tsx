@@ -7,6 +7,8 @@ import saveStyles from './EditorSaveFeedback.module.css';
 import { useInvitationEditor } from './useInvitationEditor';
 import InvitationCard from './InvitationCard';
 import EnvelopeCard from './EnvelopeCard';
+import ImmersivePreview from './immersive/ImmersivePreview';
+import { isImmersiveId } from './immersive/scene-types';
 import { DRIFTS } from './CardDrift';
 import { normalizeHex } from '@/lib/color';
 import { backdropStyle } from '@/lib/backdrop';
@@ -309,7 +311,7 @@ function BlocksPreview({ inv }: { inv: Invitation }) {
               : null}
             {block.type === 'link' && block.url ? (
               <span className="blocks-preview-link" style={{ color: inv.page.accent }}>
-                {block.title.trim() ? `Visit ${block.title.trim()}` : 'Visit link'} →
+                {block.title.trim() ? `Visit ${block.title.trim()}` : 'Visit link'} <GatherlyIcon name="external" size={15} />
               </span>
             ) : null}
           </section>
@@ -1189,6 +1191,24 @@ export default function Editor({
                   })
                 }
               />
+              {isImmersiveId(envelopeLook.templateId) ? <>
+                <ColorInput label="Primary material" value={envelopeLook.color}
+                  onChange={value => set(draft => { draft.envelope.color = value; })} />
+                <ColorInput label="Lining" value={envelopeLook.linerColor}
+                  onChange={value => set(draft => { draft.envelope.linerColor = value; })} />
+                <ColorInput label="Metal accent" value={envelopeLook.sealColor}
+                  onChange={value => set(draft => { draft.envelope.sealColor = value; })} />
+                <Toggle label="Engrave initial" hint="Use the host’s first initial when available."
+                  checked={envelopeLook.showSealInitial !== false}
+                  onChange={value => set(draft => { draft.envelope.showSealInitial = value; })} />
+                <Field label="Recipient font">
+                  <select className="input" value={envelopeLook.font}
+                    onChange={e => set(draft => { draft.envelope.font = e.target.value; })}>
+                    {FONTS.map(font => <option key={font.label} value={font.stack}>{font.label}</option>)}
+                  </select>
+                </Field>
+                <p className="panel-note">This design has its own opening mechanism. Preview it on the stage.</p>
+              </> : <>
               <Field
                 label="Opening animation"
                 hint={envelopeAnimation(envelopeLook.openAnimation).blurb}
@@ -1385,6 +1405,7 @@ export default function Editor({
                   }
                 />
               </Field>
+              </>}
             </div>
           )}
 
@@ -1973,7 +1994,7 @@ export default function Editor({
             style={backdropStyle(inv.backdrop)}
             onClick={(e) => {
               const el = e.target as HTMLElement;
-              if (el.closest('.inv-card, .env, .blocks-preview, .stage-duo')) return;
+              if (el.closest('.inv-card, .env, .blocks-preview, .stage-duo, .immersive-preview')) return;
               setSection('backdrop');
               panelRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
             }}
@@ -2022,6 +2043,12 @@ export default function Editor({
                   }}
                 />
                 {section === 'blocks' ? <BlocksPreview inv={inv} /> : null}
+              </div>
+            ) : isImmersiveId(inv.envelope.templateId) ? (
+              <div className="immersive-preview" style={{ width: '100%', maxWidth: 600 }}>
+                <ImmersivePreview key={inv.envelope.templateId} kind={inv.envelope.templateId}
+                  envelope={inv.envelope} recipient={inv.event.host} monogram={inv.event.host} card={<InvitationCard inv={inv} />}
+                  onEdit={() => { setSection('envelope'); panelRef.current?.scrollTo({ top: 0, behavior: 'smooth' }); }} />
               </div>
             ) : (
               <EnvelopeCard

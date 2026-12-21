@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AppState, FlatList, Modal, RefreshControl, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { AppState, FlatList, Modal, RefreshControl, StyleSheet, Switch, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Notifications from 'expo-notifications';
 import { api, ApiError, type HostNotification } from './api';
@@ -130,21 +130,24 @@ export function HostNotificationInbox({ visible, anchor, onClose, onOpen, inbox,
       <FlatList data={inbox.notifications} keyExtractor={item => item.id}
         contentContainerStyle={styles.content}
         refreshControl={<RefreshControl refreshing={inbox.refreshing} onRefresh={() => void inbox.refresh()} />}
-        ListHeaderComponent={<View style={styles.intro}>
-          <Text style={styles.description}>Guest responses to your invitations appear here.</Text>
-          <Pressable accessibilityRole="button" disabled={push.busy} onPress={() => void push.toggle()} style={styles.readAll}>
-            <Text style={styles.action}>{push.busy ? 'Updating…' : push.enabled ? 'Turn off phone alerts' : 'Enable phone alerts'}</Text>
-          </Pressable>
-          {!!push.message && <Text accessibilityRole="alert" style={styles.description}>{push.message}</Text>}
-          {push.message.includes('device settings') && <Pressable accessibilityRole="button" onPress={push.openSettings} style={styles.readAll}>
-            <Text style={styles.action}>Open device settings</Text>
-          </Pressable>}
+        ListHeaderComponent={<>
           {inbox.unreadCount > 0 && <Pressable accessibilityRole="button" onPress={() => void inbox.markRead({ all: true })} style={styles.readAll}>
             <Text style={styles.action}>Mark all as read</Text>
           </Pressable>}
           {inbox.error && <Text accessibilityRole="alert" style={styles.description}>{inbox.error}</Text>}
+        </>}
+        ListEmptyComponent={!inbox.refreshing && !inbox.error ? <Text style={styles.empty}>No guest responses yet.</Text> : undefined}
+        ListFooterComponent={<View style={styles.alertSettings}>
+          <View style={styles.alertRow}>
+            <Text style={styles.action}>Phone alerts</Text>
+            <Switch accessibilityLabel="Phone alerts" value={push.enabled} disabled={push.busy}
+              onValueChange={() => void push.toggle()} trackColor={{ true: accentText }} />
+          </View>
+          {!!push.message && <Text accessibilityRole="alert" style={styles.description}>{push.message}</Text>}
+          {push.message.includes('device settings') && <Pressable accessibilityRole="button" onPress={push.openSettings} style={styles.readAll}>
+            <Text style={styles.action}>Open device settings</Text>
+          </Pressable>}
         </View>}
-        ListEmptyComponent={!inbox.refreshing ? <Text style={styles.empty}>No guest responses yet.</Text> : undefined}
         renderItem={({ item }) => {
           const response = item.status === 'yes' ? 'is going' : item.status === 'no' ? 'is not going' : 'might go';
           return <Pressable accessibilityRole="button"
@@ -176,8 +179,9 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: line },
   iconButton: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
   title: { color: ink, fontFamily: workspaceTheme.fonts.display, fontSize: 21, fontWeight: '600' },
-  content: { padding: 14, gap: 10 },
-  intro: { gap: 8, marginBottom: 8 },
+  content: { paddingHorizontal: 14, paddingVertical: 8 },
+  alertSettings: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: line, marginTop: 4 },
+  alertRow: { minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   description: { color: muted, fontFamily: ui, fontSize: 15, lineHeight: 21 },
   readAll: { minHeight: 44, alignSelf: 'flex-start', justifyContent: 'center' },
   action: { color: accentText, fontFamily: ui, fontSize: 15, fontWeight: '600' },
@@ -189,5 +193,5 @@ const styles = StyleSheet.create({
   copy: { flex: 1, gap: 3 },
   rowTitle: { color: ink, fontFamily: ui, fontSize: 16, fontWeight: '600' },
   time: { color: muted, fontFamily: ui, fontSize: 12 },
-  empty: { color: muted, fontFamily: ui, fontSize: 16, paddingVertical: 24, textAlign: 'center' },
+  empty: { color: muted, fontFamily: ui, fontSize: 15, paddingVertical: 12, textAlign: 'center' },
 });

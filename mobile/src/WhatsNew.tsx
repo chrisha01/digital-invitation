@@ -1,11 +1,11 @@
-import { useEffect, useState } from 'react';
-import { Modal, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Animated, Modal, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import * as SecureStore from 'expo-secure-store';
 import WorkspaceIcon, { type WorkspaceIconName } from './WorkspaceIcon';
 import Pressable from './IconInteraction';
-import { useReducedMotion } from './WorkspaceMotion';
+import { useReducedMotion, workspaceMotion } from './WorkspaceMotion';
 import { workspaceTheme as theme } from './workspace-theme';
+import { readWhatsNew, saveWhatsNew, type WhatsNewState } from './whats-new-state';
 
 // Add a new entry at the top and change its id to notify users once on that device.
 const releases: { id: string; title: string; items: { icon: WorkspaceIconName; title: string; text: string }[] }[] = [
@@ -19,38 +19,74 @@ const releases: { id: string; title: string; items: { icon: WorkspaceIconName; t
     { icon: 'eye', title: 'Visual walkthrough', text: 'Preview the tools used in each setup step.' },
   ] },
 ];
-const storageKey = 'gatherly.whats-new.read.v1';
-
-export function useWhatsNew() {
-  const [readId, setReadId] = useState<string | null | undefined>(undefined);
+const latest = releases[0].id;
+export function useWhatsNew(userId: string | undefined, eligible: boolean) {
+  const [record, setRecord] = useState<{ id: string; state: WhatsNewState } | null>(null);
   const [manual, setManual] = useState(false);
+  const [autoFor, setAutoFor] = useState<string | null>(null);
   useEffect(() => {
     let active = true;
-    void SecureStore.getItemAsync(storageKey).then(value => { if (active) setReadId(value); })
-      .catch(() => { if (active) setReadId(null); });
+    if (userId) void readWhatsNew(userId).then(state => { if (active) setRecord({ id: userId, state }); })
+      .catch(() => { if (active) setRecord({ id: userId, state: { readId: null, welcomePending: false } }); });
     return () => { active = false; };
-  }, []);
-  const unread = readId !== undefined && readId !== releases[0].id;
+  }, [userId]);
+  const state = record && record.id === userId ? record.state : null;
+  useEffect(() => {
+    if (!userId || !eligible || !state?.welcomePending) return;
+    const next = { readId: latest, welcomePending: false };
+    let active = true;
+    void saveWhatsNew(userId, next).then(() => {
+      if (!active) return;
+      setAutoFor(userId);
+      setRecord({ id: userId, state: next });
+    });
+    return () => { active = false; };
+  }, [userId, eligible, state]);
+  const unread = Boolean(state && state.readId !== latest);
   function close() {
-    setManual(false);
-    setReadId(releases[0].id);
-    void SecureStore.setItemAsync(storageKey, releases[0].id).catch(() => undefined);
+    setManual(false); setAutoFor(null);
+    if (userId) {
+      const next = { readId: latest, welcomePending: false };
+      setRecord({ id: userId, state: next });
+      void saveWhatsNew(userId, next);
+    }
   }
-  return { unread, open: (eligible: boolean) => manual || (eligible && unread), show: () => setManual(true), close };
+  return { unread, visible: manual || Boolean(eligible && userId && autoFor === userId), show: () => setManual(true), close };
 }
 
 export default function WhatsNewModal({ visible, onClose }: { visible: boolean; onClose: () => void }) {
   const reduced = useReducedMotion();
-  return <Modal visible={visible} transparent animationType={reduced === false ? 'fade' : 'none'} onRequestClose={onClose}>
+  const [progress] = useState(() => new Animated.Value(0));
+  const closing = useRef(false);
+  useEffect(() => {
+    if (!visible) { progress.setValue(0); closing.current = false; return; }
+    if (reduced !== false) { progress.setValue(1); return; }
+    const animation = Animated.timing(progress, { toValue: 1, duration: workspaceMotion.reveal,
+      easing: workspaceMotion.easing, useNativeDriver: true });
+    animation.start();
+    return () => animation.stop();
+  }, [visible, reduced, progress]);
+  function dismiss() {
+    if (closing.current) return;
+    closing.current = true;
+    if (reduced !== false) { onClose(); return; }
+    Animated.timing(progress, { toValue: 0, duration: 190, easing: workspaceMotion.easing,
+      useNativeDriver: true }).start(({ finished }) => { if (finished) onClose(); });
+  }
+  return <Modal visible={visible} transparent animationType="none" onRequestClose={dismiss}>
     <View style={s.overlay}>
-      <Pressable accessibilityLabel="Dismiss What’s new" accessibilityRole="button" style={StyleSheet.absoluteFill} onPress={onClose} />
-      <SafeAreaView edges={['bottom', 'left', 'right']} style={s.sheet}>
+      <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, s.scrim, { opacity: progress }]} />
+      <Pressable accessibilityLabel="Dismiss What’s new" accessibilityRole="button" style={StyleSheet.absoluteFill} onPress={dismiss} />
+      <Animated.View style={[s.sheet, { opacity: progress, transform: [{ translateY: progress.interpolate({
+        inputRange: [0, 1], outputRange: [32, 0],
+      }) }] }]}>
+      <SafeAreaView edges={['bottom', 'left', 'right']} style={s.sheetContent}>
         <View style={s.header}>
           <View style={s.headingCopy}>
             <Text accessibilityRole="header" style={s.title}>What’s new</Text>
             <Text style={s.subtitle}>Updates to Gatherly</Text>
           </View>
-          <Pressable accessibilityRole="button" accessibilityLabel="Close What’s new" onPress={onClose} style={s.close}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Close What’s new" onPress={dismiss} style={s.close}>
             <WorkspaceIcon name="close" color={theme.colors.ink} size={22} />
           </Pressable>
         </View>
@@ -63,18 +99,21 @@ export default function WhatsNewModal({ visible, onClose }: { visible: boolean; 
             </View>)}
           </View>)}
         </ScrollView>
-        <View style={s.footer}><Pressable accessibilityRole="button" onPress={onClose} style={s.done}>
+        <View style={s.footer}><Pressable accessibilityRole="button" onPress={dismiss} style={s.done}>
           <Text style={s.doneText}>Got it</Text>
         </Pressable></View>
       </SafeAreaView>
+      </Animated.View>
     </View>
   </Modal>;
 }
 
 const c = theme.colors;
 const s = StyleSheet.create({
-  overlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(33,29,24,0.42)' },
+  overlay: { flex: 1, justifyContent: 'flex-end' },
+  scrim: { backgroundColor: 'rgba(33,29,24,0.42)' },
   sheet: { maxHeight: '85%', backgroundColor: c.paper, borderTopLeftRadius: 24, borderTopRightRadius: 24, alignSelf: 'center', width: '100%', maxWidth: 560, overflow: 'hidden' },
+  sheetContent: { flexShrink: 1 },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 22, paddingTop: 20, paddingBottom: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: c.line },
   headingCopy: { flex: 1, gap: 3 },
   title: { fontFamily: theme.fonts.brand, fontSize: 28, color: c.ink },

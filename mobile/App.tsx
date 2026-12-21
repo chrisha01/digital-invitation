@@ -24,6 +24,8 @@ import CoHostAccess from './src/CoHostAccess';
 import AccountSettings from './src/AccountSettings';
 import GuestCreation from './src/GuestCreation';
 import GoogleSignIn from './src/GoogleSignIn';
+import AppleSignIn from './src/AppleSignIn';
+import LegalLinks from './src/LegalLinks';
 import WorkspaceScreenTransition from './src/WorkspaceScreenTransition';
 import PublishingSettings from './src/PublishingSettings';
 import EventPageEditor from './src/EventPageEditor';
@@ -31,11 +33,16 @@ import HostMessages from './src/HostMessages';
 import PublicEventPage from './src/PublicEventPage';
 import SignUp from './src/SignUp';
 import DesignGallery from './src/DesignGallery';
-import { SetupGuideModal, SetupGuidePrompt, useSetupGuide } from './src/SetupGuide';
-import { workspaceTheme } from './src/workspace-theme';
+import { SetupGuide, SetupGuidePrompt, useSetupGuide } from './src/SetupGuide';
+import FloatingSetupGuide from './src/FloatingSetupGuide';
+import GatherlyMark from './src/GatherlyMark';
+import { useFloatingGuidePreference } from './src/useFloatingGuidePreference';
+import { useGuideAttention } from './src/useGuideAttention';
+import { workspaceNavigation, workspaceTheme } from './src/workspace-theme';
 import { eventPagePalette } from './src/event-page-palette';
 import PlanOfferSheet, { featureLocked, type PlanFeature } from './src/PlanOfferSheet';
-import { DisclosureChevron, ListSkeleton, MotionReveal } from './src/WorkspaceMotion';
+import { PlayBillingProvider } from './src/PlayBillingProvider';
+import { ContentSkeleton, DisclosureChevron, ListSkeleton, MotionReveal } from './src/WorkspaceMotion';
 import GatherlyLoading from './src/GatherlyLoading';
 import WhatsNewModal, { useWhatsNew } from './src/WhatsNew';
 import InlineFeedback from './src/InlineFeedback';
@@ -49,6 +56,7 @@ type Offer = { feature: PlanFeature | null; plan: User['plan']; coHost?: boolean
 const { ink, muted, paper, surface, line, danger } = workspaceTheme.colors;
 const accent = workspaceTheme.colors.accentText, soft = workspaceTheme.colors.paperAlt;
 const serif = workspaceTheme.fonts.brand;
+const workspaceGutter = 22;
 type Tab = 'invitations' | 'designs' | 'explore' | 'account';
 type DetailMode = 'details' | 'edit' | 'guests' | 'design' | 'publishing' | 'eventpage' | 'messages' | 'cohosts' | 'seating' | 'moments';
 function openWeb(path: string) {
@@ -86,9 +94,6 @@ function Heading({ eyebrow, title, description }: { eyebrow: string; title: stri
     {description ? <Text style={styles.description}>{description}</Text> : null}
   </View>;
 }
-function Loading() {
-  return <GatherlyLoading compact />;
-}
 function SignIn({ onSignedIn, onCreateAccount, onGuestCreate, initialError }: {
   onSignedIn: (token: string, user: User) => void; onCreateAccount: () => void; onGuestCreate: () => void; initialError: string | null;
 }) {
@@ -97,9 +102,14 @@ function SignIn({ onSignedIn, onCreateAccount, onGuestCreate, initialError }: {
   const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const emailInput = useRef<ComponentRef<typeof TextInput>>(null);
   const passwordInput = useRef<ComponentRef<typeof TextInput>>(null);
   async function submit() {
-    if (busy || !email.trim() || !password) return;
+    if (busy) return;
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      setError('Enter a valid email address.'); emailInput.current?.focus(); return;
+    }
+    if (!password) { setError('Enter your password.'); passwordInput.current?.focus(); return; }
     setBusy(true); setError(null);
     try {
       const result = await api.signIn(email.trim(), password);
@@ -109,37 +119,54 @@ function SignIn({ onSignedIn, onCreateAccount, onGuestCreate, initialError }: {
     } catch (problem) { setError(message(problem)); }
     finally { setBusy(false); }
   }
-  return <View style={styles.stack}>
-    <Heading eyebrow="Your workspace" title="Welcome to Gatherly" description="Sign in to manage your invitations." />
-    <View style={styles.form}>
-      <GoogleSignIn onSignedIn={onSignedIn} />
-      <View style={styles.authDivider} accessible accessibilityLabel="Or use email">
-        <View style={styles.dividerLine} /><Text style={styles.dividerText}>or use email</Text><View style={styles.dividerLine} />
-      </View>
+  return <View style={styles.signInPanel}>
+    <View style={styles.signInHeading}>
+      <Text accessibilityRole="header" style={styles.title}>Sign in</Text>
+      <Text style={styles.description}>Manage your invitations and replies.</Text>
+    </View>
+    <View style={styles.signInForm}>
+      <View style={styles.authField}>
       <Text style={styles.label}>Email address</Text>
-      <TextInput selectionColor="#b08d57" cursorColor="#7a5c32" accessibilityLabel="Email address" style={styles.input} value={email} onChangeText={setEmail} autoCapitalize="none"
+      <TextInput ref={emailInput} selectionColor="#b08d57" cursorColor="#7a5c32" accessibilityLabel="Email address" style={styles.input} value={email} onChangeText={setEmail} autoCapitalize="none"
         autoCorrect={false} keyboardType="email-address" autoComplete="email" textContentType="emailAddress"
         placeholder="you@example.com" placeholderTextColor={muted} returnKeyType="next"
         onSubmitEditing={() => passwordInput.current?.focus()} />
-      <View style={styles.summaryLine}>
-        <Text style={[styles.label, styles.cardCopy]}>Password</Text>
-        <Pressable accessibilityRole="button" onPress={() => setShowPassword(value => !value)} style={styles.backLink}>
-          <Text style={styles.link}>{showPassword ? 'Hide' : 'Show'}</Text>
+      </View>
+      <View style={styles.authField}>
+        <Text style={styles.label}>Password</Text>
+        <View style={styles.passwordRow}>
+          <TextInput selectionColor="#b08d57" cursorColor="#7a5c32" ref={passwordInput} accessibilityLabel="Password" style={styles.passwordInput} value={password} onChangeText={setPassword} secureTextEntry={!showPassword}
+            autoCapitalize="none" autoCorrect={false} autoComplete="current-password" textContentType="password"
+            placeholder="Your password" placeholderTextColor={muted} returnKeyType="go" onSubmitEditing={() => void submit()} />
+          <Pressable accessibilityRole="button" accessibilityLabel={showPassword ? 'Hide password' : 'Show password'}
+            onPress={() => setShowPassword(value => !value)} style={styles.passwordToggle}>
+            <Text style={styles.authActionText}>{showPassword ? 'Hide' : 'Show'}</Text>
+          </Pressable>
+        </View>
+        <Pressable accessibilityRole="link" onPress={() => openWeb('/reset')} style={styles.authHelp}>
+          <Text style={styles.authActionText}>{Platform.OS === 'ios' ? 'Forgot or set password?' : 'Forgot password?'}</Text>
         </Pressable>
       </View>
-      <TextInput selectionColor="#b08d57" cursorColor="#7a5c32" ref={passwordInput} accessibilityLabel="Password" style={styles.input} value={password} onChangeText={setPassword} secureTextEntry={!showPassword}
-        autoCapitalize="none" autoCorrect={false} autoComplete="current-password" textContentType="password"
-        placeholder="Your password" placeholderTextColor={muted} onSubmitEditing={() => void submit()} />
-      <Pressable accessibilityRole="link" onPress={() => openWeb('/reset')} style={styles.authHelp}>
-        <Text style={styles.link}>Forgot password?</Text>
-      </Pressable>
       <Notice text={error || initialError} />
-      <Button onPress={() => void submit()} disabled={busy || !email.trim() || !password}>{busy ? 'Signing in…' : 'Sign in'}</Button>
-      <View style={styles.authLinks}>
-        <Pressable accessibilityRole="button" onPress={onCreateAccount} style={styles.authLink}><Text style={styles.link}>Create an account</Text></Pressable>
-        <Pressable accessibilityRole="button" onPress={onGuestCreate} style={styles.authLink}><Text style={styles.link}>Create without an account →</Text></Pressable>
-      </View>
+      <Button onPress={() => void submit()} disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</Button>
+      <>
+        <View style={styles.authDivider} accessible accessibilityLabel="Or continue with Google">
+          <View style={styles.dividerLine} /><Text style={styles.dividerText}>or</Text><View style={styles.dividerLine} />
+        </View>
+        <AppleSignIn onSignedIn={onSignedIn} />
+        <GoogleSignIn onSignedIn={onSignedIn} />
+      </>
     </View>
+    <View style={styles.authLinks}>
+      <View style={styles.authSwitch}>
+        <Text style={styles.description}>New to Gatherly?</Text>
+        <Pressable accessibilityRole="button" onPress={onCreateAccount} style={styles.authLink}><Text style={styles.authActionText}>Create an account</Text></Pressable>
+      </View>
+      <Pressable accessibilityRole="button" onPress={onGuestCreate} style={styles.authLink}>
+        <Text style={styles.authActionText}>Create without an account</Text>
+      </Pressable>
+    </View>
+    <LegalLinks centered />
   </View>;
 }
 function InvitationCard({ item, design, onPress }: { item: Invitation; design?: Design; onPress: () => void }) {
@@ -175,10 +202,10 @@ function InvitationCard({ item, design, onPress }: { item: Invitation; design?: 
     <DirectionalChevron direction="right" color={muted} />
   </Pressable>;
 }
-function Invitations({ token, plan, onOffer, onOpen, onCreate, onExpired, guidePrompt, onGuide, onDismissGuide, scrollOffset, cache }: {
-  token: string; onOpen: (id: string) => void; onCreate: () => void; onExpired: () => void; guidePrompt?: boolean;
+function Invitations({ token, plan, onOffer, onOpen, onCreate, onExpired, scrollOffset, cache, guidePrompt, onGuide, onDismissGuide }: {
+  token: string; onOpen: (id: string) => void; onCreate: () => void; onExpired: () => void;
+  guidePrompt?: boolean; onGuide?: () => void; onDismissGuide?: () => void;
   plan: User['plan']; onOffer: () => void;
-  onGuide?: () => void; onDismissGuide?: () => void;
   scrollOffset: { current: number };
   cache: { current: { token: string; items: Invitation[] } | null };
 }) {
@@ -260,7 +287,7 @@ function Invitations({ token, plan, onOffer, onOpen, onCreate, onExpired, guideP
       <View style={styles.startButton}>{atLimit ? <Pressable accessibilityRole="button" accessibilityLabel="Invitation limit reached. View plan options"
         onPress={onOffer} style={styles.lockBadge}><WorkspaceIcon name="lock" color={accent} size={16} />
         <Text style={styles.lockText}>Invitation limit · View plans</Text></Pressable> : <Button onPress={onCreate}>New invitation</Button>}</View>
-        {guidePrompt && onGuide && onDismissGuide ? <SetupGuidePrompt onStart={onGuide} onDismiss={onDismissGuide} /> : null}
+      {guidePrompt && onGuide && onDismissGuide ? <SetupGuidePrompt onStart={onGuide} onDismiss={onDismissGuide} /> : null}
       {loading && !items.length ? <ListSkeleton kind="invitations" /> : null}
       <Notice text={error} />
       {error ? <Button secondary onPress={() => void load()}>Try again</Button> : null}
@@ -358,7 +385,7 @@ function InvitationDetail({ id, token, onBack, onExpired, userPlan, onOffer, ini
   <View style={styles.body} pointerEvents={mode === 'details' ? 'auto' : 'none'}
     accessibilityElementsHidden={mode !== 'details'} importantForAccessibility={mode !== 'details' ? 'no-hide-descendants' : 'auto'}>
   <FloatingInvitationFrame onBack={onBack} contentStyle={styles.content}>
-    {loading ? <Loading /> : null}
+    {loading && !item ? <ContentSkeleton kind="panel" label="Loading invitation details" /> : null}
     <Notice text={error} />
     {error ? <Button secondary onPress={() => void load()}>Try again</Button> : null}
     {item ? <>
@@ -424,7 +451,7 @@ function ToolDisclosure({ icon, title, detail, expanded, onPress, children }: {
     {expanded ? <MotionReveal style={styles.disclosureContent}>{children}</MotionReveal> : null}
   </View>;
 }
-function Explore({ onOpen }: { onOpen: (id: string) => void }) {
+function Explore({ onOpen, token }: { onOpen: (id: string) => void; token: string | null }) {
   const [city, setCity] = useState('');
   const [filter, setFilter] = useState('');
   const [events, setEvents] = useState<PublicEvent[]>([]);
@@ -434,12 +461,12 @@ function Explore({ onOpen }: { onOpen: (id: string) => void }) {
   const [revision, setRevision] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
-    api.explore(filter, 0, controller.signal).then(result => {
+    api.explore(filter, 0, controller.signal, token).then(result => {
       setEvents(result.events); setMore(result.hasMore); setError(null);
     }).catch(problem => { if (!controller.signal.aborted) setError(message(problem)); })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
-  }, [filter, revision]);
+  }, [filter, revision, token]);
   function searchEvents(next: string) {
     Keyboard.dismiss();
     setLoading(true); setError(null); setEvents([]); setMore(false);
@@ -449,7 +476,7 @@ function Explore({ onOpen }: { onOpen: (id: string) => void }) {
     if (loading) return;
     setLoading(true); setError(null);
     try {
-      const result = await api.explore(filter, events.length);
+      const result = await api.explore(filter, events.length, undefined, token);
       setEvents(previous => [...previous, ...result.events]); setMore(result.hasMore);
     } catch (problem) { setError(message(problem)); }
     finally { setLoading(false); }
@@ -473,7 +500,7 @@ function Explore({ onOpen }: { onOpen: (id: string) => void }) {
       </View>
       <Notice text={error} />
       {error ? <Button secondary onPress={() => searchEvents(filter)}>Refresh events</Button> : null}
-      {loading && !events.length ? <Loading /> : null}
+      {loading && !events.length ? <ContentSkeleton kind="panel" label="Loading public events" /> : null}
     </View>}
     ListEmptyComponent={!loading && !error ? <View style={styles.empty}>
       <Text style={styles.cardTitle}>No public events found</Text>
@@ -559,7 +586,10 @@ function Workspace() {
   }, [tab, router, confirmAccountLeave]);
   const invitationCache = useRef<{ token: string; items: Invitation[] } | null>(null);
   const guide = useSetupGuide(user?.id);
-  const whatsNew = useWhatsNew();
+  const [guideLaunchPoint, setGuideLaunchPoint] = useState<{ x: number; y: number } | null>(null);
+  const floatingGuide = useFloatingGuidePreference();
+  const guideAttention = useGuideAttention(token, floatingGuide.ready && floatingGuide.enabled, pathname, guide.open, guide.progress?.sharedIds);
+  const whatsNew = useWhatsNew(user?.id, Boolean(token && !selected && !creating && !publicEvent && !signingUp && !guide.open && !offer && !notificationsOpen && tab === 'invitations'));
   useEffect(() => {
     if (!publicEvent) return;
     const listener = BackHandler.addEventListener('hardwareBackPress', () => { setPublicEvent(null); return true; });
@@ -612,17 +642,22 @@ function Workspace() {
       : destination === 'explore' ? '/explore' : '/account');
   }
   if (restoring) return <View style={styles.root}><StatusBar style="dark" /><GatherlyLoading /></View>;
-  return <SafeAreaView style={styles.root} edges={['top', 'left', 'right', 'bottom']}>
+  return <PlayBillingProvider token={token ?? ''} onConfirmed={interactive => {
+    if (!token) return;
+    void api.session(token).then(result => {
+      setUser(previous => previous ? { ...previous, plan: result.user.plan } : previous);
+      if (interactive) { setOffer(null); Alert.alert('Plan updated', 'Your account is ready to use the new plan.'); }
+    }).catch(() => {});
+  }}><SafeAreaView style={styles.root} edges={['top', 'left', 'right', 'bottom']}>
     <StatusBar style="dark" />
     {!selected && !creating && !publicEvent && !signingUp && !restoring ? <View style={[styles.brandBar, width < 380 && styles.compactHeader]}>
       <Pressable accessibilityRole="button" accessibilityLabel="Gatherly invitations" onPress={() => navigate('invitations')} style={styles.brandHome}>
-        <View style={styles.brandSeal}><Text style={styles.brandLetter}>g</Text></View>
+        <GatherlyMark />
         <Text style={[styles.brandName, width < 380 && styles.compactBrand]}>Gatherly</Text>
       </Pressable>
       <View style={styles.headerActions}>
-        {token && guide.progress ? <Pressable accessibilityRole="button" onPress={guide.show} style={styles.guideLink}>
-          <Text style={styles.guideLinkText}>Setup guide</Text>
-        </Pressable> : null}
+        {token && floatingGuide.ready && !floatingGuide.enabled && guide.progress ? <Pressable accessibilityRole="button"
+          onPress={guide.show} style={styles.guideLink}><Text style={styles.guideLinkText}>Setup guide</Text></Pressable> : null}
         {token && <View ref={notificationBell} collapsable={false}><Pressable accessibilityRole="button"
           accessibilityLabel={notifications.unreadCount ? `Notifications, ${notifications.unreadCount} unread` : 'Notifications'}
           accessibilityState={{ expanded: notificationsOpen }}
@@ -635,11 +670,11 @@ function Workspace() {
           <WorkspaceIcon name="bell" color={accent} size={23} />
           {notifications.unreadCount > 0 ? <View style={styles.unreadDot} /> : null}
         </Pressable></View>}
-        <Pressable accessibilityRole="button" accessibilityLabel={whatsNew.unread ? 'What’s new, unread updates' : 'What’s new'}
+        {(token || tab === 'explore') && <Pressable accessibilityRole="button" accessibilityLabel={whatsNew.unread ? 'What’s new, unread updates' : 'What’s new'}
           onPress={whatsNew.show} style={styles.whatsNewButton}>
           <WorkspaceIcon name="sparkles" color={accent} size={22} />
           {whatsNew.unread ? <View style={styles.unreadDot} /> : null}
-        </Pressable>
+        </Pressable>}
       </View>
     </View> : null}
     <WorkspaceScreenTransition screen={creating ? 'create' : selected ? 'invitation:' + selected : publicEvent ? 'public:' + publicEvent : signingUp ? 'signup' : tab}>
@@ -661,8 +696,9 @@ function Workspace() {
           onBack={() => { setGuideTarget(null); router.replace('/'); }} onExpired={expired} />
       ) : signingUp && !token ? <SignUp onBack={() => setSigningUp(false)} onSignedIn={signedIn} /> :
       tab === 'explore' ? <>
-        <View style={[styles.body, publicEvent && styles.hidden]}><Explore onOpen={setPublicEvent} /></View>
-        {publicEvent ? <PublicEventPage key={publicEvent} id={publicEvent} onBack={() => setPublicEvent(null)} /> : null}
+        <View style={[styles.body, publicEvent && styles.hidden]}><Explore onOpen={setPublicEvent} token={token} /></View>
+        {publicEvent ? <PublicEventPage key={publicEvent} id={publicEvent} token={token} onBack={() => setPublicEvent(null)}
+          onSignIn={() => { setPublicEvent(null); router.replace('/'); }} /> : null}
       </> : !user || !token ? (
         <KeyboardAvoidingView style={styles.body} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
@@ -672,6 +708,8 @@ function Workspace() {
         </KeyboardAvoidingView>
       ) : tab === 'account' ? (
         <AccountSettings token={token} user={user} onOffer={() => setOffer({ feature: null, plan: user.plan })} onWhatsNew={whatsNew.show}
+          floatingGuide={floatingGuide.enabled} guidePreferenceReady={floatingGuide.ready && !floatingGuide.saving}
+          onFloatingGuideChange={value => { void floatingGuide.change(value).then(saved => { if (saved && guide.open) guide.close(); }); }}
           onDirtyChange={markAccountDirty} onTokenChanged={updateMobileToken}
           onSaved={name => setUser(previous => previous ? { ...previous, name } : previous)}
           onSignOut={() => confirmAccountLeave(signOut)} onExpired={expired} onHelp={() => openWeb('/#faq')} />
@@ -679,12 +717,16 @@ function Workspace() {
         setDraftDesign(slug); router.push('/create');
       }} /> : <Invitations token={token} plan={user.plan} scrollOffset={invitationScroll} cache={invitationCache}
         onOffer={() => setOffer({ feature: 'More invitations', plan: user.plan })}
-        guidePrompt={Boolean(guide.progress && !guide.progress.dismissed)}
-        onGuide={guide.show} onDismissGuide={guide.dismiss} onCreate={() => { setDraftDesign(undefined); router.push('/create'); }}
+        guidePrompt={Boolean(floatingGuide.ready && !floatingGuide.enabled && guide.progress && !guide.progress.dismissed)}
+        onGuide={guide.show} onDismissGuide={guide.dismiss}
+        onCreate={() => { setDraftDesign(undefined); router.push('/create'); }}
         onOpen={id => router.push({ pathname: '/invitation/[id]', params: { id } })} onExpired={expired} />}
     </WorkspaceScreenTransition>
     {showNavigation ? <FloatingWorkspaceNav active={token ? tab : tab === 'explore' ? 'explore' : 'invitations'}
       onNavigate={navigate} signedIn={Boolean(token)} /> : null}
+    {token && floatingGuide.ready && floatingGuide.enabled && guide.progress ? <FloatingSetupGuide
+      onOpen={point => { setGuideLaunchPoint(point); guide.show(); }} remaining={guideAttention}
+      visible={!guide.open && !whatsNew.visible && !offer && !restoreFailed && !notificationsOpen} /> : null}
     {token && <HostNotificationInbox visible={notificationsOpen} anchor={notificationAnchor} inbox={notifications} push={push}
       onClose={() => setNotificationsOpen(false)} onOpen={item => {
         const open = () => {
@@ -698,13 +740,14 @@ function Workspace() {
       }} />}
     {token && user && <FloatingHostNotification key={user.id}
       notifications={notifications.notifications} loaded={notifications.loaded}
-      visible={!notificationsOpen && !guide.open && !whatsNew.open(Boolean(token && !selected && !creating && !publicEvent && !signingUp && !guide.open && !offer && tab === 'invitations')) && !offer && !restoreFailed && !publicEvent}
+      visible={!notificationsOpen && !guide.open && !whatsNew.visible && !offer && !restoreFailed && !publicEvent}
       onOpen={openPush} />}
-    <WhatsNewModal visible={whatsNew.open(Boolean(token && !selected && !creating && !publicEvent && !signingUp && !guide.open && !offer && tab === 'invitations'))}
+    <WhatsNewModal visible={whatsNew.visible}
       onClose={whatsNew.close} />
-    <SetupGuideModal key={user?.id ?? 'signed-out'} visible={guide.open} step={guide.progress?.step ?? 0} token={token}
-      sharedIds={guide.progress?.sharedIds ?? []} onMarkShared={guide.markShared} onClose={guide.close}
-      onStep={guide.go} onFinish={guide.finish}
+    <SetupGuide key={(user?.id ?? 'signed-out') + (floatingGuide.enabled ? ':floating' : ':page')}
+      visible={guide.open} floating={floatingGuide.enabled} launchPoint={guideLaunchPoint} step={guide.progress?.step ?? 0} token={token}
+      sharedIds={guide.progress?.sharedIds ?? []} onMarkShared={guide.markShared}
+      onClose={guide.close} onStep={guide.go} onFinish={guide.finish}
       onBrowseDesigns={() => navigate('designs')}
       onCreate={() => { setGuideTarget(null); setDraftDesign(undefined); router.push('/create'); }}
       onOpenInvitation={(id, step) => {
@@ -713,9 +756,8 @@ function Workspace() {
         router.push({ pathname: '/invitation/[id]', params: { id } });
       }} />
     {offer && token && user ? <PlanOfferSheet feature={offer.feature} token={token} currentPlan={offer.coHost ? offer.plan : user.plan}
-      coHost={offer.coHost} onClose={() => setOffer(null)} onExpired={expired}
-      onPlanChanged={plan => setUser(previous => previous ? { ...previous, plan } : previous)} /> : null}
-  </SafeAreaView>;
+      coHost={offer.coHost} onClose={() => setOffer(null)} onExpired={expired} /> : null}
+  </SafeAreaView></PlayBillingProvider>;
 }
 
 export default function App() {
@@ -742,10 +784,10 @@ const styles = StyleSheet.create({
   lockBadge: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: soft, borderRadius: 20, paddingHorizontal: 9, paddingVertical: 5 },
   lockText: { color: accent, fontSize: 12, fontWeight: '600' },
   backLink: { flexDirection: 'row', alignItems: 'center', gap: 7, minHeight: 48, alignSelf: 'flex-start' },
-  brandBar: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 9, paddingHorizontal: 22, paddingVertical: 6,
+  brandBar: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 9, paddingHorizontal: workspaceGutter, paddingVertical: 6,
     borderBottomWidth: StyleSheet.hairlineWidth, borderColor: line },
   brandHome: { flexDirection: 'row', alignItems: 'center', gap: 9, minHeight: 48 },
-  compactHeader: { paddingHorizontal: 14, gap: 5 },
+  compactHeader: { gap: 5 },
   compactBrand: { fontSize: 22 },
   headerActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   whatsNewButton: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
@@ -753,10 +795,8 @@ const styles = StyleSheet.create({
     backgroundColor: workspaceTheme.colors.accentText, borderWidth: 1, borderColor: workspaceTheme.colors.paper },
   guideLink: { minHeight: 48, justifyContent: 'center', paddingHorizontal: 4 },
   guideLinkText: { color: accent, fontFamily: workspaceTheme.fonts.ui, fontSize: 15, fontWeight: '600' },
-  brandSeal: { width: 34, height: 34, borderRadius: 17, backgroundColor: ink, alignItems: 'center', justifyContent: 'center' },
-  brandLetter: { color: surface, fontFamily: serif, fontStyle: 'italic', fontSize: 27, lineHeight: 32 },
   brandName: { color: ink, fontFamily: serif, fontSize: 26, letterSpacing: -0.7 },
-  content: { padding: 22, paddingBottom: 100, gap: 14 },
+  content: { paddingHorizontal: workspaceGutter, paddingTop: 22, paddingBottom: workspaceNavigation.contentClearance, gap: 14 },
   stack: { gap: 18 },
   heading: { gap: 7, marginBottom: 6 },
   eyebrow: { color: accent, fontFamily: workspaceTheme.fonts.ui, fontSize: 11, fontWeight: '700', letterSpacing: 1.5, textTransform: 'uppercase' },
@@ -767,8 +807,19 @@ const styles = StyleSheet.create({
   authDivider: { flexDirection: 'row', alignItems: 'center', gap: 12, marginVertical: 8 },
   dividerLine: { flex: 1, height: StyleSheet.hairlineWidth, backgroundColor: line },
   dividerText: { color: muted, fontFamily: workspaceTheme.fonts.ui, fontSize: 14 },
+  signInPanel: { width: '100%', maxWidth: 440, alignSelf: 'center', gap: 22 },
+  signInHeading: { gap: 4 },
+  signInForm: { gap: 14 },
+  authField: { gap: 6 },
+  passwordRow: { minHeight: 48, flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: line,
+    borderRadius: 12, backgroundColor: surface },
+  passwordInput: { flex: 1, minWidth: 0, minHeight: 48, paddingHorizontal: 14, color: ink,
+    fontFamily: workspaceTheme.fonts.ui, fontSize: 16 },
+  passwordToggle: { minWidth: 54, minHeight: 48, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 10 },
   authHelp: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-end' },
-  authLinks: { alignItems: 'center', marginTop: 4 },
+  authActionText: { color: accent, fontFamily: workspaceTheme.fonts.ui, fontSize: 14, fontWeight: '600' },
+  authLinks: { alignItems: 'center', borderTopWidth: StyleSheet.hairlineWidth, borderColor: line, paddingTop: 14 },
+  authSwitch: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', columnGap: 6 },
   authLink: { minHeight: 44, justifyContent: 'center', alignItems: 'center' },
   label: { color: ink, fontFamily: workspaceTheme.fonts.ui, fontSize: 14, fontWeight: '600' },
   input: { minHeight: 48, borderWidth: 1, borderColor: line, borderRadius: 12,

@@ -3,6 +3,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import EnvelopeCard from '@/components/EnvelopeCard';
 import InvitationCard from '@/components/InvitationCard';
+import ImmersiveScene from '@/components/immersive/ImmersiveScene';
+import { isImmersiveId } from '@/components/immersive/scene-types';
 import { backdropStyle } from '@/lib/backdrop';
 import { defaultBackdrop, defaultCard, defaultEnvelope, DESIGNS } from '@/lib/designs';
 import { sampleLayers } from '@/lib/defaults';
@@ -228,6 +230,29 @@ function Scene({ payload }: { payload: Payload }) {
         guestName={shortText(payload.recipient, 'Guest name', 100)} monogram={shortText(payload.host, '', 100)} />
     </div>
   </div>;
+  if (isImmersiveId(scene.envelope.templateId) && stage !== 'done') {
+    const kind = scene.envelope.templateId;
+    const start = () => {
+      if (stage !== 'closed') return;
+      post({ type: 'opening' });
+      setStage(payload.reduced || window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'card' : 'opening');
+    };
+    return <div className={stageClass} style={backdropStyle(backdrop)}>
+      <div className={styles.immersive}>
+        <ImmersiveScene kind={kind} envelope={scene.envelope}
+          recipient={shortText(payload.recipient, 'Guest name', 100)} monogram={payload.host}
+          card={<InvitationCard inv={inv} />}
+          phase={stage === 'closed' ? 'idle' : stage === 'opening' ? 'opening' : 'opened'}
+          onSettled={() => setStage('card')} />
+        {stage === 'closed' ? <button type="button" className={styles.skip} onClick={start}>Open invitation</button>
+          : stage === 'opening' ? <button type="button" className={styles.skip} onClick={() => setStage('card')}>Skip motion</button>
+          : <div className={styles.immersiveActions}>
+            <button type="button" className={styles.skip} onClick={() => setStage('closed')}>Replay</button>
+            <button type="button" className={styles.skip} onClick={finish}>View card</button>
+          </div>}
+      </div>
+    </div>;
+  }
   const showEnvelope = stage !== 'done';
   return <div className={stageClass} style={backdropStyle(backdrop)}>
     {showEnvelope ? <div className={styles.envelope + ' ' + (stage === 'card' ? styles.leaving : '')}>

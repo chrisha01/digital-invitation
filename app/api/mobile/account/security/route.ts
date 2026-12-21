@@ -20,7 +20,7 @@ export async function POST(request: Request) {
     const user = await mobileUserFromRequest(request);
     if (!user) return error('Sign in again to continue.', 401);
     if (!request.headers.get('content-type')?.toLowerCase().startsWith('application/json')) return error('Send JSON.', 415);
-    if (!rateLimit('mobile-security:' + user.id, 10, 15 * 60_000).ok) return error('Too many requests. Try again later.', 429);
+    if (!(await rateLimit('mobile-security:' + user.id, 10, 15 * 60_000)).ok) return error('Too many requests. Try again later.', 429);
     const raw = await readMobileInvitationBody(request);
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return error('Invalid request.', 400);
     const body = raw as Record<string, unknown>;

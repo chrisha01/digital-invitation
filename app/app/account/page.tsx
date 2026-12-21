@@ -23,7 +23,7 @@ import {
 import { myInvitations } from '@/lib/my-invitations';
 
 export const dynamic = 'force-dynamic';
-export const metadata: Metadata = { referrer: 'no-referrer', robots: { index: false, follow: false } };
+export const metadata: Metadata = { title: { absolute: 'Account — Gatherly' }, referrer: 'no-referrer', robots: { index: false, follow: false } };
 
 export default async function AppAccountPage({
   searchParams,
@@ -121,9 +121,9 @@ export default async function AppAccountPage({
         <h2><IconLabel name="layers">Plan and usage</IconLabel></h2>
         <div className="m-account-usage">
           <div className="m-account-usage-copy">
-            <span>{saved.length} of {cap} {cap === 1 ? 'invitation' : 'invitations'} used</span>
+            <span>{saved.length} of {cap} invitation {cap === 1 ? 'slot' : 'slots'} used</span>
             <span>{invitationsRemaining > 0
-              ? `${invitationsRemaining} available`
+              ? `${invitationsRemaining} ${invitationsRemaining === 1 ? 'slot' : 'slots'} left`
               : 'Plan limit reached'}</span>
           </div>
           <div
@@ -198,12 +198,8 @@ export default async function AppAccountPage({
       <AccountPrivacy />
 
       <section className="m-account-actions" aria-label="Account actions">
-        <div>
-          <h2><IconLabel name="logout">Sign out</IconLabel></h2>
-          <p>You will need to sign in again to see your invitations.</p>
-        </div>
         <div className="m-account-signout">
-          <SignOutButton next="/app" />
+          <SignOutButton next="/app" withIcon />
         </div>
       </section>
     </main>

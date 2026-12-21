@@ -1,4 +1,4 @@
-import { NextResponse } from 'next/server';
+import { NextResponse, type NextRequest } from 'next/server';
 import { ADMIN_COOKIE, adminCookieOptions, unlockAdmin, type AdminUnlockStage } from '@/lib/admin-access';
 import { authEmailOrigin } from '@/lib/auth-origin';
 
@@ -53,7 +53,7 @@ async function readCode(request: Request): Promise<string | undefined> {
   }
 }
 
-export async function POST(request: Request) {
+export async function POST(request: Request | NextRequest) {
   const origin = authEmailOrigin();
   if (!origin) return reply(404);
   const site = request.headers.get('sec-fetch-site');
@@ -66,7 +66,10 @@ export async function POST(request: Request) {
   if (!code) return reply(400);
   let stage: AdminUnlockStage = 'operator-check';
   try {
-    const result = await unlockAdmin(code, (nextStage) => { stage = nextStage; });
+    // Passenger can lose Next's ambient request scope while streaming the body.
+    // Use the cookie jar attached to this request, even when it is empty.
+    const jar = 'cookies' in request ? request.cookies : undefined;
+    const result = await unlockAdmin(code, (nextStage) => { stage = nextStage; }, jar);
     stage = 'response';
     switch (result.status) {
       case 'unlocked': {

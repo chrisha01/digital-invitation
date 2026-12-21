@@ -9,6 +9,8 @@ import { envelopeAnimation } from '@/lib/envelope-animations';
 import styles from './EnvelopeForms.module.css';
 import premiumStyles from './envelopes/templates/EnvelopeTemplates.module.css';
 import signatureStyles from './envelopes/templates/SignatureEnvelopeTemplates.module.css';
+import ImmersiveScene from './immersive/ImmersiveScene';
+import { isImmersiveId } from './immersive/scene-types';
 
 /** Soft crease shadows along each flap silhouette, in a 100×100 envelope box. */
 const FOLD_PATHS: Record<FlapShape, string> = {
@@ -279,6 +281,14 @@ export default function EnvelopeCard({
   const showSealInitial = env.showSealInitial !== false;
   // On dark stock a dark crease disappears; folds catch the light instead.
   const crease = readableOn(base) === '#1a1a1a' ? withAlpha('#2a1d0c', 0.4) : withAlpha('#ffffff', 0.3);
+
+  if (isImmersiveId(env.templateId)) {
+    return <div className={`env ${className}`} style={{ aspectRatio: '400 / 470' }} onClick={onClick}>
+      <ImmersiveScene kind={env.templateId} envelope={env}
+        recipient={guestName} monogram={monogram} showRecipient={showRecipientName} card={peek}
+        phase={open ? 'opened' : 'idle'} />
+    </div>;
+  }
 
   return (
     <div

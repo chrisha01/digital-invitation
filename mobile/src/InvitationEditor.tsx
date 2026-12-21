@@ -9,6 +9,10 @@ import {
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { api, ApiError, type Invitation } from './api';
+import { designerApi, type Design } from './designer-api';
+import { CardArtwork } from './StationeryPreview';
+import EventAssist from './EventAssist';
+import type { EventSuggestion } from '../../lib/ai-event';
 
 type Props = {
   invitation?: Invitation;
@@ -98,6 +102,32 @@ export default function InvitationEditor({ invitation, design, token, onCancel, 
   const [address, setAddress] = useState(invitation?.address || '');
   const [date, setDate] = useState(initial.date);
   const [time, setTime] = useState(initial.time);
+  const [previewDesign, setPreviewDesign] = useState<Design | null>(null);
+  const [aiDetails, setAiDetails] = useState<EventSuggestion | null>(null);
+  const chosenDesign = aiDetails?.design || design;
+  const [showPreview, setShowPreview] = useState(true);
+  useEffect(() => {
+    if (invitation) return;
+    const controller = new AbortController();
+    designerApi.catalog(token, controller.signal).then(({ designs }) => {
+      setPreviewDesign(designs.find(item => item.slug === (chosenDesign || 'gilded-arch')) ?? designs[0] ?? null);
+    }).catch(() => { /* Setup remains available if the catalog cannot load. */ });
+    return () => controller.abort();
+  }, [invitation, chosenDesign, token]);
+  const previewCard = useMemo(() => {
+    if (!previewDesign) return null;
+    const wall = date && time ? new Date(`${date}T${time}:00Z`) : null;
+    const valid = wall && Number.isFinite(wall.getTime()) ? wall : null;
+    const values: Record<string, string> = {
+      Hosts: title.trim() || 'Maya’s 30th Birthday', Occasion: occasion.trim() || 'Birthday celebration',
+      Date: valid ? new Intl.DateTimeFormat(undefined, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' }).format(valid) : 'June 20, 2027',
+      Time: valid ? new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit', timeZone: 'UTC' }).format(valid) : '3:00 PM',
+      Venue: location.trim() || 'The Garden House, Manila',
+      Address: address.trim() || (location.trim() ? '' : '12 Garden Street, Manila'), Note: '',
+    };
+    return { ...previewDesign.card, layers: previewDesign.layers?.map(layer => layer.name in values
+      ? { ...layer, text: values[layer.name], visible: Boolean(values[layer.name]) } : layer) };
+  }, [previewDesign, title, occasion, date, time, location, address]);
   const [timeZone, setTimeZone] = useState(zone);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [zoneOpen, setZoneOpen] = useState(false);
@@ -189,7 +219,8 @@ export default function InvitationEditor({ invitation, design, token, onCancel, 
       } : input;
       const result = invitation
         ? await api.updateInvitation(invitation.id, changes, token)
-        : await api.createInvitation({ ...input, ...(design ? { design } : {}) }, token);
+        : await api.createInvitation({ ...input, ...(chosenDesign ? { design: chosenDesign } : {}),
+          ...(aiDetails ? { description: aiDetails.description, dressCode: aiDetails.dressCode, giftNote: aiDetails.giftNote } : {}) }, token);
       onSaved(result.invitation);
     } catch (problem) {
       if (problem instanceof ApiError && problem.status === 401) onExpired();
@@ -204,13 +235,32 @@ export default function InvitationEditor({ invitation, design, token, onCancel, 
             <Text style={styles.eyebrow}>Invitation</Text>
       <Text accessibilityRole="header" style={styles.heading}>{invitation ? 'Edit details' : 'Quick setup'}</Text>
       <Text style={styles.description}>{invitation ? 'Update your invitation details.' : 'Start a private draft. You can add more details later.'}</Text>
+      {!invitation && <EventAssist token={token} timeZone={timeZone} onApply={suggestion => {
+        setTitle(suggestion.title); setOccasion(suggestion.occasion); setLocation(suggestion.location);
+        const parts = suggestion.startsAtLocal.split('T');
+        setDate(parts[0] || ''); setTime(parts[1] || ''); setAiDetails(suggestion);
+      }} />}
+      {!invitation && previewCard && <View style={styles.previewPanel}>
+        <Pressable accessibilityRole="button" accessibilityState={{ expanded: showPreview }}
+          onPress={() => setShowPreview(value => !value)} style={styles.disclosure}>
+          <View style={styles.disclosureCopy}>
+            <Text style={styles.label}>Live preview</Text>
+            <Text style={styles.zoneText}>Examples update as you fill in details</Text>
+          </View>
+          <DisclosureChevron expanded={showPreview} />
+        </Pressable>
+        {showPreview && <View accessible={false} style={styles.previewArt}>
+          <CardArtwork card={previewCard} width={160} designSlug={previewDesign?.slug} />
+        </View>}
+      </View>}
       <View style={styles.setupPanel}>
-      <Field label="Event title" value={title} onChange={setTitle} placeholder="e.g. Summer dinner" maxLength={100} />
+      <Field label="Event title" value={title} onChange={setTitle} placeholder="e.g. Maya’s 30th Birthday" maxLength={100} required />
       <View style={styles.field}>
         <Text style={styles.label}>Date and time (optional)</Text>
         <Pressable accessibilityRole="button" onPress={openPicker} style={styles.inputButton}>
           <Text style={styles.inputText}>{date ? displayWallTime(date, time) : 'Choose date and time'}</Text>
         </Pressable>
+        {!date ? <Text style={styles.setupHint}>Example · June 20, 3:00 PM</Text> : null}
         {date ? <Pressable accessibilityRole="button" onPress={() => { setDate(''); setTime(''); }} style={styles.clear}>
           <Text style={styles.backText}>Clear date and time</Text>
         </Pressable> : null}
@@ -220,7 +270,7 @@ export default function InvitationEditor({ invitation, design, token, onCancel, 
           <Text style={styles.backText}>Change</Text>
         </Pressable>
       </View>
-      <Field label="Location (optional)" value={location} onChange={setLocation} placeholder="Venue or address" maxLength={160} />
+      <Field label="Location (optional)" value={location} onChange={setLocation} placeholder="e.g. The Garden House, Manila" maxLength={160} />
       <Pressable accessibilityRole="button" accessibilityState={{ expanded: detailsOpen }}
         accessibilityHint="Host name, occasion and street address"
         onPress={() => setDetailsOpen(open => !open)} style={styles.disclosure}>
@@ -231,9 +281,9 @@ export default function InvitationEditor({ invitation, design, token, onCancel, 
         <DisclosureChevron expanded={detailsOpen} />
       </Pressable>
       {detailsOpen ? <MotionReveal style={styles.extra}>
-        <Field label="Host name (optional)" value={host} onChange={setHost} placeholder="Who is hosting?" maxLength={100} />
-        <Field label="Occasion (optional)" value={occasion} onChange={setOccasion} placeholder="e.g. Birthday" maxLength={100} />
-        <Field label="Street address (optional)" value={address} onChange={setAddress} placeholder="Street address" maxLength={200} />
+        <Field label="Host name (optional)" value={host} onChange={setHost} placeholder="e.g. Maya Santos" maxLength={100} />
+        <Field label="Occasion (optional)" value={occasion} onChange={setOccasion} placeholder="e.g. Birthday celebration" maxLength={100} />
+        <Field label="Street address (optional)" value={address} onChange={setAddress} placeholder="e.g. 12 Garden Street, Manila" maxLength={200} />
       </MotionReveal> : null}
       </View>
     </ScrollView>
@@ -296,13 +346,14 @@ export default function InvitationEditor({ invitation, design, token, onCancel, 
   </KeyboardAvoidingView>;
 }
 
-function Field({ label, value, onChange, placeholder, maxLength }: {
-  label: string; value: string; onChange: (value: string) => void; placeholder: string; maxLength: number;
+function Field({ label, value, onChange, placeholder, maxLength, required = false }: {
+  label: string; value: string; onChange: (value: string) => void; placeholder: string; maxLength: number; required?: boolean;
 }) {
   return <View style={styles.field}>
     <Text style={styles.label}>{label}</Text>
     <TextInput selectionColor="#b08d57" cursorColor="#7a5c32" accessibilityLabel={label} style={styles.input} value={value} onChangeText={onChange}
       placeholder={placeholder} placeholderTextColor="#756B60" maxLength={maxLength} />
+    {required && !value.trim() ? <Text style={styles.setupHint}>Required to create or save the invitation.</Text> : null}
   </View>;
 }
 
@@ -317,7 +368,10 @@ const styles = StyleSheet.create({
   heading: { color: theme.colors.ink, fontFamily: theme.fonts.display, fontSize: 31, lineHeight: 36 },
   description: { color: theme.colors.muted, fontFamily: theme.fonts.ui, fontSize: 15, lineHeight: 22 },
   field: { gap: 6 },
+  previewPanel: { gap: 8 },
+  previewArt: { alignItems: 'center', paddingVertical: 12, backgroundColor: theme.colors.surface, borderRadius: 16 },
   label: { color: theme.colors.ink, fontFamily: theme.fonts.ui, fontSize: 14, fontWeight: '600' },
+  setupHint: { color: '#87480e', fontFamily: theme.fonts.ui, fontSize: 13, lineHeight: 19 },
   input: { minHeight: 48, borderWidth: 1, borderColor: theme.colors.line, borderRadius: 12,
     paddingHorizontal: 14, backgroundColor: theme.colors.surface, color: theme.colors.ink, fontFamily: theme.fonts.ui, fontSize: 16 },
   inputButton: { minHeight: 48, borderWidth: 1, borderColor: theme.colors.line, borderRadius: 12,

@@ -1,3 +1,4 @@
+import { fetchWithDeadline } from './fetch-with-deadline';
 import InlineFeedback from './InlineFeedback';
 import { useEffect, useState } from 'react';
 import { AccessibilityInfo, ActivityIndicator, Alert, Modal, Pressable, ScrollView, Share, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
@@ -9,6 +10,7 @@ import { CardArtwork } from './StationeryPreview';
 import EnvelopeOpeningPreview from './EnvelopeOpeningPreview';
 import WebStationeryPreview from './WebStationeryPreview';
 import { workspaceTheme as theme } from './workspace-theme';
+import { ensureContentRules } from './content-rules';
 
 type Visibility = 'private' | 'link-only' | 'public';
 
@@ -33,8 +35,9 @@ export function ShareGuestLink({ id, guestId, name, token }: { id: string; guest
     if (busy) return;
     setBusy(true);
     try {
+      if (!await ensureContentRules(token)) return;
       const origin = apiOrigin();
-      const response = await fetch(`${origin}/api/mobile/invitations/${encodeURIComponent(id)}/guest-link?guestId=${encodeURIComponent(guestId)}`, {
+      const response = await fetchWithDeadline(`${origin}/api/mobile/invitations/${encodeURIComponent(id)}/guest-link?guestId=${encodeURIComponent(guestId)}`, {
         headers: { Accept: 'application/json', Authorization: `Bearer ${token}` },
       });
       const data = await response.json().catch(() => null) as { path?: string; error?: string } | null;

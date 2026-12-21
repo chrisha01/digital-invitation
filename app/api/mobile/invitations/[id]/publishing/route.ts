@@ -8,6 +8,7 @@ import { eventPagesAllowed } from '@/lib/plan-caps';
 import { isLegacyPublicImageUrl } from '@/lib/storage';
 import { getInvitation, mutateInvitation, ownerPlan } from '@/lib/store';
 import type { Invitation } from '@/lib/types';
+import { hasContentRules } from '@/lib/content-rules';
 
 export const dynamic = 'force-dynamic';
 type Context = { params: Promise<{ id: string }> };
@@ -63,6 +64,9 @@ export async function PATCH(request: Request, context: Context) {
     const action = input.action;
     if (action !== 'save' && action !== 'publish' && action !== 'unpublish') return respond({ error: 'Invalid action.' }, 400);
     if (action !== 'save' && !isOwner(inv, user)) return respond({ error: 'Only the owner can publish or unpublish.' }, 403);
+    if (action === 'publish' && !await hasContentRules('user:' + user.id)) {
+      return respond({ error: 'Accept the content rules before publishing.', code: 'CONTENT_RULES_REQUIRED' }, 403);
+    }
     if (typeof input.version !== 'number' || !Number.isSafeInteger(input.version)) return respond({ error: 'Reload publishing settings.' }, 400);
     const raw = input.settings;
     if (action !== 'unpublish' && (!raw || typeof raw !== 'object' || Array.isArray(raw))) {
